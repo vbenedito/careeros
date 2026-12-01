@@ -26,3 +26,8 @@ updates:
       timezone: America/Sao_Paulo
     cooldown:
       default-days: 7
+    # All codeql-action steps must use the same version (init and analyze), or the
+    # CodeQL job fails with a configuration error (#298, #299).
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action*"]
