@@ -1,6 +1,6 @@
 # ADR-0012 — Server-owned plans and limits with a compatible error contract
 
-Status: Proposed · Date: 2026-11-17 · Issue: #176 · Implementation: #177 (database), #180 (extension), #181 (web)
+Status: Accepted (product owner, 2026-12-01, #301) · Date: 2026-11-17 · Issue: #176 · Implementation: #177 (database), #180 (extension), #181 (web)
 
 ## Context
 - The 12-site limit (DATA-01) is a literal in `private.enforce_tracked_domain_limit()`. The shared constant `DATA.MAX_TRACKED_DOMAINS` only drives messages, and the landing copy types "12" by hand. The 50 → 12 change (#145) needed a function rewrite and edits in several places (grill A1).
@@ -33,3 +33,9 @@ Option 2.
 − The landing page is static: it shows the `free` numbers from the shared constants, so a limit change still needs a site deploy (guarded by the parity test).
 
 **How premium plugs in later** (ENT-12, not in v1): add a row (e.g. `pro`) with its limits; add a per-account plan record (e.g. `account_plans(user_id, plan_id, valid_until)`), written only by the server from the payment provider's webhook; change `private.plan_of` to read it, falling back to `free`. Clients already show the number and plan from the error, so a new number needs no extension release; a new kind of limit (a new column) needs client work and a spec. The landing copy ("There's no paid plan") changes in the paid-track round.
+
+## Update 2026-12-01 (#301)
+
+Checked against the merged code before acceptance: `supabase/migrations/20261117100000_entitlements.sql` (#177) matches the Decision. `public.plans` is read-only for `authenticated` (RLS forced, no write grant, write privileges also taken from `service_role`); `private.plan_of` returns `'free'`; the DATA-01 trigger reads `max_tracked_domains` of the caller's plan under the same advisory lock and fails closed when the plan has no row; the error keeps `P0001`, hint `DATA-01` and the message format and adds the JSON `detail`. Tests: pgTAP `100_entitlements`, the ENT-11 parity test in `packages/shared/src/db-parity.test.ts`, the ENT-08 integration test of `POST /api/sites`.
+
+Since then the pattern has been reused once, as ENT-12 foresaw: `20261127200000_problem_rules.sql` (#285, [PSR-15](../../specs/v1/05-problem-sites.md)) adds the column `plans.max_problem_rules` (`free` = 5) with the same error contract, hint `PSR-15` and `kind: "problem_rules"` in the details. The paid plan that would add a second row moved to v2 ([v1 discovery](../../specs/v1/00-discovery.md), 2026-12-01).

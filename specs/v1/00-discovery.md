@@ -4,6 +4,8 @@ Status: **Approved (2026-11-17)** — shared understanding confirmed; gate 5 iss
 
 Amended 2026-11-19 (#233, proposal): D11 (and D15, D16, D20 where they say LeetCode) now also cover **NeetCode** (`neetcode.io`), by product-owner decision of 2026-11-19 on issue #233: NeetCode ships in extension 0.3.1 after 0.3.0 (LeetCode only, as built); one account setting for both sites, renamed (label "Track coding problems" approved 2026-11-19); the dashboard lists problems per site (domain + slug) with no merging across sites. Proposal in [01-problems](01-problems.md) (PRB-18..22). Status of the amended decisions: **Proposed** until the product owner approves the PR.
 
+Amended 2026-12-01 (#301, product owner): the **paid track moves to v2**. D1 (the Pay track), D5 and D23 and the open point "Paid-track round" are no longer v1 work; they are a v2 candidate in the [roadmap](../../docs/roadmap.md). Reason: too few users to give the usage data the round needs, and the limits foundation (D24, [ENT](02-entitlements.md)) is already live, so nothing is lost by waiting. D22 (everything in v0 stays free) and D24 are unchanged. v1 closes with the `free` plan only, so the landing line "There's no paid plan" stays true.
+
 Amended 2026-11-22 (#263, proposal): the marketing track (D1, D3) gets an automated posts pipeline after the first hand-made post; decisions P1–P5 and requirements in [04-posts-pipeline](04-posts-pipeline.md) (`PST`), why in [ADR-0014](../../docs/adr/0014-posts-pipeline.md). Status: **Proposed** until the product owner accepts the PR.
 
 This page records the v1 discovery session: each question, the tech lead's recommendation, the product owner's answer, and open points. It is not a spec. Specs, ADRs and issues come after the product owner confirms a shared understanding (gate 5).
@@ -12,11 +14,11 @@ This page records the v1 discovery session: each question, the tech lead's recom
 
 | # | Decision | Date |
 |---|---|---|
-| D1 | v1 has three tracks: **(M) marketing on social media**, **(P) product features**, **(Pay) a paid plan at the end of v1**. | 2026-11-17 |
+| D1 | v1 has three tracks: **(M) marketing on social media**, **(P) product features**, **(Pay) a paid plan at the end of v1**. *Track Pay moved to v2 (2026-12-01, #301, product owner).* | 2026-11-17 |
 | D2 | Marketing uses the **existing landing page**. No new marketing pages in v1 (so A5, the route-based CSP table, is not needed yet). | 2026-11-17 |
 | D3 | Marketing starts first: define a persona, create social media accounts, make videos and posts. | 2026-11-17 |
 | D4 | Product work runs in parallel: the first new feature is **finding which exercises the user works on, on LeetCode** (roadmap v1). | 2026-11-17 |
-| D5 | The paid feature comes **at the end of v1**. | 2026-11-17 |
+| D5 | The paid feature comes **at the end of v1**. *Moved to v2 (2026-12-01, #301, product owner).* | 2026-11-17 |
 | D6 | v1 is for the **same person as v0**: an individual interview candidate. No B2B (bootcamps, mentors, teams). | 2026-11-17 |
 | D7 | Marketing starts from an **audience persona**. The marketing work itself gets a process built with the marketing skills (persona, voice, which video types, etc.). | 2026-11-17 |
 | D8 | Social media runs as a **CareerOS brand account** (no personal face). | 2026-11-17 |
@@ -33,7 +35,7 @@ This page records the v1 discovery session: each question, the tech lead's recom
 | D20 | The problem-tracking switch is **per account** (dashboard Settings; extensions follow via the 5-minute refresh). Problem names are built from the URL slug. | 2026-11-17 |
 | D21 | **One ingest change** in v1: problem slug + E3 + E5 (one ADR, one migration, compatible with released extensions, Opus deep review). | 2026-11-17 |
 | D22 | **Everything in v0 stays free**, including the new LeetCode time per problem. Premium only adds new things. | 2026-11-17 |
-| D23 | The paid track **leans towards real payments** through a merchant of record with hosted checkout (tentative: "maybe A"). Final choice, the paid feature and the price come in a later paid-track round, with usage data. | 2026-11-17 |
+| D23 | The paid track **leans towards real payments** through a merchant of record with hosted checkout (tentative: "maybe A"). Final choice, the paid feature and the price come in a later paid-track round, with usage data. *Moved to v2 (2026-12-01, #301, product owner).* | 2026-11-17 |
 | D24 | The **limits foundation (A1/A2)** ships early, in the same extension release as problem tracking: one server-owned source for limits, an error carrying `limit`/`plan`, only a `free` plan for now. | 2026-11-17 |
 | D25 | **No GA4** (#138): Vercel Web Analytics + Search Console + `utm_*` on every social link; #138 closes with ADR-0010 as the answer. | 2026-11-17 |
 | D26 | Small technical items: **add CodeQL**; **fix the 12 untested spec IDs**; #160, A6/T8 stay deferred; #78 stays parked. | 2026-11-17 |
@@ -136,7 +138,7 @@ This page records the v1 discovery session: each question, the tech lead's recom
 
 ## Open points (decided later, not blocking the v1 start)
 
-- **Paid-track round** (near the end of v1): the paid feature, the price, the merchant of record, the privacy-page and landing-copy changes ("There's no paid plan"). Needs usage data: store installs, weekly users, site visits (tech lead gathers them), plus problem-tracking adoption.
+- **Paid-track round** (*moved to v2, 2026-12-01, #301, product owner*; was: near the end of v1): the paid feature, the price, the merchant of record, the privacy-page and landing-copy changes ("There's no paid plan"). Needs usage data: store installs, weekly users, site visits (tech lead gathers them), plus problem-tracking adoption.
 - **Custom domain:** the product owner decides. If it is not ready when the social accounts are created, choose the account email then (brand Gmail vs domain email).
 - **Platforms:** decided by the platform study (D9, D18 step 4).
 

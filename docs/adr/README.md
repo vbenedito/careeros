@@ -15,7 +15,7 @@ Format: lightweight [MADR](https://adr.github.io/madr/) — Context · Options �
 | [0009](0009-landing-route-and-rendering.md) | Landing page at `/`, pre-built static HTML with its own CSP | Accepted |
 | [0010](0010-web-analytics.md) | Vercel Web Analytics on the website, cookieless, never in the extension | Accepted |
 | [0011](0011-ingest-v2.md) | Versioned ingest RPC next to the current one | Accepted |
-| [0012](0012-entitlements.md) | Server-owned plans and limits with a compatible error contract | Proposed |
+| [0012](0012-entitlements.md) | Server-owned plans and limits with a compatible error contract | Accepted |
 | [0013](0013-admin-access.md) | Admin access by table; ledger in a private repository | Accepted |
 | [0014](0014-posts-pipeline.md) | Posts pipeline: public code, private data and secrets, GitHub Actions scheduler | Accepted |
 | [0015](0015-user-problem-rules.md) | User problem rules as data, read by a fixed matcher | Accepted |

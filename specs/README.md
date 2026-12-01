@@ -9,11 +9,13 @@ CareerOS follows **Specification-Driven Development (SDD)**: a behavior is speci
 | v0 | **Approved** | 2026-11-04 |
 | Landing page (`LAND`) | **Approved** | 2026-11-11 |
 | Chrome Web Store (`STORE`) | **Approved** | 2026-11-11 |
-| v1 (`PRB`, `ENT`, v0 amendments) | **Proposed** | — |
+| v1 (`PRB`, `ENT`, `ADM`, `PST`, `PSR`, v0 amendments) | **Approved**; delivered except the posts pipeline issues still open ([report](../docs/history/delivery/v1-delivery-report.md)) | 2026-11-17 (gate 5); ADM, PST and PSR on their own dates |
 
 Amended 2026-11-11 (#131): landing and store specs added to the status table and index.
 
 Amended 2026-11-17 (#176): v1 row and v1 specification set (proposed).
+
+Amended 2026-12-01 (#301): v1 row and set marked approved; statuses per spec in the v1 table; link to the v1 delivery report.
 
 Future ideas live in [`docs/roadmap.md`](../docs/roadmap.md). They are **not** specifications and do not authorize work: only the specs listed here do.
 
@@ -34,14 +36,14 @@ Future ideas live in [`docs/roadmap.md`](../docs/roadmap.md). They are **not** s
 
 ## v1 specification set
 
-Proposed (#176). The v1 specs add to v0; the v0 specs they change carry an `Amended 2026-11-17 (#176)` line (TRK, SYNC, DATA, EXT-UI, DASH, SEC, ENV).
+Approved (gate 5, 2026-11-17). The v1 specs add to v0; the v0 specs they change carry an `Amended 2026-11-17 (#176)` line (TRK, SYNC, DATA, EXT-UI, DASH, SEC, ENV).
 
 | # | Spec | Prefix |
 |---|---|---|
 | 00 | [Discovery record](v1/00-discovery.md) (decisions D1–D26; not a spec) | — |
-| 01 | [LeetCode time per problem](v1/01-problems.md) | `PRB` |
-| 02 | [Entitlements (plans and limits)](v1/02-entitlements.md) | `ENT` |
-| 03 | [Internal admin dashboard](v1/03-admin.md) | `ADM` |
+| 01 | [LeetCode time per problem](v1/01-problems.md) (approved; LeetCode and NeetCode) | `PRB` |
+| 02 | [Entitlements (plans and limits)](v1/02-entitlements.md) (approved) | `ENT` |
+| 03 | [Internal admin dashboard](v1/03-admin.md) (accepted, #209) | `ADM` |
 | 04 | [Automated social posts pipeline](v1/04-posts-pipeline.md) (accepted, #264) | `PST` |
 | 05 | [Problem sites by example URL](v1/05-problem-sites.md) (approved, #245) | `PSR` |
 
