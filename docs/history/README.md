@@ -13,5 +13,6 @@ Frozen records: they describe the project at the time they were written. They ar
 | [grill-report-2026-11-12.md](grill-report-2026-11-12.md) | v0 close-out codebase review (grill:roast, Paranoid Mode) and fixing plan | 2026-11-12 |
 | [delivery/v0-test-report.md](delivery/v0-test-report.md) | v0 test report (#32) | 2026-11-09 |
 | [delivery/v0-delivery-report.md](delivery/v0-delivery-report.md) | v0 delivery report, Gate 4 (#32) | 2026-11-09 |
+| [delivery/v1-delivery-report.md](delivery/v1-delivery-report.md) | v1 delivery report (#301) | 2026-12-01 |
 | [landing/references.md](landing/references.md) | Landing page research (#96) | 2026-11-10 |
 | [landing/architecture.md](landing/architecture.md) | Landing page architecture proposal (#99), with an as-built note | 2026-11-10 |

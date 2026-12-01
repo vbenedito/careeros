@@ -1,6 +1,8 @@
 # 02 — Entitlements (plans and limits)
 
-Status: **Proposed (2026-11-17)** · Issue: #176 · Source: [v1 discovery](00-discovery.md) D22, D23, D24; [grill report](../../docs/history/grill-report-2026-11-12.md) A1, A2 · Related ADRs: [0012](../../docs/adr/0012-entitlements.md) (entitlements)
+Status: **Approved** (gate 5, 2026-11-17) · Implemented and released (#177, #180, #181; extension 0.3.0) · Issue: #176 · Source: [v1 discovery](00-discovery.md) D22, D23, D24; [grill report](../../docs/history/grill-report-2026-11-12.md) A1, A2 · Related ADRs: [0012](../../docs/adr/0012-entitlements.md) (entitlements)
+
+Amended 2026-12-01 (#301): status **Proposed → Approved**. ENT-01..03, 05, 06 and 11 are implemented in `20261117100000_entitlements.sql` with pgTAP `100_entitlements` (#177); ENT-07 and ENT-09 in the extension (#180, released in 0.3.0); ENT-08, ENT-09 and ENT-10 in the dashboard and the landing page (#181). ENT-04 stays removed. ENT-12 is a design note for a paid plan, which moved to v2 ([00-discovery](00-discovery.md), 2026-12-01); it stays allow-listed in `specs/untested-ids.json`.
 
 Amended 2026-11-27 (#285, PS-a): ENT-01 and ENT-05 implemented for problem rules in `20261127200000_problem_rules.sql`: new column `plans.max_problem_rules` (`free` = 5, `FREE_MAX_PROBLEM_RULES`, checked by `db-parity.test.ts`, ENT-11); the cap error of a new rule has `hint` = `PSR-15` and `details.kind = "problem_rules"` ([PSR-15](05-problem-sites.md)). The site limit (DATA-01) is unchanged.
 
