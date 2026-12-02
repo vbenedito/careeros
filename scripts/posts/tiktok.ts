@@ -223,9 +223,10 @@ export class TiktokClient implements TiktokApi {
     if (!response.ok) throw new ApiError("TikTok", response.status, await readErrorCode(response));
     // The raw text is kept: JSON.parse rounds post ids above 2^53.
     const raw = await response.text().catch(() => "");
-    let parsed: { data?: unknown; error?: { code?: unknown } | null } | null = null;
+    type Answer = { data?: unknown; error?: { code?: unknown } | null } | null;
+    let parsed = null as Answer;
     try {
-      parsed = JSON.parse(raw) as typeof parsed;
+      parsed = JSON.parse(raw) as Answer;
     } catch {
       // not JSON: handled below as an empty answer
     }
