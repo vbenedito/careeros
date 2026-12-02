@@ -144,3 +144,37 @@ export function alertBody(input: AlertBody): string {
 }
 
 export const stemOf = recordStem;
+
+/** PST-16: the reminder to make the private TikTok post public (title names the slug, as the spec says). */
+export const tiktokReminderTitle = (slug: string): string => `Make the TikTok post public: ${slug}`;
+
+/** The steps of PST-16 and a field for the URL (PST-19). Plain text only. */
+export function tiktokReminderBody(input: {
+  stem: string;
+  record: Pick<PostRecord, "date" | "time" | "timezone">;
+}): string {
+  return [
+    `Post: ${input.stem}`,
+    "Platform: tiktok",
+    `Time: ${describeSlot(input.record)}`,
+    "The video is on TikTok as a private post (only you can see it). Make it public:",
+    "1. In the TikTok app, set the account to public (Settings and privacy, Privacy, Private account off).",
+    "2. Open the video, open its privacy setting and choose Everyone for who can watch it.",
+    "3. Set the account back to private before the next post (TikTok only accepts our automatic post on a private account).",
+    "4. Paste the TikTok URL of the video in a comment below, or leave it: the daily job fills it when TikTok reports the public post.",
+    "",
+    "TikTok URL: (paste here)",
+  ].join("\n");
+}
+
+/** PST-22.4: a rotated TikTok refresh token could not be written back; the old one may be dead. */
+export const tiktokSecretAlertStem = "tiktok-refresh-token";
+
+export function tiktokSecretAlertBody(): string {
+  return [
+    "Token: TikTok (TIKTOK_REFRESH_TOKEN)",
+    "- TikTok gave a new refresh token, and writing it to the repository secret failed.",
+    "- The old refresh token may be invalid now. Nothing was published to TikTok.",
+    "Next step: check that OPS_SECRETS_PAT is valid (Secrets read and write on this repository), then authorize TikTok again by hand (scope video.publish) and replace the secret TIKTOK_REFRESH_TOKEN.",
+  ].join("\n");
+}

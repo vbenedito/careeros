@@ -80,7 +80,15 @@ export type VideoProbe = (
 ) => Promise<{ width: number; height: number; durationS: number }>;
 
 export type VerifyResult =
-  | { ok: true; record: PostRecord; prNumber: number; assetId: number; asset: Uint8Array }
+  | {
+      ok: true;
+      record: PostRecord;
+      prNumber: number;
+      assetId: number;
+      asset: Uint8Array;
+      /** From `ffprobe`; the TikTok creator-info check (PST-16) compares it. */
+      durationS: number;
+    }
   | { ok: false; reason: string; failures: PostFailure[] };
 
 export interface VerifyInput extends ApprovalInput {
@@ -136,6 +144,7 @@ export async function verifyRecordForPublish(
             prNumber: approval.prNumber,
             assetId: found.id,
             asset: bytes,
+            durationS: probe.durationS,
           }
         : { ok: false, reason: "the record failed validation", failures };
     }
