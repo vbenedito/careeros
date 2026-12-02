@@ -276,6 +276,15 @@ describe("PST-16 the endpoints", () => {
     });
   });
 
+  it("PST-19 a 19-digit public post id is read exactly, not rounded as a JSON number", async () => {
+    const raw =
+      '{"data":{"status":"PUBLISH_COMPLETE","publicaly_available_post_id":[7300000000000000001]},"error":{"code":"ok"}}';
+    const { client } = make(new Response(raw, { status: 200 }));
+    expect((await client.publishStatus(ACCESS, "v_pub_1")).publicPostId).toBe(
+      "7300000000000000001",
+    );
+  });
+
   it("PST-16 waiting polls until the status is final, with the poll interval between calls", async () => {
     const { client, calls, slept } = make(
       ok({ status: "PROCESSING_UPLOAD" }),

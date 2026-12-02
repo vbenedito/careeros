@@ -808,8 +808,22 @@ async function tiktokStatus(
     };
     if (outcome.kind === "failed") {
       if (queued) {
+        // Same alert as the scheduler's (one open issue per stem, platform and kind).
+        const issue = await upsertIssue(d.gh, {
+          kind: "post-alert",
+          stem,
+          platform: "tiktok",
+          body: alertBody({
+            record,
+            platform: "tiktok",
+            what: "TikTok could not publish the video.",
+            httpStatus: 200,
+            code: outcome.code,
+            next: "Nothing is public. Check the TikTok app; a new time needs a new record.",
+          }),
+        });
         await write(
-          { ...tt, status: "failed", error: { http_status: 200, code: outcome.code } },
+          { ...tt, status: "failed", issue, error: { http_status: 200, code: outcome.code } },
           "failed",
         );
       }

@@ -845,6 +845,17 @@ describe("PST-19 TikTok status polling (daily)", () => {
     });
   });
 
+  it("PST-25 a queued post that reaches FAILED opens one post-alert with the code, linked in the state", async () => {
+    await seedTiktok();
+    tt.status = { status: "FAILED", failReason: "duration_check_failed", publicPostId: null };
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    const alerts = gh.alertIssues();
+    expect(alerts).toHaveLength(1);
+    expect(must(alerts[0]).body).toContain("duration_check_failed");
+    expect((await tiktokNow())?.issue).toBe(must(alerts[0]).number);
+  });
+
   it("PST-19 a public post id fills the URL and closes the reminder with the URL in a comment", async () => {
     await seedTiktok({
       status: "published",

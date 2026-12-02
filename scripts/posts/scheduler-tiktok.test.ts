@@ -441,3 +441,86 @@ describe("PST-20 TikTok output", () => {
     }
   });
 });
+
+describe("PST-13 a retry after a failure that kept the publish id", () => {
+  const failedWithId = async () => {
+    await store.write(STEM, {
+      schema: 1,
+      platforms: { tiktok: { ...queuedWith("v_pub_7", 3).platforms.tiktok, status: "failed" } },
+    });
+    gh.issues.push({
+      number: 50,
+      state: "open",
+      title: `Post alert: ${STEM} (tiktok)`,
+      labels: ["post-alert", "retry"],
+      body: "alert",
+    });
+  };
+
+  it("PST-13 PUBLISH_COMPLETE for the stored id is recorded as published, with no second init", async () => {
+    await failedWithId();
+    await run(20);
+    expect(tt.count("init")).toBe(0);
+    expect(await entry()).toMatchObject({ status: "published", platform_id: "v_pub_7" });
+  });
+
+  it("PST-13 a post still processing refuses the retry, keeps the id and the label", async () => {
+    await failedWithId();
+    tt.status = { status: "PROCESSING_UPLOAD", failReason: null, publicPostId: null };
+    await run(20);
+    expect(tt.count("init")).toBe(0);
+    expect(await entry()).toMatchObject({ status: "failed", platform_id: "v_pub_7" });
+    expect(must(gh.issues.find((i) => i.number === 50)).labels).toContain("retry");
+  });
+
+  it("PST-13 an unknown status refuses the retry and keeps the id", async () => {
+    await failedWithId();
+    tt.fails.set("status", new ApiError("TikTok", 500, "internal"));
+    await run(20);
+    expect(tt.count("init")).toBe(0);
+    expect(await entry()).toMatchObject({ status: "failed", platform_id: "v_pub_7" });
+  });
+
+  it("PST-13 only FAILED allows a new init", async () => {
+    await failedWithId();
+    tt.status = { status: "FAILED", failReason: "file_format_check_failed", publicPostId: null };
+    let first = true;
+    tt.onInit = () => {
+      tt.status = { status: "PUBLISH_COMPLETE", failReason: null, publicPostId: null };
+      first = false;
+    };
+    await run(20);
+    expect(first).toBe(false);
+    expect(tt.count("init")).toBe(1);
+    expect((await entry())?.status).toBe("published");
+  });
+
+  it("PST-22.4 PST-13 after a failed write during resume, a retry asks the status first and posts nothing twice", async () => {
+    await store.write(STEM, queuedWith("v_pub_7"));
+    tt.fails.set("session", secretWriteFailure());
+    await run(20);
+    expect(await entry()).toMatchObject({ status: "failed", platform_id: "v_pub_7" });
+    tt.fails.clear();
+    must(gh.alertIssues()[0]).labels.push("retry");
+    await run(25);
+    expect(tt.count("init")).toBe(0);
+    expect((await entry())?.status).toBe("published");
+  });
+
+  it("PST-36 a hold right before init does not use up the retry label", async () => {
+    tt.fails.set(
+      "init",
+      new ApiError("TikTok", 403, "unaudited_client_can_only_post_to_private_accounts"),
+    );
+    await run(5);
+    tt.fails.clear();
+    must(gh.alertIssues()[0]).labels.push("retry");
+    let reads = 0;
+    gh.onGetPull = () => {
+      if (++reads === 3) must(gh.pulls[0]).labels = ["hold"];
+    };
+    await run(20);
+    expect(tt.count("init")).toBe(1);
+    expect(must(gh.alertIssues()[0]).labels).toContain("retry");
+  });
+});

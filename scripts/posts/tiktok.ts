@@ -210,7 +210,7 @@ export class TiktokClient implements TiktokApi {
     path: string,
     token: string,
     body: Record<string, unknown> | null,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<{ data: Record<string, unknown>; raw: string }> {
     const response = await this.#o.fetch(`${TIKTOK_BASE}${path}`, {
       method: "POST",
       signal: timeoutSignal(),
@@ -221,21 +221,25 @@ export class TiktokClient implements TiktokApi {
       body: JSON.stringify(body ?? {}),
     });
     if (!response.ok) throw new ApiError("TikTok", response.status, await readErrorCode(response));
-    const parsed = (await response.json().catch(() => null)) as {
-      data?: unknown;
-      error?: { code?: unknown } | null;
-    } | null;
+    // The raw text is kept: JSON.parse rounds post ids above 2^53.
+    const raw = await response.text().catch(() => "");
+    let parsed: { data?: unknown; error?: { code?: unknown } | null } | null = null;
+    try {
+      parsed = JSON.parse(raw) as typeof parsed;
+    } catch {
+      // not JSON: handled below as an empty answer
+    }
     // TikTok answers `error.code = "ok"` on success; anything else is a failure even at HTTP 200.
     const code = parsed?.error?.code;
     if (typeof code === "string" && code !== "ok") {
       throw new ApiError("TikTok", response.status, safeCode(code));
     }
     const data = parsed?.data;
-    return data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    return { data: data && typeof data === "object" ? (data as Record<string, unknown>) : {}, raw };
   }
 
   async creatorInfo(token: string): Promise<CreatorInfo> {
-    const data = await this.#call("/v2/post/publish/creator_info/query/", token, null);
+    const { data } = await this.#call("/v2/post/publish/creator_info/query/", token, null);
     const options = Array.isArray(data.privacy_level_options) ? data.privacy_level_options : [];
     const max = data.max_video_post_duration_sec;
     return {
@@ -250,7 +254,7 @@ export class TiktokClient implements TiktokApi {
     input: { title: string; size: number },
   ): Promise<{ publishId: string; uploadUrl: string }> {
     const plan = planChunks(input.size);
-    const data = await this.#call("/v2/post/publish/video/init/", token, {
+    const { data } = await this.#call("/v2/post/publish/video/init/", token, {
       post_info: {
         title: input.title,
         privacy_level: "SELF_ONLY",
@@ -308,17 +312,19 @@ export class TiktokClient implements TiktokApi {
   }
 
   async publishStatus(token: string, publishId: string): Promise<PublishStatus> {
-    const data = await this.#call("/v2/post/publish/status/fetch/", token, {
+    const { data, raw } = await this.#call("/v2/post/publish/status/fetch/", token, {
       publish_id: publishId,
     });
     if (typeof data.status !== "string") throw new ApiError("TikTok", 200, "bad_status");
     // TikTok spells the field `publicaly_available_post_id` in its reference; both are read.
-    const ids = data.publicaly_available_post_id ?? data.publicly_available_post_id;
-    const first = Array.isArray(ids) ? ids[0] : undefined;
+    // The id is an int64: it is read from the raw text, never from the parsed number.
+    const idMatch = /"(?:publicaly|publicly)_available_post_id"\s*:\s*\[\s*"?(\d{1,30})"?/.exec(
+      raw,
+    );
     return {
       status: data.status,
       failReason: safeCode(data.fail_reason),
-      publicPostId: typeof first === "string" || typeof first === "number" ? String(first) : null,
+      publicPostId: idMatch?.[1] ?? null,
     };
   }
 

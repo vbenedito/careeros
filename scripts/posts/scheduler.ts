@@ -419,6 +419,10 @@ class PlatformRun {
       // PST-13: a publish id exists, so TikTok is asked and no second init ever starts.
       return this.#resumeTiktok(cur.platform_id, cur.attempts);
     }
+    if (platform === "tiktok" && cur?.status === "failed" && cur.platform_id) {
+      // A failure that kept the id (retry label): a new init only when TikTok says FAILED.
+      if (!(await this.#tiktokRetryGate(cur.platform_id, cur.attempts))) return;
+    }
     if (deadYoutube && !retry) {
       // PST-14a: never upload again by itself after a dead run.
       this.#log("queued without a video id, set to failed");
@@ -505,6 +509,7 @@ class PlatformRun {
       assetId: verdict.assetId,
       bytes: verdict.asset,
       durationS: verdict.durationS,
+      retry,
       // L4: a queued platform found at MAX_ATTEMPTS is asked as usual; a failure then ends in the alert.
       attempt: Math.min(base + 1, MAX_ATTEMPTS),
     };
@@ -512,7 +517,8 @@ class PlatformRun {
       this.#log(`would publish (attempt ${job.attempt} of ${MAX_ATTEMPTS})`);
       return;
     }
-    if (retry) {
+    // TikTok removes the label itself after the hold check right before init (a hold keeps it).
+    if (retry && platform !== "tiktok") {
       const alertIssue = await findOpenIssue(this.#d.gh, "post-alert", this.#stem, platform);
       if (alertIssue) await this.#d.gh.removeLabel(alertIssue.number, RETRY_LABEL);
     }
@@ -861,11 +867,43 @@ class PlatformRun {
     });
   }
 
+  /** True only when TikTok reports FAILED for the stored id; otherwise nothing new starts. */
+  async #tiktokRetryGate(id: string, attempts: number): Promise<boolean> {
+    if (this.#d.dryRun) {
+      this.#log("would ask TikTok for the status of the stored publish id before a retry");
+      return false;
+    }
+    let token: string;
+    let status: PublishStatus;
+    try {
+      token = (await this.#d.tiktok.session()).accessToken;
+      status = await this.#d.tiktok.publishStatus(token, id);
+    } catch (error) {
+      if (error instanceof StatePushError) throw error;
+      const info = errorInfo(error);
+      this.#log(
+        `retry refused, the TikTok status is unknown (http_status=${info.http_status ?? "none"}, code=${info.code ?? "none"})`,
+      );
+      this.#report.failures++;
+      return false;
+    }
+    const outcome = tiktokOutcome(status);
+    if (outcome.kind === "failed") return true;
+    if (outcome.kind === "published") {
+      await this.#published(id, await this.#tiktokUrl(token, outcome.publicPostId), attempts);
+      return false;
+    }
+    this.#log("retry refused, TikTok is still processing the stored post");
+    this.#report.failures++;
+    return false;
+  }
+
   async #tiktok(job: {
     prNumber: number;
     bytes: Uint8Array;
     durationS: number;
     attempt: number;
+    retry: boolean;
   }): Promise<void> {
     const tt = this.#d.tiktok;
     const entry = this.#j.record.platforms.tiktok;
@@ -926,6 +964,10 @@ class PlatformRun {
       return this.#heldAlert(held.source);
     }
     if (this.#lateNow()) return this.#lateSkip(null);
+    if (job.retry) {
+      const alertIssue = await findOpenIssue(this.#d.gh, "post-alert", this.#stem, "tiktok");
+      if (alertIssue) await this.#d.gh.removeLabel(alertIssue.number, RETRY_LABEL);
+    }
     let init: { publishId: string; uploadUrl: string };
     try {
       init = await tt.initPost(token, { title, size: job.bytes.byteLength });
