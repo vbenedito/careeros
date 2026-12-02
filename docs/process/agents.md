@@ -10,6 +10,8 @@ Amended 2026-11-21 (#252, product owner): every sub-agent reports the skills it 
 
 Amended 2026-11-25 (#268, product owner P6): the auto-merge workflow merges post records after a marketing review agent's approval; the product owner keeps a veto (§7).
 
+Amended 2026-12-02 (#306, product owner P13): posts-pipeline and video code is approved by an Opus review agent instead of the product owner; `ops-workflow:` PRs still need the product owner (§2, §7).
+
 Amended 2026-11-22 (#267): posts pipeline rules, no agent approves a post record and workflow changes need an `ops-workflow:` PR (§7, PST-08, PST-32).
 
 The goal is the same or better quality for fewer tokens. Pick the model by the **risk and kind of thinking** a task needs, not by how important the project is.
@@ -36,6 +38,7 @@ Replaces the blanket "independent review by a different agent" rule (AGENTS.md �
 | Docs, copy, version bumps, config with no behaviour change | CI + the tech lead's own check; no review agent (spec changes to product behaviour: one Sonnet review) |
 | Normal code (UI, dashboard, tests, tooling) | One Sonnet review |
 | Sync, auth, security, database migrations, CI workflows that hold secrets | One Opus deep review |
+| Posts pipeline and video code (`scripts/posts/`, `scripts/video/`, the posts parts of `packages/shared`, spec 04 changes that carry out an existing product-owner decision) | One Opus deep review. It **approves instead of the product owner** (product owner decision P13, 2026-12-02, #306): if CI is green and nothing HIGH or MEDIUM is left, the tech lead merges. Not covered: `ops-workflow:` PRs, new product-owner decisions, new costs |
 | Re-review after fixes | Same reviewer, **new diff only** |
 
 ## 3. Rules that save the most
