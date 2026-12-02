@@ -1,8 +1,9 @@
 /**
- * PST-11..15, PST-18, PST-25 (P6): one scheduler run. For each record on `main` with a due slot
- * and an automatic platform (Instagram, YouTube): approval check, AI-label guard, hold check,
- * idempotent publish with state commits, retries for that platform only, an alert in the same
- * run, `skipped` + alert for a missed slot. TikTok and LinkedIn are not touched in P1.
+ * PST-11..16, PST-18, PST-25 (P6, P12): one scheduler run. For each record on `main` with a due
+ * slot and an automatic platform (Instagram, YouTube, TikTok as a private Direct Post): approval
+ * check, AI-label guard, hold check, idempotent publish with state commits, retries for that
+ * platform only, an alert in the same run, `skipped` + alert for a missed slot. LinkedIn is not
+ * touched.
  * With `dryRun` it reads, prints the plan, and writes nothing (acceptance 13).
  */
 import {
@@ -28,15 +29,31 @@ import {
   ensureIssue,
   findOpenIssue,
   notMergedTitle,
+  tiktokReminderBody,
+  tiktokReminderTitle,
+  tiktokSecretAlertBody,
+  tiktokSecretAlertStem,
   upsertIssue,
 } from "./issues.ts";
 import { ApiError, errorInfo, mask, type Out } from "./mask.ts";
+import { SecretWriteError } from "./secrets.ts";
 import { emptyState, StatePushError, type StateStore } from "./state.ts";
+import {
+  type CreatorInfo,
+  PRIVATE_ACCOUNT_CODE,
+  type PublishStatus,
+  TIKTOK_TITLE_MAX,
+  type TiktokApi,
+  tiktokOutcome,
+  tiktokTitle,
+  tiktokUrl,
+} from "./tiktok.ts";
 import { type YoutubeApi, youtubeDescription } from "./youtube.ts";
 
 export const AUTOMATIC_PLATFORMS = [
   "instagram",
   "youtube",
+  "tiktok",
 ] as const satisfies readonly PostPlatform[];
 /** Slots older than this are left to the daily job (P2). */
 export const MISSED_SWEEP_H = 24;
@@ -54,6 +71,7 @@ export interface SchedulerDeps {
   store: StateStore;
   instagram: InstagramApi;
   youtube: YoutubeApi;
+  tiktok: TiktokApi;
   probe: VideoProbe;
   files: readonly RecordFile[];
   now: Date;
@@ -88,7 +106,7 @@ export const blank = (): Entry => ({
 });
 
 /** Texts to copy when a post has to be made by hand. */
-function textsOf(record: PostRecord, platform: PostPlatform): string {
+export function textsOf(record: PostRecord, platform: PostPlatform): string {
   const e = record.platforms[platform];
   if (!e) return "";
   const parts: string[] = [];
@@ -99,6 +117,36 @@ function textsOf(record: PostRecord, platform: PostPlatform): string {
   if (e.alt_text) parts.push(`Alt text: ${e.alt_text}`);
   parts.push(`Text version: ${e.text_version}`);
   return parts.join("\n");
+}
+
+/** PST-16: the "make it public" reminder, opened once per post (a closed one is not opened again). */
+export async function ensureTiktokReminder(
+  gh: GitHubApi,
+  record: PostRecord,
+  stem: string,
+): Promise<number> {
+  const result = await ensureIssue(gh, {
+    title: tiktokReminderTitle(record.slug),
+    labels: ["post-reminder"],
+    once: true,
+    body: [
+      tiktokReminderBody({ stem, record }),
+      "",
+      "Texts:",
+      textsOf(record, "tiktok"),
+      "",
+      `Video: release ${record.video.release} in ${gh.repo}`,
+    ].join("\n"),
+  });
+  return result.number;
+}
+
+/** PST-19: when the public URL is known the reminder is closed with the URL in a comment. */
+export async function closeTiktokReminder(gh: GitHubApi, slug: string, url: string): Promise<void> {
+  const issue = await gh.findIssueByTitle(tiktokReminderTitle(slug), "post-reminder");
+  if (issue?.state !== "open") return;
+  await gh.createComment(issue.number, `The post is public: ${url}`);
+  await gh.updateIssue(issue.number, { state: "closed" });
 }
 
 export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport> {
@@ -313,6 +361,21 @@ class PlatformRun {
         // the platform could not be asked: the slot is skipped below
       }
     }
+    if (this.#j.platform === "tiktok" && cur?.status === "queued" && cur.platform_id) {
+      // The post exists at TikTok but is not complete: never "skipped", the owner checks the app.
+      this.#log("window ended, the TikTok post is not complete, set to failed");
+      this.#report.failures++;
+      if (this.#d.dryRun) return;
+      const issue = await this.#alert({
+        what: "The TikTok upload has an id but it is not complete, and the window ended.",
+        next: "Check the TikTok app for this post. A new time needs a new record.",
+      });
+      await this.#commit(
+        { ...cur, status: "failed", issue, error: { http_status: null, code: "not_public" } },
+        "failed",
+      );
+      return;
+    }
     this.#log("window ended, will be skipped");
     this.#report.failures++;
     if (this.#d.dryRun) return;
@@ -330,6 +393,14 @@ class PlatformRun {
       await this.#published(id, null, this.#cur?.attempts ?? 0);
       return true;
     }
+    if (this.#j.platform === "tiktok") {
+      const token = (await this.#d.tiktok.session()).accessToken;
+      const outcome = tiktokOutcome(await this.#d.tiktok.publishStatus(token, id));
+      if (outcome.kind !== "published") return false;
+      const url = await this.#tiktokUrl(token, outcome.publicPostId);
+      await this.#published(id, url, this.#cur?.attempts ?? 0);
+      return true;
+    }
     const token = this.#mask(await this.#d.youtube.accessToken());
     const status = await this.#d.youtube.videoStatus(token, id);
     if (status?.privacyStatus !== "public" || status.rejected) return false;
@@ -343,6 +414,14 @@ class PlatformRun {
 
     if (platform === "youtube" && cur?.status === "queued" && cur.platform_id) {
       return this.#resumeYoutube(cur.platform_id, cur.attempts);
+    }
+    if (platform === "tiktok" && cur?.status === "queued" && cur.platform_id) {
+      // PST-13: a publish id exists, so TikTok is asked and no second init ever starts.
+      return this.#resumeTiktok(cur.platform_id, cur.attempts);
+    }
+    if (platform === "tiktok" && cur?.status === "failed" && cur.platform_id) {
+      // A failure that kept the id (retry label): a new init only when TikTok says FAILED.
+      if (!(await this.#tiktokRetryGate(cur.platform_id, cur.attempts))) return;
     }
     if (deadYoutube && !retry) {
       // PST-14a: never upload again by itself after a dead run.
@@ -429,6 +508,8 @@ class PlatformRun {
       prNumber: verdict.prNumber,
       assetId: verdict.assetId,
       bytes: verdict.asset,
+      durationS: verdict.durationS,
+      retry,
       // L4: a queued platform found at MAX_ATTEMPTS is asked as usual; a failure then ends in the alert.
       attempt: Math.min(base + 1, MAX_ATTEMPTS),
     };
@@ -436,11 +517,13 @@ class PlatformRun {
       this.#log(`would publish (attempt ${job.attempt} of ${MAX_ATTEMPTS})`);
       return;
     }
-    if (retry) {
+    // TikTok removes the label itself after the hold check right before init (a hold keeps it).
+    if (retry && platform !== "tiktok") {
       const alertIssue = await findOpenIssue(this.#d.gh, "post-alert", this.#stem, platform);
       if (alertIssue) await this.#d.gh.removeLabel(alertIssue.number, RETRY_LABEL);
     }
-    return platform === "instagram" ? this.#instagram(job) : this.#youtube(job);
+    if (platform === "instagram") return this.#instagram(job);
+    return platform === "youtube" ? this.#youtube(job) : this.#tiktok(job);
   }
 
   async #heldAlert(source: string): Promise<void> {
@@ -473,6 +556,12 @@ class PlatformRun {
   }
 
   async #published(id: string, url: string | null, attempts: number): Promise<void> {
+    const tiktok = this.#j.platform === "tiktok";
+    // PST-16: the reminder to make the private post public, opened once, linked in the state.
+    const reminder =
+      tiktok && url === null
+        ? await ensureTiktokReminder(this.#d.gh, this.#j.record, this.#stem)
+        : null;
     await this.#commit(
       {
         ...(this.#cur ?? blank()),
@@ -481,11 +570,16 @@ class PlatformRun {
         platform_id: id,
         url,
         published_at: this.#d.clock().toISOString(),
+        issue: reminder ?? this.#cur?.issue ?? null,
         error: null,
       },
       "published",
     );
     this.#log("published");
+    if (tiktok) {
+      if (url === null) this.#log("private post, make it public in the app (reminder issue)");
+      return;
+    }
     if (url === null) {
       // L2: no permalink yet; the daily job reads it. No extra API call now.
       this.#log("permalink to read by the daily job");
@@ -728,5 +822,275 @@ class PlatformRun {
       next: "Fix it in YouTube Studio. The texts are below.",
       texts: textsOf(this.#j.record, "youtube"),
     });
+  }
+
+  // --- TikTok (PST-16, P12) --------------------------------------------------------------------
+
+  /** The public URL from a public post id, or null (no id yet, or the username is not known). */
+  async #tiktokUrl(token: string, publicPostId: string | null): Promise<string | null> {
+    if (publicPostId === null) return null;
+    try {
+      return tiktokUrl((await this.#d.tiktok.creatorInfo(token)).username, publicPostId);
+    } catch {
+      return null; // the daily job fills the URL later
+    }
+  }
+
+  /** PST-22.4: a rotated refresh token that could not be saved is an alert at once. */
+  async #tiktokTokenFailure(
+    error: unknown,
+    attempt: number,
+    platformId: string | null = null,
+  ): Promise<void> {
+    if (error instanceof StatePushError) throw error;
+    if (error instanceof SecretWriteError) {
+      await upsertIssue(this.#d.gh, {
+        kind: "token-expiry",
+        stem: tiktokSecretAlertStem,
+        platform: "tiktok",
+        body: tiktokSecretAlertBody(),
+      });
+      return this.#fail({
+        attempt,
+        platformId,
+        error: new ApiError("TikTok", null, "secret_write_failed"),
+        forceFinal: true,
+        what: "TikTok gave a new refresh token and it could not be saved, so the run stopped before the upload.",
+        next: "Make a new TikTok refresh token by hand (see the token-expiry issue), then add the label `retry` inside the window.",
+      });
+    }
+    return this.#fail({
+      attempt,
+      platformId,
+      error,
+      what: "The TikTok access token or the creator check failed.",
+    });
+  }
+
+  /** True only when TikTok reports FAILED for the stored id; otherwise nothing new starts. */
+  async #tiktokRetryGate(id: string, attempts: number): Promise<boolean> {
+    if (this.#d.dryRun) {
+      this.#log("would ask TikTok for the status of the stored publish id before a retry");
+      return false;
+    }
+    let token: string;
+    let status: PublishStatus;
+    try {
+      token = (await this.#d.tiktok.session()).accessToken;
+      status = await this.#d.tiktok.publishStatus(token, id);
+    } catch (error) {
+      if (error instanceof StatePushError) throw error;
+      const info = errorInfo(error);
+      this.#log(
+        `retry refused, the TikTok status is unknown (http_status=${info.http_status ?? "none"}, code=${info.code ?? "none"})`,
+      );
+      this.#report.failures++;
+      return false;
+    }
+    const outcome = tiktokOutcome(status);
+    if (outcome.kind === "failed") return true;
+    if (outcome.kind === "published") {
+      await this.#published(id, await this.#tiktokUrl(token, outcome.publicPostId), attempts);
+      return false;
+    }
+    this.#log("retry refused, TikTok is still processing the stored post");
+    this.#report.failures++;
+    return false;
+  }
+
+  async #tiktok(job: {
+    prNumber: number;
+    bytes: Uint8Array;
+    durationS: number;
+    attempt: number;
+    retry: boolean;
+  }): Promise<void> {
+    const tt = this.#d.tiktok;
+    const entry = this.#j.record.platforms.tiktok;
+    if (!entry) return;
+    const before = this.#cur;
+    let token: string;
+    let creator: CreatorInfo;
+    try {
+      token = (await tt.session()).accessToken;
+      creator = await tt.creatorInfo(token);
+    } catch (error) {
+      return this.#tiktokTokenFailure(error, job.attempt);
+    }
+    // PST-16: the creator-info check; the video is not sent when TikTok cannot take it as private.
+    const title = tiktokTitle(entry);
+    const problem = !creator.privacyLevelOptions.includes("SELF_ONLY")
+      ? {
+          code: "no_self_only",
+          what: "TikTok does not offer a private post (SELF_ONLY) for this account.",
+        }
+      : creator.maxDurationS !== null && job.durationS > creator.maxDurationS
+        ? {
+            code: "video_too_long",
+            what: `The video is longer than the ${creator.maxDurationS} seconds TikTok allows for this account.`,
+          }
+        : title.length > TIKTOK_TITLE_MAX
+          ? {
+              code: "title_too_long",
+              what: `The TikTok caption with its hashtags is longer than ${TIKTOK_TITLE_MAX} characters.`,
+            }
+          : null;
+    if (problem) {
+      return this.#fail({
+        attempt: job.attempt,
+        platformId: null,
+        error: new ApiError("TikTok", null, problem.code),
+        forceFinal: true,
+        what: problem.what,
+        next: "Nothing was posted. Fix the cause in the TikTok app or add a new record for a new slot.",
+        texts: textsOf(this.#j.record, "tiktok"),
+      });
+    }
+    // Queued with no id is pushed BEFORE init (PST-13); init alone makes nothing public.
+    await this.#commit(
+      {
+        ...(before ?? blank()),
+        status: "queued",
+        attempts: job.attempt,
+        platform_id: null,
+        error: null,
+      },
+      "queued",
+    );
+    // PST-36: hold again right before init; a hold here undoes the queued marker.
+    const held = await checkHold(this.#d.gh, { stem: this.#stem, prNumber: job.prNumber });
+    if (held.held) {
+      await this.#commit(before, "held, restored");
+      return this.#heldAlert(held.source);
+    }
+    if (this.#lateNow()) return this.#lateSkip(null);
+    if (job.retry) {
+      const alertIssue = await findOpenIssue(this.#d.gh, "post-alert", this.#stem, "tiktok");
+      if (alertIssue) await this.#d.gh.removeLabel(alertIssue.number, RETRY_LABEL);
+    }
+    let init: { publishId: string; uploadUrl: string };
+    try {
+      init = await tt.initPost(token, { title, size: job.bytes.byteLength });
+    } catch (error) {
+      if (errorInfo(error).code === PRIVATE_ACCOUNT_CODE) {
+        return this.#fail({
+          attempt: job.attempt,
+          platformId: null,
+          error,
+          forceFinal: true,
+          what: "TikTok refused the post: the TikTok account is not private. Nothing was posted.",
+          next: "Set the TikTok account to private. There is no automatic retry. To try again inside the window, add the label `retry`.",
+        });
+      }
+      // No upload happened, so nothing is public; the next run may start init again (no id yet).
+      return this.#fail({
+        attempt: job.attempt,
+        platformId: null,
+        error,
+        what: "The TikTok post could not be started.",
+      });
+    }
+    const uploadUrl = this.#mask(init.uploadUrl);
+    await this.#commit(
+      {
+        ...(this.#cur ?? blank()),
+        status: "queued",
+        attempts: job.attempt,
+        platform_id: init.publishId,
+        error: null,
+      },
+      "queued with id",
+    );
+    try {
+      await tt.upload(uploadUrl, job.bytes);
+    } catch (error) {
+      return this.#tiktokUploadFailed(token, init.publishId, job.attempt, error);
+    }
+    let status: PublishStatus;
+    try {
+      status = await tt.waitForStatus(token, init.publishId);
+    } catch (error) {
+      return this.#fail({
+        attempt: job.attempt,
+        platformId: init.publishId,
+        error,
+        what: "The TikTok status could not be read.",
+      });
+    }
+    return this.#applyTiktokStatus(token, init.publishId, job.attempt, status);
+  }
+
+  /** An upload error is an unknown outcome (PST-13): ask TikTok before any verdict. */
+  async #tiktokUploadFailed(
+    token: string,
+    id: string,
+    attempt: number,
+    error: unknown,
+  ): Promise<void> {
+    let status: PublishStatus | null = null;
+    try {
+      status = await this.#d.tiktok.publishStatus(token, id);
+    } catch {
+      // unknown: the id stays and the next run asks again
+    }
+    if (status !== null && tiktokOutcome(status).kind !== "pending") {
+      return this.#applyTiktokStatus(token, id, attempt, status);
+    }
+    return this.#fail({
+      attempt,
+      platformId: id,
+      error,
+      what: "The TikTok upload did not finish and the outcome is unknown.",
+      next: "The next scheduler run asks TikTok for the status of this post. It never starts a second post.",
+    });
+  }
+
+  async #resumeTiktok(id: string, attempts: number): Promise<void> {
+    if (this.#d.dryRun) {
+      this.#log("would ask TikTok for the status of the stored publish id");
+      return;
+    }
+    const attempt = Math.min(attempts + 1, MAX_ATTEMPTS);
+    let token: string;
+    let status: PublishStatus;
+    try {
+      token = (await this.#d.tiktok.session()).accessToken;
+      status = await this.#d.tiktok.publishStatus(token, id);
+    } catch (error) {
+      if (error instanceof SecretWriteError) return this.#tiktokTokenFailure(error, attempt, id);
+      if (error instanceof StatePushError) throw error;
+      return this.#fail({
+        attempt,
+        platformId: id,
+        error,
+        what: "The TikTok status could not be read.",
+      });
+    }
+    return this.#applyTiktokStatus(token, id, attempt, status);
+  }
+
+  /** PST-16: PUBLISH_COMPLETE is published (url only when public), FAILED is failed. */
+  async #applyTiktokStatus(
+    token: string,
+    id: string,
+    attempt: number,
+    status: PublishStatus,
+  ): Promise<void> {
+    const outcome = tiktokOutcome(status);
+    if (outcome.kind === "published") {
+      return this.#published(id, await this.#tiktokUrl(token, outcome.publicPostId), attempt);
+    }
+    if (outcome.kind === "failed") {
+      return this.#fail({
+        attempt,
+        platformId: id,
+        error: new ApiError("TikTok", 200, outcome.code),
+        forceFinal: true,
+        what: "TikTok could not publish the video.",
+        texts: textsOf(this.#j.record, "tiktok"),
+      });
+    }
+    // Still processing: the state stays queued with the id; the next run or the daily job asks.
+    this.#log("still processing at TikTok, the next run asks again");
   }
 }

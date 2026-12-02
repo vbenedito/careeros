@@ -12,12 +12,15 @@ import { MemoryStateStore } from "./state.ts";
 import {
   FakeGitHub,
   FakeInstagram,
+  FakeTiktok,
   FakeYoutube,
   makeRecord,
+  makeTiktokRecord,
   must,
   RECORD_PATH,
   recordFile,
   STEM,
+  secretWriteFailure,
 } from "./testkit.ts";
 
 /** Friday 2026-11-27 12:00 UTC: the Thursday slot (22:00 UTC) ended 14 h ago, local date 27th, 09:00. */
@@ -87,6 +90,7 @@ let gh: FakeGitHub;
 let store: MemoryStateStore;
 let ig: FakeInstagram;
 let yt: FakeYoutube;
+let tt: FakeTiktok;
 let net: StubNet;
 let log: string[];
 
@@ -95,6 +99,7 @@ beforeEach(() => {
   store = new MemoryStateStore();
   ig = new FakeInstagram();
   yt = new FakeYoutube();
+  tt = new FakeTiktok();
   net = new StubNet();
   log = [];
 });
@@ -115,6 +120,7 @@ const run = (
     store,
     instagram: ig,
     youtube: yt,
+    tiktok: tt,
     fetch: net.fetch,
     files: record ? [recordFile(record)] : [],
     workflowText: goodWorkflow(),
@@ -715,5 +721,228 @@ describe("PST-20 secrets in the daily output (acceptance 8)", () => {
       expect(files).not.toContain(secret);
     }
     expect(bodies).not.toMatch(/https?:\/\/[^\s]*\?/);
+  });
+});
+
+// --- TikTok (PST-16, PST-19, PST-22, PST-23) ---------------------------------------------------
+
+const TT_SECRETS = {
+  tiktokClientKey: "tt-client-key",
+  tiktokClientSecret: "TT-CLIENT-SECRET-777",
+  tiktokRefreshToken: "TT-REFRESH-888",
+};
+const ttSecrets = (): DailyDeps["secrets"] => ({
+  igAccessToken: KEYS.ig,
+  metaAppId: KEYS.appId,
+  metaAppSecret: KEYS.appSecret,
+  ytClientId: "yt-client-id",
+  ytClientSecret: KEYS.ytClient,
+  ytRefreshToken: KEYS.ytRefresh,
+  ...TT_SECRETS,
+});
+const ttEntry = (over: Record<string, unknown> = {}) => ({
+  status: "queued" as const,
+  attempts: 1,
+  platform_id: "v_pub_7",
+  url: null,
+  published_at: null,
+  issue: null,
+  error: null,
+  metrics: null,
+  ...over,
+});
+const seedTiktok = (over: Record<string, unknown> = {}) =>
+  store.write(STEM, { schema: 1, platforms: { tiktok: ttEntry(over) } });
+const tiktokNow = async () => (await store.read(STEM))?.platforms.tiktok;
+const reminders = () => gh.issues.filter((i) => i.labels.includes("post-reminder"));
+
+describe("PST-22 TikTok token check (daily)", () => {
+  it("PST-22 a refresh that works stores the expiry date only and opens nothing", async () => {
+    const report = await run({ secrets: ttSecrets() });
+    expect(report.errors).toBe(0);
+    expect(tt.count("session")).toBe(1);
+    expect(JSON.parse(store.tokensText ?? "{}").tiktok).toEqual({
+      ok: true,
+      expires_on: "2027-11-27",
+    });
+    expect(gh.issues).toEqual([]);
+    expect(store.tokensText).not.toContain(TT_SECRETS.tiktokRefreshToken);
+  });
+  it("PST-23 a refresh token with less than TIKTOK_TOKEN_WARN_DAYS left opens one token-expiry alert, once", async () => {
+    tt.refreshExpiresInS = 10 * 86_400;
+    await run({ secrets: ttSecrets() });
+    await run({ secrets: ttSecrets() });
+    const issue = must(gh.issues.find((i) => i.labels.includes("token-expiry")));
+    expect(gh.issues).toHaveLength(1);
+    expect(issue.body).toContain("2026-12-07");
+    expect(issue.body).toContain("TIKTOK_REFRESH_TOKEN");
+    expect(JSON.parse(store.tokensText ?? "{}").tiktok.ok).toBe(false);
+  });
+  it("PST-21 a token without the scope video.publish alerts", async () => {
+    tt.scopes = ["user.info.basic", "video.upload"];
+    await run({ secrets: ttSecrets() });
+    expect(must(gh.issues[0]).body).toContain("video.publish");
+  });
+  it("PST-22 a refused refresh (invalid_grant) alerts with status and code, never a body", async () => {
+    tt.fails.set("session", new ApiError("TikTok", 400, "invalid_grant"));
+    await run({ secrets: ttSecrets() });
+    const issue = must(gh.issues[0]);
+    expect(issue.body).toContain("http_status=400, code=invalid_grant");
+    expect(issue.labels).toContain("token-expiry");
+  });
+  it("PST-22.4 a rotated refresh token that cannot be written opens an alert at once and counts an error", async () => {
+    tt.fails.set("session", secretWriteFailure());
+    const report = await run({ secrets: ttSecrets() });
+    expect(report.errors).toBe(1);
+    const issue = must(gh.issues.find((i) => i.labels.includes("token-expiry")));
+    expect(issue.title).toBe("Token expiry: tiktok-refresh-token (tiktok)");
+    expect(issue.body).toContain("OPS_SECRETS_PAT");
+  });
+  it("PST-22 a server error is no verdict: counted, no alert", async () => {
+    tt.fails.set("session", new ApiError("TikTok", 503, null));
+    const report = await run({ secrets: ttSecrets() });
+    expect(report.errors).toBe(1);
+    expect(gh.issues).toEqual([]);
+  });
+  it("PST-22 without the TikTok secrets the check is skipped with a log line, no error", async () => {
+    const report = await run();
+    expect(tt.calls).toEqual([]);
+    expect(log.join("\n")).toContain("TikTok check skipped");
+    expect(report.errors).toBe(0);
+  });
+});
+
+describe("PST-19 TikTok status polling (daily)", () => {
+  const record = () => makeTiktokRecord();
+
+  it("PST-19 a queued TikTok post that completed is published, with the 'make it public' reminder", async () => {
+    await seedTiktok();
+    await run({}, record());
+    expect(await tiktokNow()).toMatchObject({ status: "published", url: null });
+    expect(reminders()).toHaveLength(1);
+    expect(must(reminders()[0]).title).toBe("Make the TikTok post public: restart-after-gap");
+    expect((await tiktokNow())?.issue).toBe(must(reminders()[0]).number);
+  });
+
+  it("PST-19 a post still processing stays queued and a rerun changes nothing", async () => {
+    await seedTiktok();
+    tt.status = { status: "PROCESSING_UPLOAD", failReason: null, publicPostId: null };
+    // A record that is still inside the window: the daily job only reads the status.
+    const inWindow = makeTiktokRecord();
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, inWindow);
+    expect((await tiktokNow())?.status).toBe("queued");
+    expect(gh.issues).toEqual([]);
+    expect(tt.count("init")).toBe(0);
+  });
+
+  it("PST-16 FAILED in the status becomes failed with the reason code", async () => {
+    await seedTiktok();
+    tt.status = { status: "FAILED", failReason: "duration_check_failed", publicPostId: null };
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    expect(await tiktokNow()).toMatchObject({
+      status: "failed",
+      error: { http_status: 200, code: "duration_check_failed" },
+    });
+  });
+
+  it("PST-25 a queued post that reaches FAILED opens one post-alert with the code, linked in the state", async () => {
+    await seedTiktok();
+    tt.status = { status: "FAILED", failReason: "duration_check_failed", publicPostId: null };
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    const alerts = gh.alertIssues();
+    expect(alerts).toHaveLength(1);
+    expect(must(alerts[0]).body).toContain("duration_check_failed");
+    expect((await tiktokNow())?.issue).toBe(must(alerts[0]).number);
+  });
+
+  it("PST-19 a public post id fills the URL and closes the reminder with the URL in a comment", async () => {
+    await seedTiktok({
+      status: "published",
+      published_at: "2026-11-26T22:05:00.000Z",
+      issue: 100,
+    });
+    gh.issues.push({
+      number: 100,
+      state: "open",
+      title: "Make the TikTok post public: restart-after-gap",
+      labels: ["post-reminder"],
+      body: "steps",
+    });
+    tt.status = {
+      status: "PUBLISH_COMPLETE",
+      failReason: null,
+      publicPostId: "7300000000000000000",
+    };
+    await run({}, record());
+    expect((await tiktokNow())?.url).toBe(
+      "https://www.tiktok.com/@careeros/video/7300000000000000000",
+    );
+    expect(must(gh.issues.find((i) => i.number === 100)).state).toBe("closed");
+    expect(gh.comments.some((c) => c.includes("/video/7300000000000000000"))).toBe(true);
+  });
+
+  it("PST-19 while TikTok reports no public id the URL stays empty, the reminder stays open, and a rerun writes nothing", async () => {
+    await seedTiktok({
+      status: "published",
+      published_at: "2026-11-26T22:05:00.000Z",
+      issue: 100,
+    });
+    gh.issues.push({
+      number: 100,
+      state: "open",
+      title: "Make the TikTok post public: restart-after-gap",
+      labels: ["post-reminder"],
+      body: "steps",
+    });
+    await run({}, record());
+    const tiktokCommits = () => store.commits.filter((c) => c.includes("tiktok")).length;
+    const commits = tiktokCommits();
+    const writes = gh.writes.length;
+    await run({}, record());
+    expect((await tiktokNow())?.url).toBeNull();
+    expect(must(gh.issues.find((i) => i.number === 100)).state).toBe("open");
+    expect(tiktokCommits()).toBe(commits);
+    expect(gh.writes).toHaveLength(writes);
+  });
+
+  it("PST-19 a private post older than the lookback is not polled any more", async () => {
+    await seedTiktok({
+      status: "published",
+      published_at: "2026-10-01T22:05:00.000Z",
+      issue: 100,
+    });
+    await run({}, record());
+    expect(tt.count("status")).toBe(0);
+  });
+
+  it("PST-12 a TikTok post queued with an id after its window is recorded published, not skipped", async () => {
+    await seedTiktok();
+    await run({}, record());
+    expect((await tiktokNow())?.status).toBe("published");
+  });
+
+  it("PST-12 PST-14a a TikTok post with an id that is not complete after its window becomes failed with an alert, never skipped", async () => {
+    await seedTiktok();
+    tt.status = { status: "PROCESSING_UPLOAD", failReason: null, publicPostId: null };
+    await run({}, record());
+    expect(await tiktokNow()).toMatchObject({ status: "failed", error: { code: "not_public" } });
+    expect(gh.alertIssues().some((i) => i.body.includes("TikTok"))).toBe(true);
+  });
+
+  it("PST-23 a dry run asks nothing and writes nothing", async () => {
+    await seedTiktok({ status: "published", published_at: "2026-11-26T22:05:00.000Z" });
+    await run({ dryRun: true, secrets: ttSecrets() }, record());
+    expect(tt.calls).toEqual([]);
+    expect(log.join("\n")).toContain("would ask TikTok");
+  });
+
+  it("PST-20 PST-23 a status that cannot be read is logged with status and code only and counted", async () => {
+    await seedTiktok();
+    tt.fails.set("status", new ApiError("TikTok", 500, "internal"));
+    const report = await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    expect(report.errors).toBeGreaterThanOrEqual(1);
+    expect(log.join("\n")).toContain("http_status=500, code=internal");
+    expect((await tiktokNow())?.status).toBe("queued");
   });
 });

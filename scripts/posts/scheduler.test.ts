@@ -7,6 +7,7 @@ import {
   at,
   FakeGitHub,
   FakeInstagram,
+  FakeTiktok,
   FakeYoutube,
   goodProbe,
   makeRecord,
@@ -20,6 +21,7 @@ let gh: FakeGitHub;
 let store: MemoryStateStore;
 let ig: FakeInstagram;
 let yt: FakeYoutube;
+let tt: FakeTiktok;
 let log: string[];
 
 beforeEach(() => {
@@ -27,6 +29,7 @@ beforeEach(() => {
   store = new MemoryStateStore();
   ig = new FakeInstagram();
   yt = new FakeYoutube();
+  tt = new FakeTiktok();
   log = [];
 });
 
@@ -40,6 +43,7 @@ const run = (
     store,
     instagram: ig,
     youtube: yt,
+    tiktok: tt,
     probe: goodProbe,
     files: [recordFile(record)],
     now: at(minutes),
@@ -204,20 +208,15 @@ describe("PST-12 window and slots", () => {
     );
     expect((await stateOf())?.instagram?.status).toBe("published");
   });
-  it("PST-12 platforms other than Instagram and YouTube are not touched", async () => {
+  it("PST-12 LinkedIn is not touched by the scheduler", async () => {
     const base = makeRecord();
     await run(
       5,
       {},
       makeRecord({
-        platforms: {
-          ...base.platforms,
-          tiktok: must(base.platforms.instagram),
-          linkedin: must(base.platforms.instagram),
-        },
+        platforms: { ...base.platforms, linkedin: must(base.platforms.instagram) },
       }),
     );
-    expect((await stateOf())?.tiktok).toBeUndefined();
     expect((await stateOf())?.linkedin).toBeUndefined();
   });
   it("PST-12 a draft or skipped platform is left alone", async () => {

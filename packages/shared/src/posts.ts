@@ -22,6 +22,8 @@ export const SCHEDULER_STEP_MIN = 15;
 /** PST-22.1, PST-23: warn when a token has less than this many days left. */
 export const IG_TOKEN_WARN_DAYS = 14;
 export const OPS_PAT_WARN_DAYS = 14;
+/** PST-23: warn when the TikTok refresh token has less than this many days left. */
+export const TIKTOK_TOKEN_WARN_DAYS = 30;
 export const VIDEO_MIN_S = 20;
 export const VIDEO_MAX_S = 45;
 export const VIDEO_WIDTH = 1080;
@@ -155,6 +157,7 @@ export const PostTokensSchema = z
       .strict()
       .optional(),
     youtube: z.object({ ok: z.boolean() }).strict().optional(),
+    tiktok: z.object({ ok: z.boolean(), expires_on: z.iso.date().nullable() }).strict().optional(),
     ops_pat: z.object({ expires_on: z.iso.date().nullable() }).strict().optional(),
   })
   .strict();

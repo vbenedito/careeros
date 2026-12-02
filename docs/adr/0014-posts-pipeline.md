@@ -4,13 +4,15 @@ Status: Accepted · Date: 2026-11-22 · Issue: #263 · Spec: [PST](../../specs/v
 
 Revised 2026-11-22 after the Opus deep review of PR #264 (tech-lead decisions T1–T9 in the spec, under the product owner's delegation): YouTube auto-publish, Instagram `video_url`, the trust boundary of the ops repo, and stricter install, approval and concurrency rules.
 
+Revised 2026-12-02 (product owner decision P12; #269): TikTok publishes by Direct Post as a **private** video (`SELF_ONLY`) at the post time, and the product owner makes it public in the app. The inbox draft and the Direct Post audit are dropped. A rotated TikTok refresh token is written back to its secret with `gh secret set` (value on stdin) and the secrets-only `OPS_SECRETS_PAT`, before any upload.
+
 Revised 2026-11-25 (product owner decisions P6–P10, tech-lead decisions T11–T16 in the spec): the approval moves from the product owner's merge to a **veto window** (option 3 below), and the video is rendered by a workflow (PST-34).
 
 ## Context
 After the first post (2026-11-24, by hand), social posts must go out with minimum human interaction, for free (spec P1–P5). Facts and constraints:
 - **Instagram** can auto-publish Reels to our own Professional account (Standard Access). With Instagram Login the video must be at a URL Meta can fetch at the time of the attempt; resumable upload needs Facebook Login for Business.
 - **YouTube**: since 2026-11-02, videos uploaded from unverified API projects are no longer restricted to private (YouTube Data API revision history). The default quota allows 100 `videos.insert` calls a day. Refresh tokens of OAuth apps in "Testing" status expire after 7 days.
-- **TikTok** Direct Post is private-only without an audit; inbox upload may work unaudited (spike). Upload URLs live 1 hour; at most 5 pending shares in 24 hours. **LinkedIn** stays manual.
+- **TikTok** Direct Post from an unaudited client is private-only (`SELF_ONLY`, account private at post time); the audit is not open to single-account tools (P12). Upload URLs live 1 hour; at most 15 Direct Posts in 24 hours. *(Before P12: inbox upload, at most 5 pending shares in 24 hours.)* **LinkedIn** stays manual.
 - The product owner's merge of a post record is the approval (P3) *(superseded 2026-11-25 by P6: veto window, see option 3)*. Records, videos and alerts live in the private repo `vbenedito/careeros-ops` (P3–P5), next to the ledger (ADR-0013).
 - `vbenedito/careeros` is public. Tokens can publish to our accounts, so they must never be in it.
 - GitHub Free, private repo: about 2,000 Actions minutes a month; **no branch protection, no rulesets and no environment secrets**; any workflow on any branch can read the repository secrets; scheduled runs can start late under load.
@@ -65,7 +67,7 @@ These detect a breach; they do not prevent one. A paid plan with environment sec
 
 ## Consequences
 + No token, record or video in the public repo; `/admin` keeps reading files with its read-only token (ADR-0013), no new table.
-+ Instagram and YouTube publish with no tap; TikTok needs one tap; LinkedIn stays manual.
++ Instagram and YouTube publish with no tap; TikTok posts itself as a private video and the product owner makes it public in the app (P12); LinkedIn stays manual.
 + The pipeline code is tested and reviewed like the product; secret-holding workflows get an Opus deep review (agents.md §2).
 + A rerun, a timeout or a late cron run cannot post twice or post late.
 + Free: GitHub Actions minutes (estimate about 310 a month), release assets, issues, YouTube default quota.

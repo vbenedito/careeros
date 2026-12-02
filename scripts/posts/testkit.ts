@@ -15,6 +15,8 @@ import type {
   WorkflowRun,
 } from "./github.ts";
 import { ContainerFailedError, type ContainerStatus, type InstagramApi } from "./instagram.ts";
+import { SecretWriteError } from "./secrets.ts";
+import type { CreatorInfo, PublishStatus, TiktokApi, TiktokSession } from "./tiktok.ts";
 import type { YoutubeApi, YoutubeVideoStatus } from "./youtube.ts";
 
 export const SECRETS = {
@@ -22,6 +24,8 @@ export const SECRETS = {
   ytAccess: "YT-ACCESS-SECRET-456",
   signedUrl: "https://objects.example.test/asset?X-Amz-Signature=SIGNED-SECRET-789",
   session: "https://upload.example.test/session?upload_id=SESSION-SECRET-abc",
+  ttAccess: "TT-ACCESS-SECRET-321",
+  ttUpload: "https://upload.example.test/tiktok?upload_id=TT-UPLOAD-SECRET-def",
 };
 
 export const VIDEO = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -58,6 +62,17 @@ export function makeRecord(over: Partial<PostRecord> = {}): PostRecord {
     ai_label: false,
     platforms: { instagram: { ...entry }, youtube: { ...entry, title: "Restart" } },
     ...over,
+  };
+}
+
+/** A record that has TikTok only (the TikTok tests keep the other clients out of the way). */
+export function makeTiktokRecord(): PostRecord {
+  const base = makeRecord();
+  return {
+    ...base,
+    platforms: {
+      tiktok: { ...must(base.platforms.instagram), caption: "Restart after a gap" },
+    },
   };
 }
 
@@ -316,6 +331,79 @@ export class FakeYoutube implements YoutubeApi {
     return { privacyStatus: this.privacy, uploadStatus: "processed", rejected: this.rejected };
   }
 }
+
+export class FakeTiktok implements TiktokApi {
+  calls: string[] = [];
+  /** Errors to throw from a call, by name (`session`, `creator`, `init`, `upload`, `status`). */
+  fails = new Map<string, Error>();
+  creator: CreatorInfo = {
+    username: "careeros",
+    privacyLevelOptions: ["SELF_ONLY", "PUBLIC_TO_EVERYONE"],
+    maxDurationS: 600,
+  };
+  /** What the status endpoint says; a test changes it to simulate TikTok's progress. */
+  status: PublishStatus = { status: "PUBLISH_COMPLETE", failReason: null, publicPostId: null };
+  uploaded: Uint8Array[] = [];
+  initTitles: string[] = [];
+  onInit: (() => void) | null = null;
+  onToken: (() => void) | null = null;
+  refreshExpiresInS: number | null = 365 * 86_400;
+  scopes = ["user.info.basic", "video.publish"];
+  count(name: string): number {
+    return this.calls.filter((c) => c === name).length;
+  }
+  #maybeFail(name: string): void {
+    const error = this.fails.get(name);
+    if (error) throw error;
+  }
+  async session(): Promise<TiktokSession> {
+    this.calls.push("session");
+    this.onToken?.();
+    this.#maybeFail("session");
+    return {
+      accessToken: SECRETS.ttAccess,
+      refreshExpiresInS: this.refreshExpiresInS,
+      scopes: this.scopes,
+    };
+  }
+  async creatorInfo(token: string): Promise<CreatorInfo> {
+    this.calls.push("creator");
+    if (token !== SECRETS.ttAccess) throw new Error("bad token");
+    this.#maybeFail("creator");
+    return this.creator;
+  }
+  async initPost(
+    token: string,
+    input: { title: string; size: number },
+  ): Promise<{ publishId: string; uploadUrl: string }> {
+    this.onInit?.();
+    this.calls.push("init");
+    if (token !== SECRETS.ttAccess) throw new Error("bad token");
+    this.initTitles.push(input.title);
+    this.#maybeFail("init");
+    return { publishId: "v_pub_1", uploadUrl: SECRETS.ttUpload };
+  }
+  async upload(uploadUrl: string, bytes: Uint8Array): Promise<void> {
+    this.calls.push("upload");
+    if (uploadUrl !== SECRETS.ttUpload) throw new Error("bad upload url");
+    this.uploaded.push(bytes);
+    this.#maybeFail("upload");
+  }
+  async publishStatus(): Promise<PublishStatus> {
+    this.calls.push("status");
+    this.#maybeFail("status");
+    return this.status;
+  }
+  async waitForStatus(): Promise<PublishStatus> {
+    this.calls.push("wait");
+    this.#maybeFail("status");
+    return this.status;
+  }
+}
+
+/** A failed write-back of a rotated TikTok refresh token. */
+export const secretWriteFailure = (): SecretWriteError =>
+  new SecretWriteError("TIKTOK_REFRESH_TOKEN");
 
 /** A value that must be there; a clear failure instead of a non-null assertion. */
 export function must<T>(value: T | null | undefined): T {

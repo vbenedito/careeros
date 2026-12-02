@@ -19,14 +19,31 @@ import {
   type PostTokens,
   recordStem,
   slotState,
+  TIKTOK_TOKEN_WARN_DAYS,
 } from "../../packages/shared/src/posts.ts";
 import { runAutoMerge } from "./automerge-run.ts";
 import type { GitHubApi } from "./github.ts";
 import type { InstagramApi } from "./instagram.ts";
-import { alertBody, type EnsureIssue, ensureIssue, issueTitle, upsertIssue } from "./issues.ts";
-import { errorInfo, type FetchLike, mask, type Out } from "./mask.ts";
-import { AUTOMATIC_PLATFORMS, blank, type RecordFile } from "./scheduler.ts";
+import {
+  alertBody,
+  type EnsureIssue,
+  ensureIssue,
+  issueTitle,
+  tiktokSecretAlertBody,
+  tiktokSecretAlertStem,
+  upsertIssue,
+} from "./issues.ts";
+import { ApiError, errorInfo, type FetchLike, mask, type Out } from "./mask.ts";
+import {
+  AUTOMATIC_PLATFORMS,
+  blank,
+  closeTiktokReminder,
+  ensureTiktokReminder,
+  type RecordFile,
+} from "./scheduler.ts";
+import { SecretWriteError } from "./secrets.ts";
 import { emptyState, StatePushError, type StateStore } from "./state.ts";
+import { TIKTOK_SCOPE, type TiktokApi, tiktokOutcome, tiktokUrl } from "./tiktok.ts";
 import {
   checkInstagramToken,
   checkOpsPat,
@@ -45,6 +62,8 @@ export const WATCHED_WORKFLOWS = [
 ] as const;
 /** Commits of the last days are checked for direct pushes under `.github/workflows/` (PST-33). */
 export const TRUST_LOOKBACK_DAYS = 7;
+/** A published TikTok post without a URL is polled for its public post id this long (PST-19). */
+export const TIKTOK_URL_LOOKBACK_DAYS = 14;
 /** A cancelled run older than this is not reconciled any more. */
 export const CANCELLED_LOOKBACK_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -57,6 +76,9 @@ export interface DailySecrets {
   ytClientSecret?: string | undefined;
   ytRefreshToken?: string | undefined;
   opsPat?: string | undefined;
+  tiktokClientKey?: string | undefined;
+  tiktokClientSecret?: string | undefined;
+  tiktokRefreshToken?: string | undefined;
 }
 
 export interface DailyDeps {
@@ -64,6 +86,7 @@ export interface DailyDeps {
   store: StateStore;
   instagram: InstagramApi;
   youtube: YoutubeApi;
+  tiktok: TiktokApi;
   /** Plain fetch for the token checks (stubbed in tests). */
   fetch: FetchLike;
   files: readonly RecordFile[];
@@ -151,6 +174,7 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
     ["trust", () => trustChecks(d, say, raise)],
     ["cancelled-runs", () => cancelledRuns(d, say, raise)],
     ["verification", () => verification(d, records, say, raise)],
+    ["tiktok-status", () => tiktokStatus(d, records, report, say)],
     ["unmerged-records", () => unmerged(d, say)],
   ];
   for (const [name, run] of steps) {
@@ -195,6 +219,7 @@ async function tokenChecks(
     checked_on: d.now.toISOString().slice(0, 10),
     ...(previous?.instagram ? { instagram: previous.instagram } : {}),
     ...(previous?.youtube ? { youtube: previous.youtube } : {}),
+    ...(previous?.tiktok ? { tiktok: previous.tiktok } : {}),
     ...(previous?.ops_pat ? { ops_pat: previous.ops_pat } : {}),
   };
   const alertFor = (
@@ -274,6 +299,78 @@ async function tokenChecks(
       "tokens: YouTube check skipped, YT_CLIENT_ID, YT_CLIENT_SECRET or YT_REFRESH_TOKEN is not set",
     );
     report.errors++;
+  }
+
+  // TikTok (PST-22.2): the refresh below also writes a rotated refresh token back to the secret.
+  if (s.tiktokClientKey && s.tiktokClientSecret && s.tiktokRefreshToken) {
+    try {
+      const session = await d.tiktok.session();
+      const problems: string[] = [];
+      if (!session.scopes.includes(TIKTOK_SCOPE)) {
+        problems.push(`The TikTok token lacks the scope ${TIKTOK_SCOPE}.`);
+      }
+      const expiry =
+        session.refreshExpiresInS === null
+          ? null
+          : new Date(d.now.getTime() + session.refreshExpiresInS * 1000);
+      if (
+        expiry !== null &&
+        (expiry.getTime() - d.now.getTime()) / DAY_MS < TIKTOK_TOKEN_WARN_DAYS
+      ) {
+        problems.push(
+          `The TikTok refresh token expires on ${expiry.toISOString().slice(0, 10)}, less than ${TIKTOK_TOKEN_WARN_DAYS} days away.`,
+        );
+      }
+      tokens.tiktok = {
+        ok: problems.length === 0,
+        expires_on: expiry?.toISOString().slice(0, 10) ?? null,
+      };
+      say(`tokens: TikTok ${problems.length === 0 ? "ok" : "needs attention"}`);
+      if (problems.length > 0) {
+        await alertFor(
+          "tokens",
+          "tiktok",
+          "TikTok (TIKTOK_REFRESH_TOKEN)",
+          { problems, expiresOn: tokens.tiktok.expires_on },
+          "Authorize the TikTok app again by hand with the scope video.publish (the same steps as the first sign-in), then replace the secret TIKTOK_REFRESH_TOKEN.",
+        );
+      }
+    } catch (error) {
+      if (error instanceof SecretWriteError) {
+        // PST-22.4: at once; the old refresh token may be invalid already.
+        await raise("tokens", {
+          title: issueTitle("token-expiry", tiktokSecretAlertStem, "tiktok"),
+          labels: ["token-expiry"],
+          body: tiktokSecretAlertBody(),
+        });
+        say("tokens: the rotated TikTok refresh token could not be saved");
+        report.errors++;
+      } else if (
+        error instanceof ApiError &&
+        error.http_status !== null &&
+        error.http_status < 500
+      ) {
+        const problems = [
+          `The TikTok refresh was refused (http_status=${error.http_status}, code=${error.code ?? "none"}).`,
+        ];
+        tokens.tiktok = { ok: false, expires_on: tokens.tiktok?.expires_on ?? null };
+        say("tokens: TikTok needs attention");
+        await alertFor(
+          "tokens",
+          "tiktok",
+          "TikTok (TIKTOK_REFRESH_TOKEN)",
+          { problems, expiresOn: null },
+          "Authorize the TikTok app again by hand with the scope video.publish, then replace the secret TIKTOK_REFRESH_TOKEN.",
+        );
+      } else {
+        say("tokens: the TikTok token could not be checked now");
+        report.errors++;
+      }
+    }
+  } else {
+    say(
+      "tokens: TikTok check skipped, TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET or TIKTOK_REFRESH_TOKEN is not set",
+    );
   }
 
   // The secret-writing PAT
@@ -370,17 +467,22 @@ async function missedSlots(
         } else {
           // PST-14a: the upload exists but is not public; never "skipped", the person checks it.
           log("has an id but is not public, set to failed");
+          const alertText: Record<string, string> = {
+            youtube: "The video was uploaded but is not public, and the window ended.",
+            instagram:
+              "The Instagram container was created but is not published, and the window ended.",
+            tiktok: "The TikTok upload has an id but it is not complete, and the window ended.",
+          };
+          const nextText: Record<string, string> = {
+            youtube: "Check YouTube Studio for this video. A new time needs a new record.",
+            instagram: "Check the Instagram app for this post. A new time needs a new record.",
+            tiktok: "Check the TikTok app for this post. A new time needs a new record.",
+          };
           outcomes.push({
             platform,
             entry: { ...base, status: "failed", error: { http_status: null, code: "not_public" } },
-            alert:
-              platform === "youtube"
-                ? "The video was uploaded but is not public, and the window ended."
-                : "The Instagram container was created but is not published, and the window ended.",
-            next:
-              platform === "youtube"
-                ? "Check YouTube Studio for this video. A new time needs a new record."
-                : "Check the Instagram app for this post. A new time needs a new record.",
+            alert: alertText[platform] ?? null,
+            next: nextText[platform] ?? "",
           });
         }
         continue;
@@ -455,6 +557,13 @@ async function isPublic(
 ): Promise<{ url: string | null } | null> {
   if (platform === "instagram") {
     return (await d.instagram.containerStatus(id)) === "PUBLISHED" ? { url: null } : null;
+  }
+  if (platform === "tiktok") {
+    const token = (await d.tiktok.session()).accessToken;
+    // Private posts have no URL; the tiktok-status step fills it when TikTok reports a public id.
+    return tiktokOutcome(await d.tiktok.publishStatus(token, id)).kind === "published"
+      ? { url: null }
+      : null;
   }
   const token = mask(await d.youtube.accessToken(), d.out);
   const status = await d.youtube.videoStatus(token, id);
@@ -646,4 +755,117 @@ async function unmerged(d: DailyDeps, say: Say): Promise<void> {
     out: say,
     alertOnly: true,
   });
+}
+
+// --- i. TikTok status (PST-16, PST-19) -----------------------------------------------------------
+
+/**
+ * Polls TikTok for a post that is not final: a `queued` one with a publish id, or a `published`
+ * private one without a URL (until `TIKTOK_URL_LOOKBACK_DAYS`). `PUBLISH_COMPLETE` publishes the
+ * state and opens the "make it public" reminder; a public post id fills the URL and closes it.
+ */
+async function tiktokStatus(
+  d: DailyDeps,
+  records: Rec[],
+  report: DailyReport,
+  say: Say,
+): Promise<void> {
+  const oldest = d.now.getTime() - TIKTOK_URL_LOOKBACK_DAYS * DAY_MS;
+  let wrote = false;
+  for (const { record, stem } of records) {
+    const state = await d.store.read(stem);
+    const tt = state?.platforms.tiktok;
+    if (!state || !tt?.platform_id) continue;
+    const queued = tt.status === "queued";
+    const noUrl =
+      tt.status === "published" &&
+      tt.url === null &&
+      tt.published_at !== null &&
+      new Date(tt.published_at).getTime() >= oldest;
+    if (!queued && !noUrl) continue;
+    if (d.dryRun) {
+      say(`${stem} tiktok: would ask TikTok for the status`);
+      continue;
+    }
+    let token: string;
+    let outcome: ReturnType<typeof tiktokOutcome>;
+    try {
+      token = (await d.tiktok.session()).accessToken;
+      outcome = tiktokOutcome(await d.tiktok.publishStatus(token, tt.platform_id));
+    } catch (error) {
+      if (error instanceof StatePushError) throw error;
+      const info = errorInfo(error);
+      say(
+        `${stem} tiktok: status unknown (http_status=${info.http_status ?? "none"}, code=${info.code ?? "none"})`,
+      );
+      if (!(error instanceof ApiError && error.code === "not_configured")) report.errors++;
+      continue;
+    }
+    const write = async (entry: typeof tt, note: string): Promise<void> => {
+      await d.store.write(stem, { ...state, platforms: { ...state.platforms, tiktok: entry } });
+      wrote = true;
+      say(`${stem} tiktok: ${note}`);
+    };
+    if (outcome.kind === "failed") {
+      if (queued) {
+        // Same alert as the scheduler's (one open issue per stem, platform and kind).
+        const issue = await upsertIssue(d.gh, {
+          kind: "post-alert",
+          stem,
+          platform: "tiktok",
+          body: alertBody({
+            record,
+            platform: "tiktok",
+            what: "TikTok could not publish the video.",
+            httpStatus: 200,
+            code: outcome.code,
+            next: "Nothing is public. Check the TikTok app; a new time needs a new record.",
+          }),
+        });
+        await write(
+          { ...tt, status: "failed", issue, error: { http_status: 200, code: outcome.code } },
+          "failed",
+        );
+      }
+      continue;
+    }
+    if (outcome.kind === "pending") continue;
+    let url: string | null = null;
+    if (outcome.publicPostId !== null) {
+      try {
+        url = tiktokUrl((await d.tiktok.creatorInfo(token)).username, outcome.publicPostId);
+      } catch {
+        // the URL is filled by a later run
+      }
+    }
+    if (url === null) {
+      const issue =
+        queued || tt.issue === null ? await ensureTiktokReminder(d.gh, record, stem) : tt.issue;
+      if (queued || issue !== tt.issue) {
+        await write(
+          {
+            ...tt,
+            status: "published",
+            issue,
+            published_at: tt.published_at ?? d.now.toISOString(),
+            error: null,
+          },
+          "published (private), reminder to make it public",
+        );
+      }
+      continue;
+    }
+    await write(
+      {
+        ...tt,
+        status: "published",
+        url,
+        published_at: tt.published_at ?? d.now.toISOString(),
+        error: null,
+      },
+      "public URL recorded",
+    );
+    await closeTiktokReminder(d.gh, record.slug, url);
+  }
+  if (wrote) await d.store.commitAndPush("chore(posts-state): tiktok status");
 }

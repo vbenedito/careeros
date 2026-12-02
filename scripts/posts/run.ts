@@ -5,7 +5,9 @@
  *   node scripts/posts/run.ts daily --ops-dir <path> --ops-repo owner/name [--dry-run] [--now <ISO>, dry run only] [--post-time HH:MM]
  *   node scripts/posts/run.ts cron-lines --post-time 19:00 [--now <ISO>]
  * Env: GH_TOKEN; publish also IG_USER_ID, IG_ACCESS_TOKEN, YT_CLIENT_ID, YT_CLIENT_SECRET,
- * YT_REFRESH_TOKEN (not needed with --dry-run), POSTS_APPROVER_LOGIN, GITHUB_REPOSITORY;
+ * YT_REFRESH_TOKEN (not needed with --dry-run), POSTS_APPROVER_LOGIN, GITHUB_REPOSITORY, and, for TikTok,
+ * TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, TIKTOK_REFRESH_TOKEN and OPS_SECRETS_PAT (the PAT writes a rotated
+ * refresh token back to its secret; a missing TikTok value fails only a TikTok post, never the run);
  * auto-merge also GITHUB_RUN_ID; daily also META_APP_ID, META_APP_SECRET, IG_ACCESS_TOKEN, IG_USER_ID,
  * YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN and the optional OPS_SECRETS_PAT. Exit code 0 on success, 1 on any failure, 2 on a bad call.
  */
@@ -18,11 +20,13 @@ import { parseCli } from "./cli.ts";
 import { runDaily, SCHEDULER_WORKFLOW } from "./daily.ts";
 import { GitHubClient } from "./github.ts";
 import { InstagramClient } from "./instagram.ts";
-import { errorInfo } from "./mask.ts";
+import { errorInfo, mask } from "./mask.ts";
 import { ffprobeVideo } from "./probe.ts";
 import { readRecords } from "./records.ts";
 import { runScheduler } from "./scheduler.ts";
+import { GhSecretWriter } from "./secrets.ts";
 import { GitStateStore } from "./state.ts";
+import { TiktokClient } from "./tiktok.ts";
 import { YoutubeClient } from "./youtube.ts";
 
 const need = (env: Record<string, string | undefined>, name: string): string => {
@@ -34,6 +38,18 @@ const need = (env: Record<string, string | undefined>, name: string): string => 
 const out = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
+
+/** PST-16, PST-22: TikTok values are optional here, so Instagram and YouTube run without them. */
+function tiktokClient(env: Record<string, string | undefined>, repo: string): TiktokClient {
+  return new TiktokClient({
+    fetch: globalThis.fetch,
+    clientKey: env.TIKTOK_CLIENT_KEY ?? "",
+    clientSecret: env.TIKTOK_CLIENT_SECRET ?? "",
+    refreshToken: env.TIKTOK_REFRESH_TOKEN ?? "",
+    secrets: new GhSecretWriter({ repo, token: env.OPS_SECRETS_PAT ?? "" }),
+    mask: (value) => mask(value, out),
+  });
+}
 
 async function main(
   argv: readonly string[],
@@ -79,6 +95,7 @@ async function main(
         clientSecret: secret("YT_CLIENT_SECRET"),
         refreshToken: secret("YT_REFRESH_TOKEN"),
       }),
+      tiktok: tiktokClient(env, repo),
       fetch: globalThis.fetch,
       files: await readRecords(args.opsDir),
       workflowText,
@@ -92,6 +109,9 @@ async function main(
         ytClientSecret: env.YT_CLIENT_SECRET,
         ytRefreshToken: env.YT_REFRESH_TOKEN,
         opsPat: env.OPS_SECRETS_PAT,
+        tiktokClientKey: env.TIKTOK_CLIENT_KEY,
+        tiktokClientSecret: env.TIKTOK_CLIENT_SECRET,
+        tiktokRefreshToken: env.TIKTOK_REFRESH_TOKEN,
       },
       dryRun: args.dryRun,
       out,
@@ -119,6 +139,7 @@ async function main(
       store: new GitStateStore(args.opsDir),
       instagram,
       youtube,
+      tiktok: tiktokClient(env, repo),
       probe: ffprobeVideo,
       files: await readRecords(args.opsDir),
       now: args.now,
