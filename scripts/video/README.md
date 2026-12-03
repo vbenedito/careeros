@@ -15,6 +15,13 @@ The rules the videos follow are in [video formats](../../docs/marketing/video-fo
 | `v03_which_site.py` | Video 3, `2026-11-29-which-site-most` (pillar 1, idea 7), style B. Writes `<stem>.cover.jpg` next to the MP4 |
 | `v02_restart_after_gap.py` | Video 2, `2026-11-26-restart-after-gap` (launch kit section 4), style `pop`. Text-only steps video with a 4-step track; end screen mark + name (pillar 2) |
 | `v04_never_stores.py` | Video 4, `2026-12-01-never-stores` (pillar 3, idea 2), style B. Four tiles, facts from brand profile section 6 only |
+| `v05_small_weeks.py` | Video 5, `2026-12-05-small-weeks` (pillar 2, idea 1), style B. Seven day tiles, no numbers, ends with the name only |
+| `v06_sunday_review.py` | Video 6, `2026-12-06-sunday-review` (pillar 2, idea 6), style B. Three question tiles; plans live in the reader's notes. Ends with the name only |
+| `v07_how_much.py` | Video 7, `2026-12-07-how-much` (pillar 1, idea 1), style B. Sample week as seven day tiles, `Sample data` chip |
+| `v08_what_it_stores.py` | Video 8, `2026-12-08-what-it-stores` (pillar 3, idea 1), style B. What is stored about study time; facts from brand profile section 6 only |
+| `v09_one_total.py` | Video 9, `2026-12-09-one-total` (pillar 1, idea 4), style B. Three site tiles and a total tile, sample week 6h 40m asserted in code |
+| `v10_missed_day.py` | Video 10, `2026-12-10-missed-day` (pillar 2, idea 3), style B. Three calm steps; no feature named, end screen mark + name only |
+| `v11_stop_counting.py` | Video 11, `2026-12-11-stop-counting` (pillar 3, idea 7), style B. The 60 second pause and the sound rule, facts from brand profile section 6 only |
 
 For a new video, copy the closest script (`v01` for a chart, `v02` for steps), change the screens (`S`), the text blocks and the visual, and keep the engine. `render_video()` in the engine renders the scenes in parallel, joins them and adds the music.
 
