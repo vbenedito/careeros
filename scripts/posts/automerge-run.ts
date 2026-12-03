@@ -32,6 +32,7 @@ const BLOCKING: readonly AutoMergeReason[] = [
   "check-not-success",
   "no-approval",
   "opened-too-late",
+  "date-taken",
 ];
 const REASON_TEXT: Record<AutoMergeReason, string> = {
   "check-missing": "the check posts/check has not run (check not green)",
@@ -41,6 +42,7 @@ const REASON_TEXT: Record<AutoMergeReason, string> = {
   "opened-too-late": "the PR was opened less than 20 hours before the post",
   "wrong-base": "the PR does not target main",
   "not-only-record": "the PR changes more than one record file",
+  "date-taken": "main already has a record for this date (one post per day, P13)",
   "too-early": "it is too early to merge",
   "post-time-passed": "the post time has passed",
 };
@@ -80,6 +82,10 @@ async function handlePull(
     return;
   }
   const held = await checkHold(r.gh, { stem, prNumber: pull.number });
+  const folder = `posts/${record.data.date.slice(0, 4)}`;
+  const sameDateOnMain = (await r.gh.listDir(folder, "main"))
+    .filter((name) => name.startsWith(`${record.data.date}-`) && name.endsWith(".json"))
+    .map((name) => `${folder}/${name}`);
   const input: AutoMergeInput = {
     now: r.now,
     postInstant: slotInstant(record.data.date, record.data.time, record.data.timezone),
@@ -99,6 +105,7 @@ async function handlePull(
     held: held.held,
     changedFiles: files,
     recordPath: only.filename,
+    sameDateOnMain,
   };
   const decision = autoMergeDecision(input);
   if (decision.merge) {

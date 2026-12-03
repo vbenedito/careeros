@@ -9,7 +9,16 @@ import { z } from "zod";
 /** specs/v1/04-posts-pipeline.md §2 */
 export const POSTS_SCHEMA_VERSION = 1;
 export const POST_TIMEZONE = "America/Sao_Paulo";
-export const POST_DAYS = ["Tuesday", "Thursday"] as const;
+/** P13 (2026-12-03): a post every day, at most one per date (PST-09, PST-35). */
+export const POST_DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
 /** Spec §2 says the value is an ops-repo variable; this is the default used by pure checks. */
 export const POST_TIME = "19:00";
 export const PUBLISH_WINDOW_MIN = 90;
@@ -291,6 +300,7 @@ export const POST_FAILURE_CODES = [
   "schema",
   "stem",
   "duplicate-slug",
+  "date-taken",
   "empty-field",
   "link",
   "post-time",
@@ -324,6 +334,11 @@ export interface ValidateRecordContext {
   path: string;
   /** Slugs of the other records. The record's own slug must not be in the list. */
   existingSlugs: readonly string[];
+  /**
+   * P13: dates (`YYYY-MM-DD`) of the other records; one post per date. Omitted: not checked
+   * (the publish re-validation of PST-10 relies on the PR check and the auto-merge).
+   */
+  existingDates?: readonly string[];
   now: Date;
   /** Defaults to `POST_TIME`. */
   postTime?: string;
@@ -384,6 +399,9 @@ export function validateRecord(input: unknown, context: ValidateRecordContext): 
   if (context.existingSlugs.includes(record.slug)) {
     fail("duplicate-slug", `slug ${record.slug} is already used by another record`);
   }
+  if (context.existingDates?.includes(record.date)) {
+    fail("date-taken", `another record is already on ${record.date} (one post per day, P13)`);
+  }
 
   for (const platform of POST_PLATFORMS) {
     const entry = record.platforms[platform];
@@ -402,9 +420,8 @@ export function validateRecord(input: unknown, context: ValidateRecordContext): 
     }
   }
 
-  // P11 (2026-11-27): a record may be on any day. POST_DAYS stays the normal rhythm and the
-  // days of the backup crons (`cronLines`); `isPostDay` is kept for the daily coverage check
-  // of PST-23 (P2).
+  // P11 (2026-11-27): a record may be on any day. P13 (2026-12-03): POST_DAYS is every day; it
+  // sets the days of the backup crons (`cronLines`) checked by PST-23.
   const postTime = context.postTime ?? POST_TIME;
   if (!isPostTime(record.time, postTime)) fail("post-time", `time must be ${postTime}`);
   if (
@@ -454,7 +471,8 @@ function cronWeekday(name: string): number {
  * PST-11, acceptance 4: cron lines (UTC) for the publish window of `postTime` in `timeZone` on
  * `postDays`, using the offset of `timeZone` at `now`. Fires start at 7 minutes past the window
  * start, every `SCHEDULER_STEP_MIN`, and stop at the window end. A part of the window after
- * midnight UTC uses the next weekday. Lines are `minutes hour * * weekdays`.
+ * midnight UTC uses the next weekday. Lines are `minutes hour * * weekdays`; all seven weekdays
+ * are written `*` (P13).
  */
 export function cronLines(
   postTime: string,
@@ -491,7 +509,11 @@ export function cronLines(
     merged.set(lineKey, days);
   }
   return [...merged.entries()]
-    .map(([lineKey, days]) => `${lineKey} * * ${[...days].sort((a, b) => a - b).join(",")}`)
+    .map(([lineKey, days]) =>
+      days.size === 7
+        ? `${lineKey} * * *`
+        : `${lineKey} * * ${[...days].sort((a, b) => a - b).join(",")}`,
+    )
     .sort();
 }
 

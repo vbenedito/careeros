@@ -8,6 +8,7 @@ import {
   isPostDay,
   isPostTime,
   isSlotMissed,
+  POST_DAYS,
   PostRecordSchema,
   PostStateSchema,
   recordStem,
@@ -225,10 +226,11 @@ describe("slot rules (PST-12)", () => {
     expect(isSlotMissed(slot, new Date("2030-01-01T22:10:00Z"))).toBe(false);
   });
 
-  it("PST-09 knows POST_DAYS and POST_TIME", () => {
-    expect(isPostDay("2030-01-01")).toBe(true); // Tuesday
-    expect(isPostDay("2030-01-03")).toBe(true); // Thursday
-    expect(isPostDay("2030-01-02")).toBe(false); // Wednesday
+  it("PST-09 knows POST_DAYS (every day, P13) and POST_TIME", () => {
+    expect(POST_DAYS).toHaveLength(7);
+    for (const date of ["2030-01-01", "2030-01-02", "2030-01-05", "2030-01-06"]) {
+      expect(isPostDay(date)).toBe(true);
+    }
     expect(isPostTime("19:00")).toBe(true);
     expect(isPostTime("19:15")).toBe(false);
     expect(isPostTime("21:00", "21:00")).toBe(true);
@@ -270,6 +272,12 @@ describe("validateRecord (PST-09)", () => {
     expect(codes(valid(), context({ existingSlugs: ["other-idea", "restart-after-gap"] }))).toEqual(
       ["duplicate-slug"],
     );
+  });
+
+  it("PST-09 P13 fails when another record is already on the same date", () => {
+    expect(codes(valid(), context({ existingDates: ["2030-01-01"] }))).toEqual(["date-taken"]);
+    expect(codes(valid(), context({ existingDates: ["2029-12-31", "2030-01-02"] }))).toEqual([]);
+    expect(codes(valid(), context({ existingDates: [] }))).toEqual([]);
   });
 
   it("PST-09 fails on an empty required field of a ready platform only", () => {
@@ -413,6 +421,17 @@ describe("PST-11 cronLines and cronCovers", () => {
   it("PST-23 a slot on another weekday is not covered", () => {
     const lines = cronLines("19:00", zone, days, now);
     expect(cronCovers(lines, slotInstant("2026-11-25", "19:00", zone))).toBe(false);
+  });
+  it("PST-11 P13 every day: one line per hour with the weekday field *", () => {
+    const lines = cronLines("19:00", zone, POST_DAYS, now);
+    expect(lines).toEqual(["7,22 23 * * *", "7,22,37,52 22 * * *"]);
+    for (const date of ["2026-12-03", "2026-12-05", "2026-12-06"]) {
+      expect(cronCovers(lines, slotInstant(date, "19:00", zone))).toBe(true);
+    }
+    expect(cronLines("20:30", zone, POST_DAYS, now)).toEqual([
+      "37,52 23 * * *",
+      "7,22,37,52 0 * * *",
+    ]);
   });
   it("PST-11 rejects an unknown weekday and a bad time", () => {
     expect(() => cronLines("19:00", zone, ["Funday"], now)).toThrow();

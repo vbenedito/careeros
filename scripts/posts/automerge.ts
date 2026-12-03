@@ -15,6 +15,7 @@ export type AutoMergeReason =
   | "opened-too-late"
   | "wrong-base"
   | "not-only-record"
+  | "date-taken"
   | "too-early"
   | "post-time-passed";
 
@@ -36,6 +37,8 @@ export interface AutoMergeInput {
   held: boolean;
   changedFiles: readonly { filename: string; status: string }[];
   recordPath: string;
+  /** P13: paths of other records on main with the same date (one post per day). */
+  sameDateOnMain: readonly string[];
 }
 
 export type AutoMergeDecision = { merge: true } | { merge: false; reasons: AutoMergeReason[] };
@@ -95,6 +98,9 @@ export function autoMergeDecision(input: AutoMergeInput): AutoMergeDecision {
     RECORD_FILE.test(file.filename) &&
     (file.status === "added" || file.status === "modified");
   if (!only) reasons.push("not-only-record");
+
+  // P13: never a second post on a date that main already has a record for.
+  if (input.sameDateOnMain.some((path) => path !== input.recordPath)) reasons.push("date-taken");
 
   const now = input.now.getTime();
   if (now >= post) reasons.push("post-time-passed");
