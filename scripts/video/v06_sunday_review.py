@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 
 STEM = "2026-12-06-sunday-review"
 END = 31.0
-# Screens: hook, three questions, plan, count, change, a gap is a clue, end (timing rule, video-formats.md 1.1).
+# Screens: hook, three questions, plan, count, change, we think a gap is a clue, end (timing rule, video-formats.md 1.1).
 S = [0.0, 4.0, 7.5, 12.5, 18.0, 23.0, 27.5, END]
 
 QUESTIONS = ["Planned", "Counted", "Changes"]
@@ -65,7 +65,7 @@ def texts(fr: Frame):
         (S[2], S[3], [[("What did I plan?", True)], [("Check your own notes.", False)]]),
         (S[3], S[4], [[("What did I count?", True)], [("Look at the real week.", False)]]),
         (S[4], S[5], [[("What changes?", True)], [("Pick one small edit.", False)]]),
-        (S[5], S[6], [[("A gap is a clue,", False)], [("not a score.", True)]]),
+        (S[5], S[6], [[("We think a gap", False)], [("is a clue.", True)]]),
     ]
     for t0, t1, lines in body:
         if t0 - 0.05 <= t <= t1:

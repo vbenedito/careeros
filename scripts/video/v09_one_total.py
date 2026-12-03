@@ -83,7 +83,7 @@ def texts(fr: Frame):
     y = 350
     b.draw_hook(fr, HOOK, HOOK_PX, y, t_in=0.0, t_out=S[1])  # complete at frame 0
     if 0.8 <= t < S[1]:  # P10 line: what it is, from 0.8 s
-        b.draw_hook(fr, [[("A study time tracker.", False)]], 64, 700, t_in=0.8, t_out=S[1], weight=600, in_dur=0.35)
+        b.draw_hook(fr, [[("Study time, counted.", False)]], 64, 700, t_in=0.8, t_out=S[1], weight=600, in_dur=0.35)
     body = [
         (S[1], S[2], [[("leetcode.com:", False)], [("3h 10m", True)]]),
         (S[2], S[3], [[("neetcode.io:", False)], [("2h 00m", True)]]),

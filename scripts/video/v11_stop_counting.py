@@ -64,7 +64,7 @@ def texts(fr: Frame):
     y = 350
     b.draw_hook(fr, HOOK, HOOK_PX, y, t_in=0.0, t_out=S[1])  # complete at frame 0
     if 0.8 <= t < S[1]:  # P10 line: what it is, from 0.8 s
-        b.draw_hook(fr, [[("A study time tracker.", False)]], 64, 800, t_in=0.8, t_out=S[1], weight=600, in_dur=0.35)
+        b.draw_hook(fr, [[("Study time, counted.", False)]], 64, 800, t_in=0.8, t_out=S[1], weight=600, in_dur=0.35)
     body = [
         (S[1], S[2], [[("60 seconds with", False)], [("no input:", True)]]),
         (S[2], S[3], [[("The count", False)], [("pauses.", True)]]),

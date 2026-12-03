@@ -22,9 +22,9 @@ from careeros_video import C, FPS, Frame, clamp01, ease_in_out, ease_out_back, f
 from PIL import Image, ImageDraw
 
 STEM = "2026-12-08-what-it-stores"
-END = 36.5
+END = 38.5
 # Screens: hook, what it is, site name, start time, end time, option off, option on, measures time, end.
-S = [0.0, 4.0, 9.0, 12.0, 15.0, 18.0, 22.5, 27.0, 32.5, END]
+S = [0.0, 4.0, 9.0, 12.5, 16.0, 19.5, 24.0, 29.0, 34.5, END]
 
 ITEMS = ["Site name", "Start time", "End time", "Problem name"]
 VALUES = ["Stored", "Stored", "Stored", "Optional"]
@@ -159,7 +159,7 @@ def main():
         os.makedirs(a.out, exist_ok=True)
     f = frame_fn(a.style)
     if a.cmd == "stills":
-        times = [float(x) for x in a.times.split(",")] if a.times else [0.0, 0.45, 2.0, 6.0, 10.0, 13.0, 16.0, 19.0, 24.0, 29.0, 34.0]
+        times = [float(x) for x in a.times.split(",")] if a.times else [0.0, 0.45, 2.0, 6.0, 10.5, 14.0, 17.5, 21.0, 26.0, 31.0, 36.0]
         for t in times:
             p = os.path.join(a.out, f"v08-{t:05.2f}.png")
             f(t).save(p)
