@@ -61,6 +61,18 @@ describe("PST-35 auto-merge run", () => {
     expect(await run(gh, "2026-11-26T20:15:00Z")).toEqual({ failures: 0, merged: 1 });
     expect(gh.writes).toEqual(["merge #30"]);
   });
+  it("PST-35 P13 a record for a date main already has is not merged", async () => {
+    const gh = setup();
+    gh.dirs.set("main:posts/2026", ["2026-11-26-other-idea.json", "2026-11-27-next.json"]);
+    expect(await run(gh, "2026-11-26T20:15:00Z")).toEqual({ failures: 1, merged: 0 });
+    expect(gh.writes).not.toContain("merge #30");
+    expect(gh.comments.join("\n")).toContain("date-taken");
+  });
+  it("PST-35 P13 a record on another date of the same year still merges", async () => {
+    const gh = setup();
+    gh.dirs.set("main:posts/2026", ["2026-11-24-first-post.json", "2026-11-27-next.json"]);
+    expect(await run(gh, "2026-11-26T20:15:00Z")).toEqual({ failures: 0, merged: 1 });
+  });
   it("PST-35 a dry run merges nothing", async () => {
     const gh = setup();
     await run(gh, "2026-11-26T20:15:00Z", true);

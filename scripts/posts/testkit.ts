@@ -153,6 +153,11 @@ export class FakeGitHub implements GitHubApi {
   async getFileText(): Promise<string | null> {
     return null;
   }
+  /** `ref:path` -> file names (P13 one record per date). */
+  dirs = new Map<string, string[]>();
+  async listDir(path: string, ref: string): Promise<string[]> {
+    return this.dirs.get(`${ref}:${path}`) ?? [];
+  }
   async listStatuses(): Promise<StatusInfo[]> {
     return [];
   }

@@ -10,25 +10,29 @@ import {
 
 export interface CliArgs {
   slugsFile: string;
+  /** P13: JSON array of the dates (`YYYY-MM-DD`) of the other records. */
+  datesFile: string;
   files: string[];
   now: Date | null;
   skipPast: boolean;
   postTime: string | null;
 }
 
-/** `--slugs <file.json> [--now <ISO>] [--post-time HH:MM] [--skip-past] <record.json>...`; throws on a bad call. */
+/** `--slugs <file.json> --dates <file.json> [--now <ISO>] [--post-time HH:MM] [--skip-past] <record.json>...`; throws on a bad call. */
 export function parseArgs(argv: readonly string[]): CliArgs {
   let slugsFile: string | null = null;
+  let datesFile: string | null = null;
   let now: Date | null = null;
   let skipPast = false;
   let postTime: string | null = null;
   const files: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
-    if (arg === "--slugs" || arg === "--now" || arg === "--post-time") {
+    if (arg === "--slugs" || arg === "--dates" || arg === "--now" || arg === "--post-time") {
       const value = argv[++i];
       if (value === undefined) throw new Error(`${arg} needs a value`);
       if (arg === "--slugs") slugsFile = value;
+      else if (arg === "--dates") datesFile = value;
       else if (arg === "--post-time") {
         if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
           throw new Error("--post-time must be HH:MM");
@@ -42,8 +46,21 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     else files.push(arg);
   }
   if (slugsFile === null) throw new Error("--slugs <file.json> is required");
+  if (datesFile === null) throw new Error("--dates <file.json> is required");
   if (files.length === 0) throw new Error("give at least one record file");
-  return { slugsFile, files, now, skipPast, postTime };
+  return { slugsFile, datesFile, files, now, skipPast, postTime };
+}
+
+/** P13: the dates file is a JSON array of `YYYY-MM-DD` strings. */
+export function parseDates(json: string): string[] {
+  const data: unknown = JSON.parse(json);
+  if (
+    !Array.isArray(data) ||
+    !data.every((item) => typeof item === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item))
+  ) {
+    throw new Error("the dates file must be a JSON array of YYYY-MM-DD strings");
+  }
+  return data;
 }
 
 /** The slugs file is a JSON array of strings. */
@@ -74,30 +91,33 @@ export function checkFile(
   return { path, failures: validateRecord(data, { ...context, path }) };
 }
 
-/** The slug of a record text, or null when it is not JSON with a string `slug`. */
-function slugOf(text: string): string | null {
+/** A string field of a record text, or null when it is not JSON with that string field. */
+function fieldOf(text: string, field: "slug" | "date"): string | null {
   try {
     const data: unknown = JSON.parse(text);
-    const slug = (data as { slug?: unknown } | null)?.slug;
-    return typeof slug === "string" ? slug : null;
+    const value = (data as Record<string, unknown> | null)?.[field];
+    return typeof value === "string" ? value : null;
   } catch {
     return null;
   }
 }
 
-/** Checks several files in one call: a slug shared by two files fails both. */
+/** Checks several files in one call: a slug or a date (P13) shared by two files fails both. */
 export function checkFiles(
   files: readonly { path: string; text: string }[],
   context: Omit<ValidateRecordContext, "path">,
 ): FileResult[] {
-  const slugs = files.map((file) => slugOf(file.text));
-  return files.map((file, index) => {
-    const others = slugs.filter((slug, i): slug is string => i !== index && slug !== null);
-    return checkFile(file.path, file.text, {
+  const slugs = files.map((file) => fieldOf(file.text, "slug"));
+  const dates = files.map((file) => fieldOf(file.text, "date"));
+  const others = (list: (string | null)[], index: number): string[] =>
+    list.filter((value, i): value is string => i !== index && value !== null);
+  return files.map((file, index) =>
+    checkFile(file.path, file.text, {
       ...context,
-      existingSlugs: [...context.existingSlugs, ...others],
-    });
-  });
+      existingSlugs: [...context.existingSlugs, ...others(slugs, index)],
+      existingDates: [...(context.existingDates ?? []), ...others(dates, index)],
+    }),
+  );
 }
 
 export function formatResults(results: readonly FileResult[]): string {

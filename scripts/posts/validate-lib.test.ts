@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { checkFile, checkFiles, formatResults, parseArgs, parseSlugs } from "./validate-lib.ts";
+import {
+  checkFile,
+  checkFiles,
+  formatResults,
+  parseArgs,
+  parseDates,
+  parseSlugs,
+} from "./validate-lib.ts";
 
 describe("posts validate CLI (PST-09)", () => {
   it("PST-09 parses options and files, and rejects a bad call", () => {
     const args = parseArgs([
       "--slugs",
       "s.json",
+      "--dates",
+      "d.json",
       "--skip-past",
       "--now",
       "2030-01-01T00:00:00Z",
@@ -15,20 +24,30 @@ describe("posts validate CLI (PST-09)", () => {
     expect(args.files).toEqual(["a.json", "b.json"]);
     expect(args.skipPast).toBe(true);
     expect(args.now?.toISOString()).toBe("2030-01-01T00:00:00.000Z");
-    expect(parseArgs(["--slugs", "s.json", "--post-time", "20:30", "a.json"]).postTime).toBe(
-      "20:30",
-    );
-    expect(() => parseArgs(["--slugs", "s.json", "--post-time", "25:00", "a.json"])).toThrow(
-      "HH:MM",
-    );
+    expect(
+      parseArgs(["--slugs", "s.json", "--dates", "d.json", "--post-time", "20:30", "a.json"])
+        .postTime,
+    ).toBe("20:30");
+    expect(() =>
+      parseArgs(["--slugs", "s.json", "--dates", "d.json", "--post-time", "25:00", "a.json"]),
+    ).toThrow("HH:MM");
     expect(() => parseArgs(["a.json"])).toThrow("--slugs");
-    expect(() => parseArgs(["--slugs", "s.json"])).toThrow("at least one");
-    expect(() => parseArgs(["--slugs", "s.json", "--bogus", "a.json"])).toThrow("unknown option");
-    expect(() => parseArgs(["--slugs", "s.json", "--now", "nope", "a.json"])).toThrow("ISO");
+    expect(() => parseArgs(["--slugs", "s.json", "--dates", "d.json"])).toThrow("at least one");
+    expect(() =>
+      parseArgs(["--slugs", "s.json", "--dates", "d.json", "--bogus", "a.json"]),
+    ).toThrow("unknown option");
+    expect(() => parseArgs(["--slugs", "s.json", "a.json"])).toThrow("--dates");
+    expect(args.datesFile).toBe("d.json");
+    expect(() =>
+      parseArgs(["--slugs", "s.json", "--dates", "d.json", "--now", "nope", "a.json"]),
+    ).toThrow("ISO");
   });
 
   it("PST-09 reads the slugs file and checks one file's text", () => {
     expect(parseSlugs('["a-b"]')).toEqual(["a-b"]);
+    expect(parseDates('["2030-01-01"]')).toEqual(["2030-01-01"]);
+    expect(() => parseDates('["2030-1-1"]')).toThrow("YYYY-MM-DD");
+    expect(() => parseDates("{}")).toThrow("YYYY-MM-DD");
     expect(() => parseSlugs('{"a":1}')).toThrow("array of strings");
     const context = { existingSlugs: [], now: new Date("2030-01-01T00:00:00Z") };
     expect(checkFile("posts/2030/x.json", "{oops", context).failures[0]?.message).toContain("JSON");
@@ -60,6 +79,39 @@ describe("posts validate CLI (PST-09)", () => {
     expect(results.map((r) => r.failures.map((f) => f.code))).toEqual([
       ["duplicate-slug"],
       ["duplicate-slug"],
+    ]);
+  });
+
+  it("PST-09 P13 fails a record whose date another record already has", () => {
+    const record = (slug: string) => {
+      const stem = `2030-01-01-${slug}`;
+      return JSON.stringify({
+        schema: 1,
+        slug,
+        date: "2030-01-01",
+        time: "19:00",
+        timezone: "America/Sao_Paulo",
+        pillar: "p",
+        format: "f",
+        video: { release: `post-${stem}`, asset: `${stem}.mp4`, sha256: "a".repeat(64) },
+        music_license: "m",
+        ai_label: false,
+        platforms: {},
+      });
+    };
+    const context = { existingSlugs: [], now: new Date("2029-12-01T00:00:00Z") };
+    const one = { path: "posts/2030/2030-01-01-first-idea.json", text: record("first-idea") };
+    const two = { path: "posts/2030/2030-01-01-second-idea.json", text: record("second-idea") };
+    expect(checkFiles([one], context)[0]?.failures).toEqual([]);
+    expect(
+      checkFiles([one], { ...context, existingDates: ["2030-01-01"] })[0]?.failures.map(
+        (f) => f.code,
+      ),
+    ).toEqual(["date-taken"]);
+    const results = checkFiles([one, two], context);
+    expect(results.map((r) => r.failures.map((f) => f.code))).toEqual([
+      ["date-taken"],
+      ["date-taken"],
     ]);
   });
 

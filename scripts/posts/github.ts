@@ -81,6 +81,8 @@ export interface GitHubApi {
   listOpenPulls(): Promise<PullInfo[]>;
   listPullFiles(number: number): Promise<PullFile[]>;
   getFileText(path: string, ref: string): Promise<string | null>;
+  /** File names in a folder at a ref (P13); a missing folder is an empty list. */
+  listDir(path: string, ref: string): Promise<string[]>;
   listStatuses(sha: string): Promise<StatusInfo[]>;
   listComments(number: number): Promise<CommentInfo[]>;
   createComment(number: number, body: string): Promise<void>;
@@ -244,6 +246,19 @@ export class GitHubClient implements GitHubApi {
     if (response.status === 404) return null;
     if (!response.ok) throw new ApiError("GitHub", response.status, await readErrorCode(response));
     return response.text();
+  }
+
+  async listDir(path: string, ref: string): Promise<string[]> {
+    const query = new URLSearchParams({ ref });
+    const response = await this.#request("GET", `/contents/${path}?${query}`);
+    if (response.status === 404) return [];
+    if (!response.ok) throw new ApiError("GitHub", response.status, await readErrorCode(response));
+    const body: unknown = await response.json();
+    if (!Array.isArray(body)) throw new ApiError("GitHub", response.status, "not-a-folder");
+    return body
+      .map((entry) => asJson(entry))
+      .filter((entry) => entry.type === "file")
+      .map((entry) => str(entry.name));
   }
 
   async listStatuses(sha: string): Promise<StatusInfo[]> {

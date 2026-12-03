@@ -35,6 +35,7 @@ const base = (over: Partial<AutoMergeInput> = {}): AutoMergeInput => ({
   held: false,
   changedFiles: [{ filename: PATH, status: "added" }],
   recordPath: PATH,
+  sameDateOnMain: [],
   ...over,
 });
 
@@ -163,6 +164,13 @@ describe("PST-35 auto-merge decision", () => {
       }),
     ).toContain("not-only-record");
     expect(reasons({ changedFiles: [{ filename: PATH, status: "modified" }] })).toEqual([]);
+  });
+  it("PST-35 P13 never merges a second record for a date main already has", () => {
+    expect(reasons({ sameDateOnMain: ["posts/2026/2026-11-26-other-idea.json"] })).toEqual([
+      "date-taken",
+    ]);
+    // The PR edits the record that is already on main: same file, not a second post.
+    expect(reasons({ sameDateOnMain: [PATH] })).toEqual([]);
   });
   it("PST-35 only a PR into main merges", () => {
     expect(reasons({ baseBranch: "other" })).toContain("wrong-base");
