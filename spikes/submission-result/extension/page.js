@@ -9,7 +9,11 @@
   let sent = 0;
 
   const post = (msg) => window.postMessage({ src: SRC, ...msg }, window.location.origin);
-  const redact = (s) => String(s).replace(/\d{5,}/g, "#");
+  // Long digit runs and id-like tokens (e.g. account ids in storage keys) become "#".
+  const redact = (s) =>
+    String(s)
+      .replace(/[A-Za-z0-9_-]{20,}/g, (t) => (/\d/.test(t) && /[A-Za-z]/.test(t) ? "#id" : t))
+      .replace(/\d{5,}/g, "#");
 
   const walk = (value, path, depth, out) => {
     if (out.keys.size > 150) return;
