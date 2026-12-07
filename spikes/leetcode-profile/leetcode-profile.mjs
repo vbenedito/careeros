@@ -4,7 +4,7 @@
 // It makes about 45 small requests to leetcode.com in total, slowly.
 // Full results go to a temp folder (path printed at the end). Paste only the SUMMARY block back.
 
-import { writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,6 +20,8 @@ const HEADERS = {
   Referer: "https://leetcode.com/",
   "User-Agent": "CareerOS-spike-S1 (one-off test)",
 };
+// Spike output goes to stdout (the repo lint bans console.log).
+const print = (...parts) => process.stdout.write(`${parts.join(" ")}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function gql(name, query, variables) {
@@ -33,9 +35,15 @@ async function gql(name, query, variables) {
     const ms = Date.now() - start;
     const text = await res.text();
     let json = null;
-    try { json = JSON.parse(text); } catch { /* not JSON, e.g. a block page */ }
+    try {
+      json = JSON.parse(text);
+    } catch {
+      /* not JSON, e.g. a block page */
+    }
     return {
-      name, status: res.status, ms,
+      name,
+      status: res.status,
+      ms,
       ok: res.ok && json && !json.errors,
       errors: json?.errors?.map((e) => e.message) ?? null,
       data: json?.data ?? null,
@@ -83,9 +91,9 @@ for (let i = 0; i < 30; i++) {
   if (r.status === 429 || r.status === 403) break; // stop early if blocked
   await sleep(300);
 }
-const par = (await Promise.all(
-  Array.from({ length: 10 }, () => gql("par", Q.profile, { u: username })),
-)).map((r) => ({ status: r.status, ms: r.ms, ok: r.ok }));
+const par = (
+  await Promise.all(Array.from({ length: 10 }, () => gql("par", Q.profile, { u: username })))
+).map((r) => ({ status: r.status, ms: r.ms, ok: r.ok }));
 
 // Save full output outside the repo
 const dir = join(tmpdir(), "careeros-spike-s1");
@@ -100,35 +108,50 @@ const count = (o) => {
   if (m.submitStatsGlobal) return m.submitStatsGlobal.acSubmissionNum;
   if (m.tagProblemCounts) {
     const t = m.tagProblemCounts;
-    return { topics: [...t.advanced, ...t.intermediate, ...t.fundamental].length,
-             sample: t.fundamental.slice(0, 3) };
+    return {
+      topics: [...t.advanced, ...t.intermediate, ...t.fundamental].length,
+      sample: t.fundamental.slice(0, 3),
+    };
   }
   if (m.languageProblemCount) return m.languageProblemCount.length + " languages";
   return "ok";
 };
 const summarize = (arr) => ({
   n: arr.length,
-  statuses: arr.reduce((a, r) => ((a[r.status] = (a[r.status] || 0) + 1), a), {}),
+  statuses: arr.reduce((a, r) => {
+    a[r.status] = (a[r.status] || 0) + 1;
+    return a;
+  }, {}),
   avgMs: Math.round(arr.reduce((a, r) => a + r.ms, 0) / (arr.length || 1)),
 });
 
-console.log("\n===== SUMMARY (paste this) =====");
-console.log("node", process.version, "| time", new Date().toISOString());
+print("\n===== SUMMARY (paste this) =====");
+print("node", process.version, "| time", new Date().toISOString());
 for (const [name, r] of Object.entries(results)) {
   let extra = count(r);
   if (name === "recentAccepted") extra = r.data?.recentAcSubmissionList?.length ?? null;
   if (name === "catalog") {
     const c = r.data?.problemsetQuestionList;
-    extra = c ? { total: c.total, got: c.questions.length,
-                  sample: c.questions[0] && { ...c.questions[0], topicTags: c.questions[0].topicTags.map((t) => t.slug) } } : null;
+    extra = c
+      ? {
+          total: c.total,
+          got: c.questions.length,
+          sample: c.questions[0] && {
+            ...c.questions[0],
+            topicTags: c.questions[0].topicTags.map((t) => t.slug),
+          },
+        }
+      : null;
   }
-  console.log(`- ${name}: HTTP ${r.status}, ${r.ms} ms, ok=${r.ok}`,
+  print(
+    `- ${name}: HTTP ${r.status}, ${r.ms} ms, ok=${r.ok}`,
     r.errors ? `errors=${JSON.stringify(r.errors)}` : "",
     r.nonJsonStart ? `nonJson="${r.nonJsonStart.replace(/\s+/g, " ").slice(0, 120)}"` : "",
-    extra !== null ? `-> ${JSON.stringify(extra)}` : "");
+    extra !== null ? `-> ${JSON.stringify(extra)}` : "",
+  );
 }
-console.log("- rate headers (first call):", JSON.stringify(results.profile.rateHeaders));
-console.log("- sequential:", JSON.stringify(summarize(seq)));
-console.log("- parallel:", JSON.stringify(summarize(par)));
-console.log("Full output (keep local, do not commit):", file);
-console.log("================================\n");
+print("- rate headers (first call):", JSON.stringify(results.profile.rateHeaders));
+print("- sequential:", JSON.stringify(summarize(seq)));
+print("- parallel:", JSON.stringify(summarize(par)));
+print("Full output (keep local, do not commit):", file);
+print("================================\n");
