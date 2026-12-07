@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "CareerOS spike S2 (not for release)",
+  "version": "0.0.1",
+  "description": "Spike #317: records how the submission result appears. Local use only.",
+  "permissions": ["alarms", "idle", "storage", "tabs"],
+  "host_permissions": [
+    "https://leetcode.com/*",
+    "https://www.leetcode.com/*",
+    "https://neetcode.io/*",
+    "https://www.neetcode.io/*"
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "S2 spike" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://leetcode.com/problems/*",
+        "https://www.leetcode.com/problems/*",
+        "https://neetcode.io/problems/*",
+        "https://www.neetcode.io/problems/*"
+      ],
+      "js": ["page.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://leetcode.com/problems/*",
+        "https://www.leetcode.com/problems/*",
+        "https://neetcode.io/problems/*",
+        "https://www.neetcode.io/problems/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
