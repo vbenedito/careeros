@@ -1,6 +1,6 @@
 # 00 — v2 discovery (decision record)
 
-Status: **Proposed** (2026-12-07) — the product owner's decisions are recorded; the seven questions are answered (D27–D33); the open points below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · PR: #313
+Status: **Approved (2026-12-07)** — decisions D1–D33 recorded; gate 5 issue list approved; the open points below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · Issue: #314 · PR: #313
 
 This page records the v2 decisions the product owner made on 2026-12-07, the facts the tech lead checked in the repository, and the points still open. It is not a spec. The v2.0 spec is written only after the design issue and the two spikes are done (D25, D26); then the spec and its issues go to gate 5 ([contributing](../../docs/process/contributing.md)).
 
@@ -143,4 +143,26 @@ flowchart LR
   S2 --> SPEC21["v2.1 spec (after v2.0)"]
 ```
 
-The draft issue list (design, spikes, v2.0; v2.1 at epic level) is in the PR description of #313. No GitHub issues are created until the product owner approves it.
+## Gate 5: approved issue list (2026-12-07)
+
+Approved by the product owner on PR #313. ADR-0016 and ADR-0017 stay **Proposed**: ADR-0016 is accepted with the v2.0 spec (#318), ADR-0017 before the v2.1 spec. Model and review follow [agents.md](../../docs/process/agents.md) §1–2. Every implementation issue (#319–#327) waits until the v1 posts pipeline (#267, #268, #270, #271) is done (D4).
+
+| Issue | Title | Depends on | Model · review |
+|---|---|---|---|
+| #314 | Discovery record (this page), roadmap, ADR-0016/0017 proposed | — | tech lead · product owner's check |
+| #315 | Design: dashboard navigation, diagnosis and review screens (D25) | #313 | Sonnet · design-critique agent; product owner approves |
+| #316 | Spike S1: public LeetCode profile from the server | #313 | Sonnet · Sonnet |
+| #317 | Spike S2: submission result on LeetCode and NeetCode | #313 | Sonnet · Opus |
+| #318 | v2.0 spec (diagnosis, catalog, import, LLM), amendments, ADR-0016 accepted; gate 5 for v2.0 | #315, #316 | Opus · Sonnet |
+| #319 | DB: problem catalog | #318 | Sonnet · Opus |
+| #320 | DB: LeetCode username, imported problems, diagnosis cache, AI call metadata | #319 | Sonnet · Opus |
+| #321 | Web: LLM stack (ADR-0016) | #318 | Opus · Opus |
+| #322 | Web: LeetCode profile import route | #320 | Sonnet · Opus |
+| #323 | Shared: diagnosis rules | #319 | Sonnet · Sonnet |
+| #324 | Web: weekly AI paragraph | #321, #323, #320 | Sonnet · Opus |
+| #325 | Web: navigation, diagnosis screen, LeetCode username setting | #315, #322, #323, #324 | Sonnet · Sonnet + copy agent |
+| #326 | Privacy page and architecture docs | #321, #322 | Sonnet · privacy-copy agent; product owner |
+| #327 | v2.0 release and validation | #325, #326 | Sonnet · product owner's check |
+| #328 | Epic: v2.1 AI code review (broken down after v2.0 and #317) | #327, #317 | per issue |
+
+Order: #315 ∥ #316 (and #317 when a slot is free) → #318 → after the posts pipeline: #319 ∥ #321 → #320 ∥ #323 → #322 ∥ #324 → #325 ∥ #326 → #327. At most two agents at once, on file areas that do not overlap (AGENTS.md §4).
