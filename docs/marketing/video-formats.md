@@ -31,7 +31,7 @@ A tag chip such as `Step 1`, `Myth` or `Fact` is not counted. Tags are part of t
 
 **Length.** 20 to 45 seconds in total (platform study, section 9). Between 5 and 9 screens. A reveal inside a screen (line 2 appears 3 seconds after line 1) is allowed when a screen is longer than 5 seconds, so something changes about every 2 to 4 seconds.
 
-**One pillar per video** (content pillars, section 7). Pillars 1 to 3 may end with the name; pillar 4 videos are demos (section 1.7).
+**One pillar per video** (content pillars, section 7). Pillars 1 to 3 may end with the name; pillar 4 videos are demos (section 1.7). *From 2026-12-06 the pillars are A to D of content pillars section 0: A and B use style D (section 2.7) and end with the standard end screen.*
 
 **Sound off first.** Every video must be complete with the sound off. The music is a bed, not the message (voice, section 5).
 
@@ -301,6 +301,20 @@ Chosen by the product owner on 2026-11-28 after video 2's plain cover got no vie
 
 **Style C, explainers (pillar 4).** The same background and hook, with the real dashboard in a tilted browser frame (sample data only, section 1.7). It is a demo by definition. Its capture needs a separate step; this section is filled in with the explainer.
 
+### 2.7 Style D, drills (from 2026-12-06, #311)
+
+For the pillars of content pillars §0 (spot the pattern, can you solve it). Code: `scripts/video/careeros_drill.py`. It keeps style B's frame-0 cover, hook with a `primary` block, thumbnail check and end screen, and changes these rules:
+
+- **Background:** the style B gradient with a weaker glow (10% instead of 30%) and a faint code grid (`primary` at 7%, 60 px) that drifts 18 px a second. The weaker glow lets `muted-foreground`, `primary` and the answer colours sit on the bare background at 4.5:1 or more (measured by `check`).
+- **Type:** Mona Sans for words; **JetBrains Mono** (SIL OFL 1.1, `scripts/video/fonts/`) for code, arrays, counters and equations. Code lines are 36 px or more; the line numbers are `muted-foreground`, keywords `primary`.
+- **Pace and reading time:** something changes every 1.2 to 3 seconds (a pointer moves, a counter ticks, a line lights up). Text screens follow the timing rule of 1.1 (`words / 2 + 1` seconds, at least 2.5 s), counting only the words that are new to the video: a label already read on an earlier beat ("If the problem says") and the digits of a counter or a computed list do not count again. A step of a visual walk-through or a race may last 1.2 s because the motion carries it; such a step shows at most 8 words. 20 to 32 seconds in total.
+- **Answer colours:** `ok` (#4ADE80) and `bad` (#F87171), only for right and wrong answers and always with a written check or cross badge or the words "found it" / "too big", so the meaning never rests on colour alone. These are not the product's status tokens and are used only in style D.
+- **Counters are allowed** in style D (unlike style B) when they show a real computed count, such as checks in a search.
+- **Truth:** every step, count and output on screen is computed by the script and asserted (`assert`), so the video cannot show a wrong algorithm state.
+- **Loop:** the end card fades and the video restarts on the hook, which is complete at frame 0.
+- **No `Sample data` chip:** the numbers are algorithm inputs and outputs, not study data (voice section 5 and checklist item 10 are about study time).
+- **One call to action:** the end card only. No "save this", "follow" or "comment" on screen.
+
 ## 3. Music
 
 CareerOS videos use a quiet music bed (D13). Music is licensed or royalty-free, and the license for each track is saved (platform study, section 7). A business account is limited on TikTok to commercially licensed sounds [V7, V8]; sources differ on which accounts (platform study, section 3).
@@ -442,7 +456,7 @@ Run it for every video. One "no" means: fix the video first.
 11. Every screen follows the timing rule. At most 2 lines, 3 to 7 words per line (style B exceptions: section 2.6 and section 1.1).
 12. Text is 64 px or more (labels 40 px; style B hook 110 px or more and the thumbnail check passes). All readable parts are inside the safe box.
 13. Contrast checked with the pairs in section 2.2 (style B: the measured pairs in section 2.6). Meaning never by color alone.
-14. `Sample data` is on every screen that shows a number. Bars start at zero and use one scale.
+14. `Sample data` is on every screen that shows a number (not in style D drills, section 2.7). Bars start at zero and use one scale.
 15. **No UI in a non-demo video.** No screenshot or recording of the extension or the dashboard. If the video does show the UI, it is a demo: pillar 4, at most 1 in 10 posts, never two in a row, sample data only, shipped features only.
 16. End screen follows section 1.3. One call to action only. The mark is above the name (section 1.3).
 17. No watermark. The file name follows section 4.3.
