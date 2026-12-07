@@ -19,11 +19,12 @@ Status: Proposed · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../..
 4. **No extension change**: the user pastes the code into the dashboard. Does not meet D13 (button next to the result). Rejected as the main path; it may remain a later fallback.
 
 ## Decision
-**Recommended: option 2** (product owner to choose between options 1 and 2, discovery question 3).
+**Recommended: option 1** (static content script, required host permissions). The product owner confirmed (2026-12-07, discovery D28) that he is the only active user, so the main cost of option 1, existing installs disabled on update, does not apply; option 1 is simpler and has fewer states. The final choice is made when this ADR is accepted. Option 2 stays the fallback if the user base grows before v2.1 ships, or if an opt-in per user is wanted for privacy.
 
 **Permissions**
-- Add `scripting` (no install warning on its own; to be confirmed in S2) and `optional_host_permissions` for exactly `https://leetcode.com/*`, `https://www.leetcode.com/*`, `https://neetcode.io/*`, `https://www.neetcode.io/*`. No `<all_urls>`, no other host, no `webRequest`, no `debugger`.
-- The script is registered only after the grant, and only with `matches` on the `/problems/*` paths of those hosts. It is unregistered when the user turns AI review off or revokes the grant.
+- Option 1: a `content_scripts` entry with `matches` only on the `/problems/*` paths of `https://leetcode.com`, `https://www.leetcode.com`, `https://neetcode.io` and `https://www.neetcode.io`, and the matching host permissions. No `<all_urls>`, no other host, no `scripting`, no `webRequest`, no `debugger`.
+- The script does nothing until the account turns AI review on (the setting is read with the tracked-site refresh, like PRB-03, and fails closed like PRB-04). With it off, the script injects no button and reads nothing.
+- (Option 2, if chosen instead: `scripting` plus `optional_host_permissions` for the same four origins; the script is registered with `chrome.scripting.registerContentScripts` only after the grant and unregistered when AI review is turned off or the grant is revoked.)
 
 **What the content script may do**
 - Read only: the submission status, language and runtime when a result appears; the code only after a **trusted click** (`event.isTrusted`) on our button, or a request from the popup's "Review last submission". It never reads other parts of the page, never reads other tabs, and never runs on other paths or sites.
@@ -36,13 +37,14 @@ Status: Proposed · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../..
 - Default: the isolated world. If S2 shows the code can only be read from the page's own JavaScript (the editor), a minimal script in the page world is allowed only to read the editor text on our click and post it to the isolated script; this choice is recorded in an update to this ADR after S2.
 
 **Specs and checks to amend in the v2.1 spec** (not in this PR)
-- SEC-01 (content script exception, what is read, what is never read), SEC-03 and STORE-03 (permission list), STORE-08 (the CI check allows exactly these optional hosts, `scripting` and no static `content_scripts`), the manifest test, SEC-13 privacy page, the store description and privacy answers, landing FAQ 1, the architecture overview, README and marketing claims, all gated by an `EXTENSION_FEATURES` entry (ENV-05c) for the version that ships this.
+- SEC-01 (content script exception, what is read, what is never read), SEC-03 and STORE-03 (permission list), STORE-08 (the CI check allows exactly this content script and these hosts, and nothing else), the manifest test, SEC-13 privacy page, the store description and privacy answers, landing FAQ 1, the architecture overview, README and marketing claims, all gated by an `EXTENSION_FEATURES` entry (ENV-05c) for the version that ships this.
 - ADR-0006 gets a dated update pointing here once this ADR is accepted.
 
 ## Consequences
-+ Users who never use AI review keep today's install warning and are not disabled by the update (option 2).
++ Option 1 is the simplest model: one manifest entry, no grant states. With one active user (D28), the disable-on-update cost is paid once, by the product owner.
 + The reading surface is small and listed: two hosts, one path family, three result fields, code on click.
 − The claim "Never reads page content" can no longer be made without a qualifier; store, landing, privacy page and marketing copy change, and the product owner decides the new claim.
 − A new Chrome Web Store review; host permissions usually get a slower, deeper review.
 − The reading code depends on LeetCode's and NeetCode's page structure and can break without notice; S2 measures how stable it is, and the button must fail quietly (no button) rather than read the wrong thing.
-− More extension states (option 2): not granted, granted, revoked outside the extension.
+− With option 1, every new install shows the LeetCode and NeetCode warning, even for users who never use AI review; the script stays inert until the setting is on.
+− If option 2 is chosen instead: more extension states (not granted, granted, revoked outside the extension).

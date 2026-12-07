@@ -1,6 +1,6 @@
 # 00 — v2 discovery (decision record)
 
-Status: **Proposed** (2026-12-07) — the product owner's decisions are recorded; open points and questions below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · PR: #313
+Status: **Proposed** (2026-12-07) — the product owner's decisions are recorded; the seven questions are answered (D27–D33); the open points below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · PR: #313
 
 This page records the v2 decisions the product owner made on 2026-12-07, the facts the tech lead checked in the repository, and the points still open. It is not a spec. The v2.0 spec is written only after the design issue and the two spikes are done (D25, D26); then the spec and its issues go to gate 5 ([contributing](../../docs/process/contributing.md)).
 
@@ -70,6 +70,18 @@ These were decided by the product owner before this record was written. They are
 | D25 | **One design issue before the v2.0 spec is final.** It defines the new dashboard navigation and the diagnosis and review screens: a journey map, a design critique and a visual prototype. |
 | D26 | **Two spikes before implementation.** **S1:** can the server read the public LeetCode profile (solved by topic and difficulty) reliably; what are the limits and risks? **S2:** how does the submission result appear in the LeetCode and NeetCode DOM (or network), and how stable is it? |
 
+**Answers to the tech lead's questions (product owner, 2026-12-07)** — see [Questions](#questions-for-the-product-owner-conflicts-with-approved-specs-and-adrs) for the full text of each
+
+| # | Decision |
+|---|---|
+| D27 | (Q1) The problem catalog **may link a NeetCode problem to its LeetCode problem, for diagnosis only**. Time totals stay per site (PRB-11, PRB-19). The v2.0 spec carries a dated PRB-19 amendment. |
+| D28 | (Q2) **The only active user is the product owner.** So the cost of option 1 in [ADR-0017](../../docs/adr/0017-content-script-host-permissions.md) (Chrome disables existing installs on an update with a new required permission) does not apply. The ADR's recommendation changes to option 1; the final choice is made when the ADR is accepted, before the v2.1 spec. |
+| D29 | (Q3) The new public claim that replaces "Never reads page content" is **worded when the v2.1 spec is written**, not now. |
+| D30 | (Q4) Review limits are **new columns on the `free` plan only** (10 reviews per month, 20 480 bytes of code, 10 s between reviews). **300/month is a planned constant** in the spec and ENT-12, with **no second `plans` row**. |
+| D31 | (Q5) Confirmed: the v2.1 spec amends SEC-01, SEC-03, STORE-03, STORE-08 and the manifest test; [ADR-0017](../../docs/adr/0017-content-script-host-permissions.md) records why. |
+| D32 | (Q6) Confirmed: the old v2 "attempts history" row moves to later; the old v5 "AI insights" row is covered by v2 ([roadmap](../../docs/roadmap.md)). |
+| D33 | (Q7) Confirmed: a tracking issue for this record is created at gate 5, as #175 was for v1. |
+
 ## Facts gathered by the tech lead (2026-12-07)
 
 - **Permissions today.** SEC-03 and STORE-03: exactly `alarms`, `idle`, `storage`, `tabs`; no host permissions; no `scripting`. SEC-01: "The extension has **no content scripts**", and page content is never collected. [ADR-0006](../../docs/adr/0006-tabs-permission.md) (update 2026-11-11): the permission set stays exactly SEC-03. These are enforced in code: the manifest test checks the permission set (SEC acceptance 1), and STORE-08 makes CI **fail** on any `host_permissions`, optional permissions or `content_scripts` in the store zip.
@@ -81,6 +93,7 @@ These were decided by the product owner before this record was written. They are
 - **No LLM infrastructure** exists: no provider SDK, no AI route, no AI secret, and the privacy page lists no AI processor (SEC-13).
 - **Roadmap before this record:** v2 = "exercise results/attempts history" and the paid track; v5 = "AI-generated insights & recommendations" with the note "explicit consent".
 - **Open v1 issues of the posts pipeline:** #267, #268, #270, #271 (#269 is closed).
+- **Users:** the product owner is the only active user (product owner, 2026-12-07).
 
 ## Open points
 
@@ -91,7 +104,7 @@ Not decided. Each says where it gets decided. The tech lead's recommendation is 
 | O1 | **Monthly reset.** Calendar month or rolling 30 days? In which time zone (UTC, or the user's)? This sets the date in "resets on &lt;date&gt;" (D19). | v2.1 spec | Calendar month in UTC; the message shows the date in the viewer's time zone |
 | O2 | **What counts against the 10 reviews.** Hint mode? A failed provider call? An output that fails the schema? | v2.1 spec | Only reviews that are stored count; failures do not |
 | O3 | **Is the automatically read result stored** (an attempt history), or only kept in the extension to enable the button? If stored, it is new collected data (SEC-01 inventory) and overlaps the old roadmap item "attempts history". | v2.1 spec | Keep only the last result in the extension; store it only with a review |
-| O4 | **Opt-in.** Is result reading on only when "Track coding problems" is on, or does AI review have its own setting? Does diagnosis need the setting on, or does it work from imported LeetCode data alone? | v2.0 / v2.1 specs | Review has its own opt-in (it also gates the permission request, ADR-0017); diagnosis works without the setting but says it sees more with it on |
+| O4 | **Opt-in.** Is result reading on only when "Track coding problems" is on, or does AI review have its own setting? Does diagnosis need the setting on, or does it work from imported LeetCode data alone? | v2.0 / v2.1 specs | Review has its own opt-in (with option 1 of ADR-0017 the content script stays inert until it is on); diagnosis works without the setting but says it sees more with it on |
 | O5 | **LeetCode username ownership.** Any public username can be entered; it is not verified. Acceptable? Changing or removing the username deletes the imported data? | v2.0 spec | Accept (the data is public); remove = delete imported data |
 | O6 | **Import refresh.** One-time import, or a periodic refresh (how often)? | S1, then v2.0 spec | Decide from S1's limits |
 | O7 | **Consent and processor for the LLM.** The privacy page must name the provider as a processor and the international transfer (SEC-13). Is an explicit opt-in needed before study data goes to the provider (weekly paragraph) and before the first review? The provider's data-retention terms must be checked. | v2.0 spec, ADR-0016 acceptance | A one-time opt-in on first use of each AI feature; numbers-only diagnosis works without it |
@@ -105,7 +118,7 @@ Not decided. Each says where it gets decided. The tech lead's recommendation is 
 
 ## Questions for the product owner (conflicts with approved specs and ADRs)
 
-The tech lead did **not** resolve these. Each needs the product owner's answer before the spec that it touches.
+The tech lead did **not** resolve these. **All seven were answered by the product owner on 2026-12-07** (D27–D33); the questions are kept as asked.
 
 1. **PRB-19 (no mapping between sites) vs the catalog (D8).** The NeetCode 150/250 list is a list of LeetCode problems, and the diagnosis is per topic across both sites. To give a NeetCode problem its topics and difficulty, and to count a problem solved on both sites once, the catalog must link a NeetCode slug to a LeetCode problem. PRB-19 says there is no mapping "in v1 or in the data". *Recommendation:* allow a link **in the catalog, for diagnosis only**; keep time totals per site exactly as PRB-11 and PRB-19 say. This needs a dated PRB-19 amendment.
 2. **SEC-01, SEC-03, STORE-03, STORE-08 and ADR-0006 vs D17.** D17 changes them; this is confirmation, not a new decision: the v2.1 spec amends SEC-01 ("no content scripts"), SEC-03 and STORE-03 (the permission list), STORE-08 (the CI check that fails on content scripts and host permissions) and the manifest test, and ADR-0017 (proposed) records why. Please confirm this is the route.
