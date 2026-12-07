@@ -10,7 +10,7 @@ Agents never handle passwords. You sign in yourself, in your own Chrome.
 - No cookies, auth headers, tokens, request bodies, emails or usernames.
 - Network records keep only: host, path (long digit runs replaced by `#`), HTTP method, GraphQL `operationName`, status, content type, the **key names** of the JSON response, and values of a short allow-list of result fields (status, runtime, memory, language, counts, ids). Query strings are dropped.
 - Storage records keep only key names (digits redacted) and value **lengths**.
-- Text in DOM records is capped (400 chars) and email-like strings are replaced by `[email]`.
+- DOM records keep only the matched status text (60 chars, emails replaced by `[email]`), never the surrounding container text (only its length). The first run showed that container text can hold your display name and code.
 
 Open the JSON in a text editor before sending it. If you see anything personal, delete it and tell the tech lead.
 

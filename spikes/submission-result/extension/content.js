@@ -61,7 +61,8 @@
       matchAttrs: attrsOf(el),
       containerPath: pathOf(box),
       containerAttrs: attrsOf(box),
-      containerText: text,
+      // Privacy fix (#317): container text can hold the user's name and code; keep length only.
+      containerTextLength: text.length,
       extracted: {
         status: (STATUS.exec(text) || [])[1] || null,
         runtime: (/(\d+(?:\.\d+)?)\s*ms\b/i.exec(text) || [])[0] || null,
