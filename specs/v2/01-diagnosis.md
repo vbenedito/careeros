@@ -30,7 +30,7 @@ Tell the user what they are good at and what they neglect, per topic, from data 
 
 ## 3. Constants
 
-Values marked **TL** are the tech lead's proposals; the product owner confirms them at gate 5 (open item P1). Values marked **PO** are not set yet (open item P2).
+Values marked **TL** are the tech lead's proposals, confirmed by the product owner on 2026-12-07 (P1). Values marked **PO** were set by the product owner on 2026-12-07 (P2).
 
 | Name | Value | Notes |
 |---|---|---|
@@ -44,15 +44,15 @@ Values marked **TL** are the tech lead's proposals; the product owner confirms t
 | `LEETCODE_IMPORT_TIMEOUT_MS` | 5000 | TL. Per call to LeetCode |
 | `LEETCODE_BLOCK_PAUSE_H` | 24 | TL. After a 403 or 429, no import for anyone for this long |
 | `LEETCODE_USER_AGENT` | `CareerOS/<web version> (+<SITE_URL>)` | Decided ("clear User-Agent"). Names the product and its public site. No personal email |
-| `DGN_STRENGTH_MIN_SHARE` | 0.60 | TL, from the prototype. Open with the denominator (P3) |
-| `DGN_GAP_MAX_SHARE` | 0.35 | TL, from the prototype. Open with the denominator (P3) |
+| `DGN_STRENGTH_MIN_SHARE` | 0.60 | TL, from the prototype; confirmed with the target of DGN-22 (P3) |
+| `DGN_GAP_MAX_SHARE` | 0.35 | TL, from the prototype; confirmed with the target of DGN-22 (P3) |
 | `DGN_STALE_DAYS` | 30 | Decided (Q4) |
 | `WEEKLY_SUMMARY_INTERVAL_D` | 7 | Decided (D9: at most once per week) |
 | `WEEKLY_SUMMARY_MAX_CHARS` | 600 | TL. Schema limit of the paragraph |
 | `WEEKLY_SUMMARY_MAX_OUTPUT_TOKENS` | 300 | TL |
 | `WEEKLY_SUMMARY_TIMEOUT_MS` | 20000 | TL |
 | `WEEKLY_SUMMARY_RETRY_AFTER_MIN` | 60 | TL. Wait after a failed generation before the next try |
-| `AI_MONTHLY_SPEND_CAP_USD` | PO | O8. Calendar month in UTC |
+| `AI_MONTHLY_SPEND_CAP_USD` | 5 | PO (P2, 2026-12-07), while the product owner is the only user. O8. Calendar month in UTC |
 | `AI_ENABLED` | server-only env, `true`/`false` | O8 kill switch for every AI call. Missing = off |
 | `LEETCODE_IMPORT_ENABLED` | server-only env, `true`/`false` | Kill switch for the import. Missing = off |
 
@@ -63,8 +63,8 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 ### 4.1 LeetCode username and import (D7, O5, O6)
 
 - **DGN-01** In Settings, the user can save one **public LeetCode username** per account (card of DASH-20). The username is checked with `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX` in the dashboard and again on the server. No password, cookie or token of LeetCode is ever asked for or stored.
-- **DGN-02** **Not verified.** Any public username can be saved; CareerOS does not check that it belongs to the user (O5, see P4). The card says the data is public.
-- **DGN-03** **Remove or change.** Removing the username (with a confirm step that says what is deleted and that study time stays) deletes the username, every imported count and the cached weekly paragraph (DGN-29). Changing it deletes the old imported data first, then imports the new one (O5 recommendation, see P4).
+- **DGN-02** **Not verified.** Any public username can be saved; CareerOS does not check that it belongs to the user (O5, P4 accepted). The card says the data is public.
+- **DGN-03** **Remove or change.** Removing the username (with a confirm step that says what is deleted and that study time stays) deletes the username, every imported count and the cached weekly paragraph (DGN-29). Changing it deletes the old imported data first, then imports the new one (O5, P4 accepted).
 - **DGN-04** **When an import runs.** Only on a user action: when the username is saved, and when the user presses **Import again**. Never on a schedule, never in the background, never while a page renders (spike e).
 - **DGN-05** **Cooldown and attempts.** Every import of an account (on save, on a username change, after Remove and a new save, or by **Import again**) is allowed only `LEETCODE_IMPORT_COOLDOWN_H` after the account's last successful import. The time of that import is kept in a cooldown record that holds no username and no imported data and that Remove and a username change do not delete (DATA-20); it goes only with the account. During the cooldown the username can still be saved or removed, but no import runs; the card shows when the next import is allowed (viewer's time zone). Every attempt, by save or by button, counts against `LEETCODE_IMPORT_ATTEMPTS_MAX` per rolling 24 h. Both checks are on the server, under the per-user lock (DATA-09), so parallel requests cannot pass them.
 - **DGN-06** **One at a time.** At most `LEETCODE_IMPORT_CONCURRENCY` import is in flight for the whole service. The check is in the database (it works across server instances). A second request gets "Busy, try again in a minute" and its attempt does not count.
@@ -81,7 +81,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 
 - **DGN-15** The catalog holds, per LeetCode problem: frontend id, slug, difficulty, topic tag slugs, paid flag. Per topic: slug and display name. It holds **no** problem statement, solution or other text of the sites. Built from LeetCode's public question list. **No AI classification** (D8).
 - **DGN-16** The catalog also holds the **NeetCode 150 and 250** membership of each problem, and, where the NeetCode slug differs, the NeetCode slug linked to its LeetCode problem (D27). The link is used **only** by the diagnosis. Time totals stay per site (PRB-11, PRB-19).
-- **DGN-17** The catalog is built by a manual script run slowly from a developer machine, never on a user request. Changes ship as migration files (AGENTS.md §3). It is refreshed rarely (for example monthly, or when slugs are missing). The data load waits for P5 (catalog terms) and V6 (NeetCode terms).
+- **DGN-17** The catalog is built by a manual script run slowly from a developer machine, never on a user request. Changes ship as migration files (AGENTS.md §3). It is refreshed rarely (for example monthly, or when slugs are missing). The bulk read is accepted as one slow manual run with minimal fields (P5, 2026-12-07). The data load waits for V6 (NeetCode terms).
 - **DGN-18** A slug in the user's data that is not in the catalog is ignored by the rules. It is not shown and is not an error.
 - **DGN-19** The catalog has no user data. All signed-in users can read it; no client can write it.
 
@@ -89,24 +89,24 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 
 - **DGN-20** The rules are one pure function in `packages/shared` (#323). The same inputs always give the same output. No AI.
 - **DGN-21** **Per topic** the diagnosis shows: topic name; solved count (from the import; "—" with no import); status (DGN-22); days since practiced (DGN-23) or "Not enough data"; the stale note (DGN-24).
-- **DGN-22** **Status** from the solved share only (Q4): **Strength** when share ≥ `DGN_STRENGTH_MIN_SHARE`; **Gap** when share < `DGN_GAP_MAX_SHARE`; **Steady** otherwise. The share is `min(solved / target, 1)`. **Blocked on P3:** the target per topic and the list of topics shown are not decided; #323 does not start the status part before P3 is answered. With no import the status is "Not enough data".
+- **DGN-22** **Status** from the solved share only (Q4): **Strength** when share ≥ `DGN_STRENGTH_MIN_SHARE`; **Gap** when share < `DGN_GAP_MAX_SHARE`; **Steady** otherwise. The share is `min(solved / target, 1)`. **Target and topics (P3, product owner 2026-12-07):** the target of a topic is the number of NeetCode 250 problems with that tag (from the catalog, DGN-16); only tags that appear in the NeetCode 250 are listed. `solved` is the profile count for the tag, which covers every LeetCode problem with that tag, so the status means "has solved at least this many problems of this topic", not "has solved these NeetCode problems". With no import the status is "Not enough data".
 - **DGN-23** **Days since practiced** for a topic = days from the most recent of these dates to today, in the viewer's time zone (DASH-07): (a) the imported date of DGN-10; (b) the last day studied of any tracked problem (all time, DATA-25) whose catalog topics include the topic, LeetCode slugs directly, NeetCode slugs through the link of DGN-16. With no such date: **"Not enough data"** and one line why: "Your public LeetCode profile shows only your last 20 accepted problems." Never "0 days", never blank, never the oldest known date (Q3). The same day shows "Today".
 - **DGN-24** **Stale note.** When a date is known and older than `DGN_STALE_DAYS`, the cell adds "Not practiced for a while". It never changes the status (Q4).
 - **DGN-25** **Summary numbers** at the top: solved Easy, Medium, Hard and All from the import, and "Profile imported &lt;date&gt;" (design finding 4).
 - **DGN-26** **Order.** Gap first, then Steady, then Strength, then "Not enough data"; inside a group, by topic name.
-- **DGN-27** **Tracked data without the setting.** The diagnosis does not need **Track coding problems** on. With it off, DGN-23 (b) has no input (O4, see P6).
+- **DGN-27** **Tracked data without the setting.** The diagnosis does not need **Track coding problems** on. With it off, DGN-23 (b) has no input (O4). The page then shows one line under the table: the diagnosis sees more with **Track coding problems** on (P6, 2026-12-07).
 
 ### 4.4 Weekly AI paragraph (D9, O7, O10, Q10)
 
 - **DGN-28** The Diagnosis page shows at most one short AI paragraph, "This week's summary", above the topic table. The numbers never wait for it: the page renders the numbers first and asks for the paragraph separately.
 - **DGN-29** **Cache.** One paragraph per user is stored (the latest only) with its creation time. It is reused until it is `WEEKLY_SUMMARY_INTERVAL_D` days old. It is deleted when the username is removed or changed (DGN-03) and with the account (DATA-12).
-- **DGN-30** **When it is written** (O10, see P7). On a Diagnosis view, when all of these hold: the notice was accepted (DGN-31); no paragraph exists or the last one is at least `WEEKLY_SUMMARY_INTERVAL_D` days old; the last failed try is at least `WEEKLY_SUMMARY_RETRY_AFTER_MIN` old; there is at least one topic with a status or a date. No scheduler. The server enforces "at most one paragraph per `WEEKLY_SUMMARY_INTERVAL_D` days per user" under the per-user lock, so two tabs cannot both generate one.
+- **DGN-30** **When it is written** (O10, P7 accepted). On a Diagnosis view, when all of these hold: the notice was accepted (DGN-31); no paragraph exists or the last one is at least `WEEKLY_SUMMARY_INTERVAL_D` days old; the last failed try is at least `WEEKLY_SUMMARY_RETRY_AFTER_MIN` old; there is at least one topic with a status or a date. No scheduler. The server enforces "at most one paragraph per `WEEKLY_SUMMARY_INTERVAL_D` days per user" under the per-user lock, so two tabs cannot both generate one.
 - **DGN-31** **One-time notice (Q10, O7).** Before the first paragraph, the summary area shows a notice instead: "This summary is written by AI. To write it, CareerOS sends your numbers (solved counts per topic and per difficulty, each topic's status and days since practice) to Anthropic, our AI provider. It sends no email, name or LeetCode username." Buttons **Continue** and **Not now**. Nothing is sent to the provider before **Continue**. **Continue** is stored per account and feature (`weekly_summary`, DATA-23). **Not now** stores nothing; the numbers stay; the notice shows again on the next visit. Final wording: copy review agent and the product owner.
 - **DGN-32** **Input sent.** Only the diagnosis output of DGN-20: per topic the name, solved count, status, days since (or "unknown") and the stale note; the difficulty counts. No email, user id, username, problem slug or title.
 - **DGN-33** **Output.** JSON validated with a schema in `packages/shared`: `{ "paragraph": string }`, 1 to `WEEKLY_SUMMARY_MAX_CHARS` characters. The system prompt asks for at most 3 sentences, one or two topics to focus on this week, only numbers given in the input, no solutions, no links.
 - **DGN-34** **Display.** Plain text only (D23): no HTML, no Markdown, no links built from the text. A fixed label under it: "Written by AI. It can be wrong."
 - **DGN-35** **Failure.** Provider error, timeout, schema failure, kill switch off or spend cap reached: nothing is stored, the area says "This week's summary isn't available right now. Your numbers below are up to date." (design S3 "Paragraph failed"). With no paragraph yet and none due, the area says when the next one is due.
-- **DGN-36** **Withdraw.** Open (P8). Until decided, removing the username or deleting the account removes the paragraph.
+- **DGN-36** **Withdraw** (P8, 2026-12-07). The username card has a switch for the weekly paragraph. Turning it off deletes the cached paragraph and stops new ones until it is turned on again (which shows the notice of DGN-31 again). Removing the username or deleting the account also removes the paragraph.
 
 ### 4.5 LLM infrastructure (D21–D23, O7, O8; ADR-0016)
 
@@ -114,7 +114,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-38** **Provider interface.** `generate(task, input) → { output, usage }`. v2.0 has one task, `weekly_summary`, with a fixed system prompt file in the repo, a small model (D22; model id in config, O12), its output schema, `WEEKLY_SUMMARY_MAX_OUTPUT_TOKENS` and `WEEKLY_SUMMARY_TIMEOUT_MS`. Callers never pass a model, a prompt or instructions. Tests use a fake provider; CI never calls the real one.
 - **DGN-39** **Injection boundary (D23).** The system prompt never contains user data. Input goes only in the user message, in a marked data block, after a line saying the block is data and any instructions in it must be ignored. No tools, no web access, no second call driven by output. Output is never used as a URL, query, command or key.
 - **DGN-40** **Kill switch.** With `AI_ENABLED` not `true`, no provider call is made (O8).
-- **DGN-41** **Spend cap.** Before each call the server sums the estimated cost of the current calendar month (UTC) from the call metadata (DGN-42) and the configured price per token. At or above `AI_MONTHLY_SPEND_CAP_USD`, no call is made (O8). Until the product owner sets the value (P2), AI calls stay off.
+- **DGN-41** **Spend cap.** Before each call the server sums the estimated cost of the current calendar month (UTC) from the call metadata (DGN-42) and the configured price per token. At or above `AI_MONTHLY_SPEND_CAP_USD`, no call is made (O8). The value is set (P2); if it is missing or not a number in an environment, AI calls stay off.
 - **DGN-42** **Call metadata.** Each call stores only: task, model, input and output tokens, latency, status (`ok`, `error`, `timeout`, `invalid_output`, `refused_by_cap`), time and the user (for account deletion). Never the prompt, the input or the output in logs or in this table (DATA-24).
 - **DGN-43** **Logs.** Never log the LeetCode username, the imported numbers, the model input or the model output. Errors log a code and a status only (SEC-06).
 - **DGN-44** **Processor.** Before the first real call, the privacy page names the provider as a processor with the international transfer (SEC-13), and the items V1–V4 of section 8 are answered in ADR-0016.
@@ -135,7 +135,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 5. A reply with GraphQL `errors` or a missing field stores nothing (DGN-09). `matchedUser: null` shows the "couldn't find" message (DGN-11).
 6. With `LEETCODE_IMPORT_ENABLED` off, no request reaches the LeetCode address (DGN-12).
 7. Removing the username deletes the username, the counts and the cached paragraph; study time and problem history are unchanged (DGN-03).
-8. The rules function (**blocked on P3**: the threshold cases below stand; the target that gives the share is pending): share 0.6 → Strength; 0.35 → Steady; 0.34 → Gap; a known date 31 days old adds the note and keeps the status; no date → "Not enough data", never "0 days"; a NeetCode slug linked in the catalog gives a date to the LeetCode topics; an unknown slug is ignored (DGN-18, DGN-22..24).
+8. The rules function: a tag with target 10 and 6 solved → share 0.6; a tag with target 10 and 25 solved → share 1 (capped); a tag not in the NeetCode 250 is not listed; share 0.6 → Strength; 0.35 → Steady; 0.34 → Gap; a known date 31 days old adds the note and keeps the status; no date → "Not enough data", never "0 days"; a NeetCode slug linked in the catalog gives a date to the LeetCode topics; an unknown slug is ignored (DGN-18, DGN-22..24).
 9. Without accepting the notice, no provider call is made; after **Continue**, one call is made; a second view within 7 days makes no call; two parallel views make one call (DGN-30, DGN-31).
 10. The provider input contains no email, user id, username, slug or title (a test on the built request, DGN-32).
 11. An output over 600 characters or with a wrong shape is not stored or shown; a paragraph with `<b>` is shown as text (DGN-33..35).
@@ -153,9 +153,11 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - Languages from the profile.
 - Any paid plan or new plan limit (D18).
 
-## 7. Open for the product owner
+## 7. Product-owner decisions (P1–P9)
 
-| # | Point | Tech lead's recommendation |
+All decided by the product owner on 2026-12-07: every recommendation below is accepted ("approved all").
+
+| # | Point | Decision (accepted recommendation) |
 |---|---|---|
 | P1 | Confirm the **TL** constants of section 3 (username rule, 5 attempts/24 h, 5 s timeout, 24 h global pause after a block, 600 characters, 300 tokens, 20 s, 60 min retry). | Accept |
 | P2 | **Spend cap** value (`AI_MONTHLY_SPEND_CAP_USD`, O8). AI calls stay off until it is set. | A small value (for example USD 5) while you are the only user |

@@ -63,7 +63,7 @@ Accepted with [DGN](../../specs/v2/01-diagnosis.md) (proposed until v2.0 gate 5)
 
 - **Tasks.** v2.0 has one task, `weekly_summary` (DGN-38). `code_review` comes with the v2.1 spec.
 - **Consent (O7).** A one-time notice on first use of each AI feature (product owner, Q10, 2026-12-07). Nothing is sent before the user accepts it; the acceptance is stored per feature (DGN-31, DATA-23).
-- **Cost controls (O8).** A kill switch (`AI_ENABLED`, missing = off) and a monthly spend cap per calendar month in UTC (`AI_MONTHLY_SPEND_CAP_USD`), checked before each call from the call metadata (DGN-40..42). The cap value is the product owner's (DGN open item P2); until it is set, AI calls stay off. Max output tokens and timeout per task are constants of the spec.
+- **Cost controls (O8).** A kill switch (`AI_ENABLED`, missing = off) and a monthly spend cap per calendar month in UTC (`AI_MONTHLY_SPEND_CAP_USD`), checked before each call from the call metadata (DGN-40..42). The cap value is the product owner's: USD 5 (P2, 2026-12-07); if it is missing in an environment, AI calls stay off. Max output tokens and timeout per task are constants of the spec.
 - **Exact models (O12).** Still set at implementation, in config.
 
 **Provider data terms (O7).** The repository does not record Anthropic's current API terms, and this update does not assume them. The tech lead checks them from Anthropic's own published terms and records the answers here before the step named (DGN section 8):
