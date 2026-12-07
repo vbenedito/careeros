@@ -106,7 +106,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-33** **Output.** JSON validated with a schema in `packages/shared`: `{ "paragraph": string }`, 1 to `WEEKLY_SUMMARY_MAX_CHARS` characters. The system prompt asks for at most 3 sentences, one or two topics to focus on this week, only numbers given in the input, no solutions, no links.
 - **DGN-34** **Display.** Plain text only (D23): no HTML, no Markdown, no links built from the text. A fixed label under it: "Written by AI. It can be wrong."
 - **DGN-35** **Failure.** Provider error, timeout, schema failure, kill switch off or spend cap reached: nothing is stored, the area says "This week's summary isn't available right now. Your numbers below are up to date." (design S3 "Paragraph failed"). With no paragraph yet and none due, the area says when the next one is due.
-- **DGN-36** **Withdraw** (P8, 2026-12-07). The username card has a switch for the weekly paragraph. Turning it off deletes the cached paragraph and stops new ones until it is turned on again (which shows the notice of DGN-31 again). Removing the username or deleting the account also removes the paragraph.
+- **DGN-36** **Withdraw** (P8, 2026-12-07). The username card has a **Weekly summary** switch. Its state is not stored on its own: it is **on** when the DATA-23 row (`weekly_summary`) exists, **off** otherwise. Turning it off deletes the DATA-23 row and the DATA-22 row in one transaction, so no new paragraph is written (DGN-30 needs the notice accepted). Turning it on does not send anything: the next Diagnosis view shows the notice of DGN-31 again, and only **Continue** stores a new DATA-23 row. Removing the username or deleting the account also removes the paragraph.
 
 ### 4.5 LLM infrastructure (D21–D23, O7, O8; ADR-0016)
 
@@ -123,7 +123,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 
 - **DGN-45** **Navigation** (DASH-01): Dashboard, Diagnosis, Settings. The Reviews item is not shown in v2.0. After sign-in the user lands on Dashboard (Q2).
 - **DGN-46** **Diagnosis page** (DASH-19), states: paragraph ready; no paragraph yet; notice (DGN-31); paragraph failed; no username (prompt with a link to the Settings card); loading skeleton; load error (same pattern as DASH-11). No period selector.
-- **DGN-47** **LeetCode username card** (DASH-20), right after the problem tracking card in Settings, states: empty; saved with last import; importing; username not found; import failed; import turned off; cooldown; confirm removal. Next to the field: "Public profile only. No password."
+- **DGN-47** **LeetCode username card** (DASH-20), right after the problem tracking card in Settings, states: empty; saved with last import; importing; username not found; import failed; import turned off; cooldown; confirm removal; weekly summary switch on or off (DGN-36). Next to the field: "Public profile only. No password."
 - **DGN-48** **Accessibility.** Status is text plus a shape, never colour alone (Strength `success`, Gap `warning`, "Not enough data" a dashed outline). The topic table wraps to two columns on narrow screens with no horizontal scroll at 360 px.
 
 ## 5. Acceptance criteria
@@ -143,6 +143,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 13. No client bundle contains the API key name or value; no log line contains the username or model text (DGN-37, DGN-43).
 14. Section 9 has a recorded Vercel IP test result before the import is released (DGN-14). `LEETCODE_IMPORT_ENABLED` is not `true` in production until the SEC-13 privacy page text for the import is live (release check of #327, DGN-12).
 15. Deleting the account deletes every row of DATA-20..24 for that user, including the cooldown record and the import attempts; the catalog is unchanged (DATA-12).
+16. Weekly summary switch (DGN-36): off deletes the `weekly_summary` notice row and the cached paragraph in one transaction, and no paragraph is written on the next view; after turning it on, the next view shows the notice and nothing is sent before **Continue**.
 
 ## 6. Out of scope for v2.0
 
@@ -160,13 +161,13 @@ All decided by the product owner on 2026-12-07: every recommendation below is ac
 | # | Point | Decision (accepted recommendation) |
 |---|---|---|
 | P1 | Confirm the **TL** constants of section 3 (username rule, 5 attempts/24 h, 5 s timeout, 24 h global pause after a block, 600 characters, 300 tokens, 20 s, 60 min retry). | Accept |
-| P2 | **Spend cap** value (`AI_MONTHLY_SPEND_CAP_USD`, O8). AI calls stay off until it is set. | A small value (for example USD 5) while you are the only user |
+| P2 | **Spend cap** value (`AI_MONTHLY_SPEND_CAP_USD`, O8). | USD 5 while the product owner is the only user (section 3, DGN-41) |
 | P3 | **Denominator and topic list.** Profile topic counts cover every LeetCode problem with that tag (for example 1,900+ for array), so "share of the whole catalog" is near 0 for everyone. Which target per topic, and which topics are listed? | Target = number of NeetCode 250 problems with that tag; list only tags that appear in the NeetCode 250; then confirm the 0.60 and 0.35 thresholds |
 | P4 | **O5**: accept unverified usernames, and delete imported data on remove or change (written so in DGN-02, DGN-03). | Accept |
 | P5 | **Catalog terms (O11)**: the bulk read of the LeetCode question list (about 42 calls, spike rating medium to high) was not part of option 1. Accept it as one slow manual run with minimal fields? | Accept, with DGN-15..17 limits |
 | P6 | **O4 for v2.0**: diagnosis works without **Track coding problems** (DGN-27). Should the page also say it sees more with the setting on? | Yes, one line under the table |
 | P7 | **O10**: the paragraph is written on the first Diagnosis view 7 days after the last one (DGN-30, written so). | Accept |
-| P8 | **Withdrawing the AI notice**: should Settings let the user turn the weekly paragraph off after **Continue**? | Yes, a switch in the username card; turning it off deletes the cached paragraph |
+| P8 | **Withdrawing the AI notice**: should Settings let the user turn the weekly paragraph off after **Continue**? | Yes: a switch in the username card; off deletes the notice acceptance and the cached paragraph (DGN-36) |
 | P9 | Is "per topic, the date of the latest accepted submission among the last 20" within "store counts only"? (No slug or title is kept.) | Yes |
 
 ## 8. Verification items for the tech lead
