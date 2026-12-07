@@ -17,8 +17,8 @@ import careeros_drill as d
 from careeros_video import C, Frame, clamp01, ease_out_back
 
 STEM = "2026-12-09-find-the-bug"
-END = 23.0
-S = [0.0, 2.5, 8.3, 12.0, 16.0, 19.5, END]  # hook, countdown, bug, fix, rule, end
+END = 27.0
+S = [0.0, 2.5, 8.3, 12.8, 16.5, 23.5, END]  # hook, countdown, bug, fix, rule, end
 
 HOOK_PX = 112
 HOOK = [[("Find the", False), ("bug", True)], [("in 5 seconds.", False)]]
@@ -67,7 +67,7 @@ def frame_fn(style_name: str = "drill"):
             d.text(fr, "Which line?", 80, 450, 64, 700, C["muted"], "lm", a, label="cd:q")
             d.countdown(fr, t, CD0, 5, 790, 410, 88, a)
         # bug / fix / rule headers
-        d.caption(fr, [[("Line 3.", True)], [("It skips the last one.", False)]], 300, S[2], S[3], 88)
+        d.caption(fr, [[("Line 3.", True)], [("It skips the last candidate.", False)]], 300, S[2], S[3], 88)
         d.caption(fr, [[("Fix:", False), ("<=", True)], [("One character.", False)]], 300, S[3], S[4], 96)
         # code card through bug and fix
         if t < S[4] + 0.3:
@@ -94,8 +94,8 @@ def frame_fn(style_name: str = "drill"):
         if S[4] - 0.05 <= t < S[5]:
             d.caption(fr, [[("hi = mid - 1", True)], [("needs", False)], [("lo <= hi", True)]], 420, S[4], S[5], 110)
             a = d.window(t, S[4] + 1.2, S[5])
-            d.text(fr, "Otherwise the last", 80, 1020, 64, 700, C["fg"], "lm", a, label="rule:1")
-            d.text(fr, "candidate is never checked.", 80, 1100, 60, 700, C["fg"], "lm", a, label="rule:2")
+            d.text(fr, "Or the last candidate", 80, 1020, 64, 700, C["fg"], "lm", a, label="rule:1")
+            d.text(fr, "is skipped.", 80, 1100, 64, 700, C["fg"], "lm", a, label="rule:2")
         d.end_card(fr, S[5])
         if check:
             fr.check_safe()
@@ -104,5 +104,5 @@ def frame_fn(style_name: str = "drill"):
 
 
 if __name__ == "__main__":
-    sys.exit(d.main_cli(__name__ if __name__ != "__main__" else "v13_find_the_bug", frame_fn, S, STEM, HOOK,
-                        HOOK_PX, 13, [0.0, 3.0, 5.5, 7.6, 9.5, 13.5, 17.5, 21.0], "v13"))
+    sys.exit(d.main_cli("v13_find_the_bug", frame_fn, S, STEM, HOOK,
+                        HOOK_PX, 13, [0.0, 3.0, 5.5, 7.6, 10.0, 14.5, 19.5, 25.0], "v13"))

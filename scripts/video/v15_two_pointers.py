@@ -39,8 +39,8 @@ assert STEPS[-1][2] == TARGET and len(STEPS) == 5, STEPS
 STEP = 2.0
 T0 = 2.5
 T_RULE = T0 + STEP * len(STEPS) + 0.8
-END = T_RULE + 4.5 + 3.5
-S = [0.0] + [T0 + STEP * i for i in range(len(STEPS))] + [T_RULE, T_RULE + 4.5, END]
+END = T_RULE + 7.5 + 3.5
+S = [0.0] + [T0 + STEP * i for i in range(len(STEPS))] + [T_RULE, T_RULE + 7.5, END]
 
 HOOK_PX = 116
 HOOK = [[("Sum to 10.", False)], [("No", False), ("hash map.", True)]]
@@ -101,23 +101,19 @@ def frame_fn(style_name: str = "drill"):
                 d.text(fr, f"{NUMS[l]} + {NUMS[r]} = {s}", 490, 480, 104, 800, C["fg"], "mm", eq_a, use_mono=True,
                        label="eq")
                 if s > TARGET:
-                    msg, col = "too big: move R left", d.BAD
+                    msg, col = "too big: move R left", C["muted"]
                 elif s < TARGET:
-                    msg, col = "too small: move L right", d.BAD
+                    msg, col = "too small: move L right", C["muted"]
                 else:
                     msg, col = "found it", d.OK
                 d.text(fr, msg, 490, 620, 56, 700, col, "mm", eq_a, use_mono=True, label="verdict")
                 if s == TARGET:
                     d.badge(fr, True, 490, 1260, 90, eq_a, ease_out_back(clamp01((t - found_t - 0.45) / 0.35)))
-                else:
-                    d.text(fr, f"{len(STEPS)} steps in total", 90, 1260, 48, 600, C["muted"], "lm", 0.0)
         # rule
         d.caption(fr, [[("Too big?", False), ("R moves left.", True)], [("Too small?", False), ("L moves right.", True)]],
                   420, S[-3], S[-2], 76)
         a = d.window(t, S[-3] + 1.6, S[-2])
-        d.text(fr, "Sorted array, pair sum:", 80, 820, 60, 700, C["fg"], "lm", a, label="rule:1")
-        d.text(fr, "O(n) time, O(1) space.", 80, 905, 60, 800, C["primary"], "lm", a, use_mono=True, label="rule:2")
-        d.text(fr, "Practice: LeetCode 167", 80, 1080, 52, 700, C["fg"], "lm", a, use_mono=True, label="rule:3")
+        d.text(fr, "O(1) extra space.", 80, 860, 72, 800, C["primary"], "lm", a, label="rule:1")
         d.end_card(fr, S[-2])
         if check:
             fr.check_safe()
@@ -126,5 +122,5 @@ def frame_fn(style_name: str = "drill"):
 
 
 if __name__ == "__main__":
-    sys.exit(d.main_cli(__name__ if __name__ != "__main__" else "v15_two_pointers", frame_fn, S, STEM, HOOK,
-                        HOOK_PX, 15, [0.0, 3.4, 5.6, 7.6, 9.6, 11.8, 14.5, 18.5], "v15"))
+    sys.exit(d.main_cli("v15_two_pointers", frame_fn, S, STEM, HOOK,
+                        HOOK_PX, 15, [0.0, 3.4, 5.6, 7.6, 9.6, 11.8, 15.0, 19.5, 23.0], "v15"))

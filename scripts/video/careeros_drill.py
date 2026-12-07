@@ -12,7 +12,7 @@ bold kit (careeros_bold.py) for the hook with its `primary` block. Adds:
 - `end_card(...)`: the end screen of video-formats.md 1.3 (Free Chrome extension, mark, CareerOS).
 
 Style D rules (video-formats.md 2.7): frame 0 is the cover and already shows the hook and the subject;
-something changes every 1.5 to 3 seconds; right and wrong answers use `ok` and `bad` colours AND a written
+something changes every 1.2 to 3 seconds; right and wrong answers use `ok` and `bad` colours AND a written
 mark (a check or a cross), so meaning never rests on colour alone.
 """
 from __future__ import annotations
@@ -145,7 +145,7 @@ def caption(fr: Frame, lines, y: float, t0: float, t1: float, size: float = 88, 
         b.draw_hook(fr, lines, b.fit_size(lines, size, min_px=56), y, t_in=t0, t_out=t1, weight=weight, in_dur=0.3)
 
 
-def chip(fr: Frame, s: str, x: float = 80, y: float = 262, alpha: float = 1.0, color=None):
+def chip(fr: Frame, s: str, x: float = 80, y: float = 262, alpha: float = 1.0):
     if alpha > 0.01:
         b.draw_label_chip(fr, s, x=x, y=y, alpha=alpha)
 
@@ -232,7 +232,7 @@ class Cells:
             fill = mix(mix(C["card"], C["primary"], s.hi), OK, s.ok)
             outline = mix(C["border"], C["fg"], max(s.hi, s.ok) * 0.6)
             rrect(fr, (x, y, x + self.cw, y + self.ch), fill=fill, outline=outline, width=3, radius=20, alpha=a)
-            ink = mix(C["fg"], C["primary_fg"], max(s.hi, s.ok))
+            ink = C["primary_fg"] if max(s.hi, s.ok) >= 0.5 else C["fg"]  # never a mid mix (contrast)
             text(fr, str(v), x + self.cw / 2, y + self.ch / 2, self.size, 800, ink, "mm", a, use_mono=True,
                  label=f"cell{i}")
 
@@ -362,6 +362,10 @@ def contrast_pairs() -> dict:
         "muted on card (line numbers)": (contrast(C["muted"], C["card"]), 4.5),
         "primary on card (keywords)": (contrast(C["primary"], C["card"]), 4.5),
         "primary_fg on primary (lit cell)": (contrast(C["primary_fg"], C["primary"]), 4.5),
+        "primary_fg on lit cell at 0.85": (contrast(C["primary_fg"], mix(C["card"], C["primary"], 0.85)), 4.5),
+        "primary_fg on lit cell at 0.5 (switch point, 0.3 s ramps only; large text)": (contrast(C["primary_fg"], mix(C["card"], C["primary"], 0.5)), 3.0),
+        "fg on cell below 0.5": (contrast(C["fg"], mix(C["card"], C["primary"], 0.5)), 4.5),
+        "primary on result box (0.18)": (contrast(C["primary"], mix(C["card"], C["primary"], 0.18)), 4.5),
         "primary_fg on ok (found cell)": (contrast(C["primary_fg"], OK), 4.5),
         "fg on bad-tinted line": (contrast(C["fg"], mix(C["card"], BAD, 0.28)), 4.5),
         "fg on ok-tinted line": (contrast(C["fg"], mix(C["card"], OK, 0.28)), 4.5),

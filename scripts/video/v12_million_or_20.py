@@ -20,8 +20,8 @@ from careeros_video import C, Frame, clamp01, ease_out_back, mix, pulse
 STEM = "2026-12-08-million-or-20"
 N = 1_000_000
 STEPS = 20
-END = 23.0
-S = [0.0, 3.0, 10.5, 14.0, 19.0, END]  # hook, race, result, rule, end
+END = 24.5
+S = [0.0, 3.0, 10.5, 14.5, 21.0, END]  # hook, race, result, rule, end
 
 HOOK_PX = 120
 HOOK = [[("1,000,000", False)], [("checks or", False)], [("only", False), ("20?", True)]]
@@ -98,7 +98,6 @@ def result(fr: Frame):
     a = d.window(t, S[2], S[3])
     if a <= 0:
         return
-    d.text(fr, "Same list. Same number.", 80, 400, 60, 700, C["muted"], "lm", a, label="res:same")
     d.rrect(fr, (80, 480, 900, 720), fill=C["card"], outline=C["border"], width=3, radius=32, alpha=a)
     d.text(fr, "Loop", 120, 560, 52, 700, C["muted"], "lm", a, label="res:loop")
     d.counter(fr, N, 860, 640, 104, C["fg"], a, anchor="rm", label="res:loopn")
@@ -150,5 +149,5 @@ def frame_fn(style_name: str = "drill"):
 
 
 if __name__ == "__main__":
-    sys.exit(d.main_cli(__name__ if __name__ != "__main__" else "v12_million_or_20", frame_fn, S, STEM, HOOK,
-                        HOOK_PX, 12, [0.0, 0.5, 3.6, 5.0, 7.6, 10.0, 11.5, 15.0, 17.5, 20.5], "v12"))
+    sys.exit(d.main_cli("v12_million_or_20", frame_fn, S, STEM, HOOK,
+                        HOOK_PX, 12, [0.0, 0.5, 3.6, 5.0, 7.6, 10.0, 12.0, 16.0, 19.5, 22.5], "v12"))

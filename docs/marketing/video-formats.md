@@ -31,7 +31,7 @@ A tag chip such as `Step 1`, `Myth` or `Fact` is not counted. Tags are part of t
 
 **Length.** 20 to 45 seconds in total (platform study, section 9). Between 5 and 9 screens. A reveal inside a screen (line 2 appears 3 seconds after line 1) is allowed when a screen is longer than 5 seconds, so something changes about every 2 to 4 seconds.
 
-**One pillar per video** (content pillars, section 7). Pillars 1 to 3 may end with the name; pillar 4 videos are demos (section 1.7).
+**One pillar per video** (content pillars, section 7). Pillars 1 to 3 may end with the name; pillar 4 videos are demos (section 1.7). *From 2026-12-06 the pillars are A to D of content pillars section 0: A and B use style D (section 2.7) and end with the standard end screen.*
 
 **Sound off first.** Every video must be complete with the sound off. The music is a bed, not the message (voice, section 5).
 
@@ -307,11 +307,13 @@ For the pillars of content pillars §0 (spot the pattern, can you solve it). Cod
 
 - **Background:** the style B gradient with a weaker glow (10% instead of 30%) and a faint code grid (`primary` at 7%, 60 px) that drifts 18 px a second. The weaker glow lets `muted-foreground`, `primary` and the answer colours sit on the bare background at 4.5:1 or more (measured by `check`).
 - **Type:** Mona Sans for words; **JetBrains Mono** (SIL OFL 1.1, `scripts/video/fonts/`) for code, arrays, counters and equations. Code lines are 36 px or more; the line numbers are `muted-foreground`, keywords `primary`.
-- **Pace:** something changes every 1.2 to 3 seconds (a pointer moves, a counter ticks, a line lights up). The timing rule of 1.1 applies to text screens only; a step of a visual walk-through may last 1.2 s because the motion, not the text, carries it. 20 to 25 seconds in total.
+- **Pace and reading time:** something changes every 1.2 to 3 seconds (a pointer moves, a counter ticks, a line lights up). Text screens follow the timing rule of 1.1 (`words / 2 + 1` seconds, at least 2.5 s), counting only the words that are new to the video: a label already read on an earlier beat ("If the problem says") and the digits of a counter or a computed list do not count again. A step of a visual walk-through or a race may last 1.2 s because the motion carries it; such a step shows at most 8 words. 20 to 32 seconds in total.
 - **Answer colours:** `ok` (#4ADE80) and `bad` (#F87171), only for right and wrong answers and always with a written check or cross badge or the words "found it" / "too big", so the meaning never rests on colour alone. These are not the product's status tokens and are used only in style D.
 - **Counters are allowed** in style D (unlike style B) when they show a real computed count, such as checks in a search.
 - **Truth:** every step, count and output on screen is computed by the script and asserted (`assert`), so the video cannot show a wrong algorithm state.
 - **Loop:** the end card fades and the video restarts on the hook, which is complete at frame 0.
+- **No `Sample data` chip:** the numbers are algorithm inputs and outputs, not study data (voice section 5 and checklist item 10 are about study time).
+- **One call to action:** the end card only. No "save this", "follow" or "comment" on screen.
 
 ## 3. Music
 

@@ -1,6 +1,6 @@
 # CareerOS content pillars
 
-Type: living · Owner: product owner · Last reviewed: 2026-11-17
+Type: living · Owner: product owner · Last reviewed: 2026-12-06
 
 Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Changed: sections 4 (privacy line), 5 (must never) and 8 (not now). Pillar strategy is unchanged.
 
@@ -11,7 +11,7 @@ Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Ch
 **What we learned (research 2026-12-06, small sample, public view counts only).**
 
 - In interview-prep Shorts, the videos with the most views open with a **challenge** ("95% of coders fail to answer this", about 124K views), a **contrast** ("$50,000 vs $500,000 Software Engineer", about 193K), a **concrete list** ("Top 5 Coding Problems", about 109K) or a **rule with a name** ("24 hour rule", about 334K) (Sahil & Sarra channel, vidIQ public stats, read 2026-12-06). That channel is large, so its numbers show which *mechanisms* work, not what we should expect.
-- Pattern cheat sheets ("sorted array → binary search, two pointers") are among the most shared interview-prep posts on LinkedIn (many near-identical posts, 2025–2026).
+- We saw many near-identical pattern cheat-sheet posts ("sorted array → binary search, two pointers") on LinkedIn in 2025–2026 (seen in search results, not measured).
 - Platform advice we follow: watch-through and replays decide reach, so frame 0 must already hook, something must change every 2 to 4 seconds, and the end should loop into the start (short-form-video-script skill; YouTube Shorts guides 2026).
 - What did not work for us: calm text about our own product (study-time charts, privacy). A stranger has no reason to care about a tool before it helped them once.
 
@@ -21,7 +21,7 @@ Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Ch
 |---|---|---|---|---|
 | A | Spot the pattern | 50% | race, visual walk-through, cheat sheet | "1,000,000 checks or only 20?", two pointers, sliding window, "the problem tells you the pattern" |
 | B | Can you solve it? | 30% | find the bug, guess the output, pick the complexity, with a countdown and a reveal | "Find the bug in 5 seconds" |
-| C | Prep truths | 15% | contrast, mistake list, myth vs fact, with checkable facts only | "You don't need 500 problems: 6 patterns cover most mediums" (only when we can show the source) |
+| C | Prep truths | 15% | contrast, mistake list, myth vs fact, with checkable facts only | "2^20 > 1,000,000: why 20 checks is enough" |
 | D | Built in public | 5% | how CareerOS is built with AI agents, real repo numbers | merged PR counts, a real review finding |
 
 **Rules for every new video.**
@@ -29,7 +29,8 @@ Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Ch
 - **True and checkable.** Every number is computed in the render script (`assert`) or named with its source. No invented percentages ("95% fail"), no salaries, no "FAANG asked me".
 - **Hook:** a challenge, a contrast or a specific number from the video, complete at frame 0 (video formats 2.6). The payoff comes before the end card.
 - **One skill per video**, with "Practice: LeetCode N" when there is a matching problem.
-- **End card:** "Free Chrome extension." + mark + CareerOS (video formats 1.3). No other call to action.
+- **End card:** "Free Chrome extension." + mark + CareerOS (video formats 1.3). No other call to action, on screen or in the caption.
+- **CareerOS measures, it does not teach** (brand profile §3). The Instagram and YouTube captions end with one plain line on what it does: "CareerOS is a free Chrome extension that measures your study time on the sites you choose."
 - **Never:** shame, hour targets, "grind", competitor names in a negative light, privacy as the topic.
 - **Style:** style D, drills (video formats 2.7).
 

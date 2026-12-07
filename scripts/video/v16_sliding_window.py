@@ -38,9 +38,9 @@ assert BEST == 3
 STEP = 1.25
 T0 = 2.5
 T_ANS = T0 + STEP * len(STEPS) + 0.3
-T_RULE = T_ANS + 3.0
-END = T_RULE + 4.5 + 3.5
-S = [0.0] + [T0 + STEP * i for i in range(len(STEPS))] + [T_ANS, T_RULE, T_RULE + 4.5, END]
+T_RULE = T_ANS + 4.0
+END = T_RULE + 5.5 + 3.5
+S = [0.0] + [T0 + STEP * i for i in range(len(STEPS))] + [T_ANS, T_RULE, T_RULE + 5.5, END]
 
 HOOK_PX = 116
 HOOK = [[("Longest", False)], [("substring,", False)], [("no", False), ("repeats?", True)]]
@@ -94,7 +94,7 @@ def frame_fn(style_name: str = "drill"):
                 d.chip(fr, f"Step {k + 1}", alpha=a)
                 d.text(fr, f"window: {WORD[l:r + 1]}", 94, 470, 72, 800, C["fg"], "lm", a, use_mono=True, label="win")
                 note = f"'{WORD[r]}' repeats: left jumps" if jumped else f"add '{WORD[r]}'"
-                d.text(fr, note, 94, 580, 52, 700, d.BAD if jumped else C["muted"], "lm", a, use_mono=True,
+                d.text(fr, note, 94, 580, 52, 700, C["primary"] if jumped else C["muted"], "lm", a, use_mono=True,
                        label="note")
                 d.text(fr, f"best = {best}", 94, 1160, 72, 800, C["primary"], "lm", a, use_mono=True, label="best")
             if ans:
@@ -105,9 +105,7 @@ def frame_fn(style_name: str = "drill"):
                 d.text(fr, f"{len(WORD)} steps. One pass.", 94, 1160, 60, 700, C["fg"], "lm", aa, label="ans:pass")
         d.caption(fr, [[("Repeat inside?", False)], [("Move the", False), ("left edge.", True)]], 420, S[-3], S[-2], 92)
         a = d.window(t, S[-3] + 1.6, S[-2])
-        d.text(fr, "Each letter enters and", 80, 830, 60, 700, C["fg"], "lm", a, label="rule:1")
-        d.text(fr, "leaves once: O(n).", 80, 915, 60, 800, C["primary"], "lm", a, label="rule:2")
-        d.text(fr, "Practice: LeetCode 3", 80, 1080, 52, 700, C["fg"], "lm", a, use_mono=True, label="rule:3")
+        d.text(fr, "One pass: O(n).", 80, 860, 72, 800, C["primary"], "lm", a, label="rule:1")
         d.end_card(fr, S[-2])
         if check:
             fr.check_safe()
@@ -116,5 +114,5 @@ def frame_fn(style_name: str = "drill"):
 
 
 if __name__ == "__main__":
-    sys.exit(d.main_cli(__name__ if __name__ != "__main__" else "v16_sliding_window", frame_fn, S, STEM, HOOK,
-                        HOOK_PX, 16, [0.0, 4.0, 6.6, 8.0, 10.0, 11.4, 13.5, 16.8, 18.5, 22.0], "v16"))
+    sys.exit(d.main_cli("v16_sliding_window", frame_fn, S, STEM, HOOK,
+                        HOOK_PX, 16, [0.0, 4.0, 6.6, 8.0, 10.0, 11.4, 13.5, 17.5, 20.5, 24.5], "v16"))

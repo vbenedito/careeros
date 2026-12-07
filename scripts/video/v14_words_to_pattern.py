@@ -19,19 +19,23 @@ STEM = "2026-12-10-words-to-pattern"
 PAIRS = [
     ("\"sorted array\"", "Binary search"),
     ("\"longest substring\"", "Sliding window"),
-    ("\"shortest path\"", "BFS"),
+    ("\"shortest path, grid\"", "BFS"),
     ("\"k-th largest\"", "Heap"),
     ("\"all subsets\"", "Backtracking"),
     ("\"number of ways\"", "Dynamic programming"),
 ]
-# One LeetCode problem per pair to practise it (number and title as on leetcode.com).
-PRACTICE = [(35, "Search Insert Position"), (3, "Longest Substring Without"), (1091, "Shortest Path in Binary Matrix"),
-            (215, "Kth Largest Element"), (78, "Subsets"), (70, "Climbing Stairs")]
-BEAT = 2.4
+# One LeetCode problem per pair to practise it (number and title as on leetcode.com); used in the captions.
+PRACTICE = [(35, "Search Insert Position"), (3, "Longest Substring Without Repeating Characters"),
+            (1091, "Shortest Path in Binary Matrix"), (215, "Kth Largest Element in an Array"), (78, "Subsets"),
+            (70, "Climbing Stairs")]
+# Timing (video formats 2.7): beat 1 reads 9 new words (5.5 s); later beats add only the keyword and the
+# pattern, about 4 new words (3.0 s). The sheet repeats known words; its title is 5 new words (4.0 s).
+BEATS = [5.5] + [3.0] * (len(PAIRS) - 1)
 T0 = 2.5
-SHEET = T0 + BEAT * len(PAIRS)
-END = SHEET + 3.8 + 3.5
-S = [0.0] + [T0 + BEAT * i for i in range(len(PAIRS))] + [SHEET, SHEET + 3.8, END]
+STARTS = [T0 + sum(BEATS[:i]) for i in range(len(PAIRS))]
+SHEET = T0 + sum(BEATS)
+END = SHEET + 4.0 + 3.5
+S = [0.0] + STARTS + [SHEET, SHEET + 4.0, END]
 
 HOOK_PX = 112
 HOOK = [[("The problem", False)], [("tells you", False)], [("the pattern.", True)]]
@@ -57,9 +61,6 @@ def beat(fr: Frame, i: int):
         lines = [[(pat, True)]] if len(pat) <= 14 else [[(w, True)] for w in pat.split(" ")]
         size = d.b.fit_size(lines, 120, min_px=80)
         d.b.draw_hook(fr, lines, size * (0.85 + 0.15 * min(pop, 1.0)), 840, t_in=t0 + 0.7, t_out=t1, weight=800)
-    a3 = a * clamp01((t - t0 - 1.1) / 0.25)
-    n, _ = PRACTICE[i]
-    d.text(fr, f"Practice: LeetCode {n}", 80, 1100, 52, 700, C["fg"], "lm", a3, use_mono=True, label="b:practice")
 
 
 def sheet(fr: Frame):
@@ -67,13 +68,13 @@ def sheet(fr: Frame):
     a = d.window(t, S[-3], S[-2])
     if a <= 0:
         return
-    d.text(fr, "Save this for", 80, 330, 76, 800, C["fg"], "lm", a, label="s:1")
-    d.text(fr, "your next mock.", 80, 420, 76, 800, C["primary"], "lm", a, label="s:2")
+    d.text(fr, "All six on", 80, 330, 76, 800, C["fg"], "lm", a, label="s:1")
+    d.text(fr, "one screen.", 80, 420, 76, 800, C["primary"], "lm", a, label="s:2")
     for i, (quote, pat) in enumerate(PAIRS):
         ai = a * clamp01((t - S[-3] - 0.1 * i) / 0.25)
         y = 540 + i * 140
         d.rrect(fr, (80, y, 900, y + 118), fill=C["card"], outline=C["border"], width=3, radius=22, alpha=ai)
-        d.text(fr, quote.strip('"'), 108, y + 59, 34, 700, C["fg"], "lm", ai, use_mono=True, label=f"s:q{i}")
+        d.text(fr, quote.strip('"'), 108, y + 59, 36, 700, C["fg"], "lm", ai, use_mono=True, label=f"s:q{i}")
         d.text(fr, pat if len(pat) < 16 else "DP", 872, y + 59, 42, 800, C["primary"], "rm", ai, label=f"s:p{i}")
 
 
@@ -96,5 +97,5 @@ def frame_fn(style_name: str = "drill"):
 
 
 if __name__ == "__main__":
-    sys.exit(d.main_cli(__name__ if __name__ != "__main__" else "v14_words_to_pattern", frame_fn, S, STEM, HOOK,
-                        HOOK_PX, 14, [0.0, 3.4, 6.0, 8.2, 13.4, 15.8, 18.5, 22.5], "v14"))
+    sys.exit(d.main_cli("v14_words_to_pattern", frame_fn, S, STEM, HOOK,
+                        HOOK_PX, 14, [0.0, 4.0, 8.6, 11.6, 17.6, 20.6, 24.5, 29.0], "v14"))
