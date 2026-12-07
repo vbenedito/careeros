@@ -154,7 +154,7 @@ All screens are in the [prototype](design/prototype.html). The tab number is the
 
 ### Design notes for implementation
 
-- Use token utilities and the primitives in `components/ui/`. The prototype mirrors token names. **The chart token values come from the design-system table. The other token values in the prototype are placeholders**, because that page lists names and not values and `tokens.css` was outside this task's scope. Do not copy colours from the prototype.
+- Use token utilities and the primitives in `components/ui/`. The prototype mirrors token names. The prototype's token values are copied from `packages/shared/theme/tokens.css` (2026-12-07). Code still uses token utilities only, never colours copied from the prototype.
 - Status is text plus a shape. Colour is never the only signal. Strength uses `success`, Gap uses `warning` (status use only, as the design system says). "Not enough data" is a dashed outline, no colour.
 - Score is shown as "4 of 5" text with a decorative bar.
 - AI strings are rendered as text nodes. The prototype includes a sample paragraph with an HTML tag in it, to show it printed as text.

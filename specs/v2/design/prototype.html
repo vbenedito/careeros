@@ -8,27 +8,31 @@
   PROTOTYPE, THROWAWAY (#315). Static fake data. No network, no storage.
   Question it answers: does the v2 navigation, the diagnosis screen and the review card read well?
   Token names follow docs/design-system.md section 1.
-  The chart-1..6 values are copied from the design-system table (2026-11-12).
-  The other token values (background, card, primary, ...) are PLACEHOLDERS: the design-system page
-  lists names, not values, and packages/shared/theme/tokens.css was outside this task's read list.
+  Token values are copied from packages/shared/theme/tokens.css (main, 2026-12-07).
   Before implementation, only token utilities are used (bg-card, text-muted-foreground, ...).
 -->
 <style>
 :root, .light {
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0.2 0.02 265);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 265);
-  --muted: oklch(0.96 0.005 265);
-  --muted-foreground: oklch(0.45 0.02 265);
-  --border: oklch(0.9 0.005 265);
-  --input: oklch(0.9 0.005 265);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(0.97 0.01 265);
+  --card-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.95 0.005 265);
+  --muted-foreground: oklch(0.45 0 0);
+  --border: oklch(0.9 0.01 265);
+  --input: oklch(0.88 0.01 265);
   --ring: oklch(0.5 0.17 265);
-  --primary: oklch(0.45 0.17 265);
-  --primary-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.5 0.2 27);
-  --success: oklch(0.55 0.15 150);
-  --warning: oklch(0.7 0.15 80);
+  --primary: oklch(0.5 0.17 265);
+  --primary-foreground: oklch(0.985 0 0);
+  /* Logo mark (#225): tile and glyph; the logo keeps its own navy, so it is not --primary. */
+  --brand: oklch(0.27 0.09 265);
+  --brand-foreground: oklch(0.86 0.09 265);
+  --destructive: oklch(0.55 0.2 27);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.52 0.14 150);
+  --warning: oklch(0.55 0.16 60);
+  /* Categorical chart colours (donut slices); --chart-6 is "Other". Each is >= 3:1 against
+   --card and differs from the status colours (#76; ratios in docs/design-system.md). */
   --chart-1: oklch(0.5 0.17 265);
   --chart-2: oklch(0.6 0.15 185);
   --chart-3: oklch(0.65 0.16 60);
@@ -41,18 +45,21 @@
   --radius-lg: var(--radius);
 }
 .dark {
-  --background: oklch(0.15 0.02 265);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.2 0.02 265);
-  --card-foreground: oklch(0.96 0 0);
-  --muted: oklch(0.27 0.02 265);
-  --muted-foreground: oklch(0.72 0.02 265);
-  --border: oklch(0.3 0.02 265);
-  --input: oklch(0.3 0.02 265);
+  --background: oklch(0.17 0.005 265);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.23 0.02 265);
+  --card-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.27 0.015 265);
+  --muted-foreground: oklch(0.72 0 0);
+  --border: oklch(0.32 0.02 265);
+  --input: oklch(0.36 0.02 265);
   --ring: oklch(0.72 0.14 265);
   --primary: oklch(0.72 0.14 265);
-  --primary-foreground: oklch(0.2 0.03 265);
-  --destructive: oklch(0.7 0.19 22);
+  --primary-foreground: oklch(0.17 0 0);
+  --brand: oklch(0.72 0.14 265);
+  --brand-foreground: oklch(0.27 0.09 265);
+  --destructive: oklch(0.7 0.17 25);
+  --destructive-foreground: oklch(0.17 0 0);
   --success: oklch(0.75 0.15 150);
   --warning: oklch(0.8 0.14 75);
   --chart-1: oklch(0.72 0.14 265);
