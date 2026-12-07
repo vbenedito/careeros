@@ -117,7 +117,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-41** **Spend cap.** Before each call the server sums the estimated cost of the current calendar month (UTC) from the call metadata (DGN-42) and the configured price per token. At or above `AI_MONTHLY_SPEND_CAP_USD`, no call is made (O8). Until the product owner sets the value (P2), AI calls stay off.
 - **DGN-42** **Call metadata.** Each call stores only: task, model, input and output tokens, latency, status (`ok`, `error`, `timeout`, `invalid_output`, `refused_by_cap`), time and the user (for account deletion). Never the prompt, the input or the output in logs or in this table (DATA-24).
 - **DGN-43** **Logs.** Never log the LeetCode username, the imported numbers, the model input or the model output. Errors log a code and a status only (SEC-06).
-- **DGN-44** **Processor.** Before the first real call, the privacy page names the provider as a processor with the international transfer (SEC-13), and the items V1–V4 of section 9 are answered in ADR-0016.
+- **DGN-44** **Processor.** Before the first real call, the privacy page names the provider as a processor with the international transfer (SEC-13), and the items V1–V4 of section 8 are answered in ADR-0016.
 
 ### 4.6 Screens (design S1, S3, S4; details in DASH)
 
