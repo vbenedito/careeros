@@ -166,7 +166,6 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 | P7 | **O10**: the paragraph is written on the first Diagnosis view 7 days after the last one (DGN-30, written so). | Accept |
 | P8 | **Withdrawing the AI notice**: should Settings let the user turn the weekly paragraph off after **Continue**? | Yes, a switch in the username card; turning it off deletes the cached paragraph |
 | P9 | Is "per topic, the date of the latest accepted submission among the last 20" within "store counts only"? (No slug or title is kept.) | Yes |
-| P10 | The PRB-19 amendment (D27) is recorded in 05-problem-sites; PRB-19 itself lives in `specs/v1/01-problems.md`, which #318 was not allowed to edit. Add the dated line there in a follow-up? | Yes, in #319 |
 
 ## 8. Verification items for the tech lead
 
