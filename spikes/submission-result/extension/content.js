@@ -40,6 +40,7 @@
   };
 
   const record = (el) => {
+    if (state.dom.length >= MAX) return;
     // Skip editor text and test-case panels (they hold code and test data).
     if (el.closest?.('.monaco-editor, [class*="test-case"], [class*="testcase"]')) return;
     let box = el;
