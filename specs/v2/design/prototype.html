@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareerOS v2 design prototype (throwaway)</title>
+<!--
+  PROTOTYPE, THROWAWAY (#315). Static fake data. No network, no storage.
+  Question it answers: does the v2 navigation, the diagnosis screen and the review card read well?
+  Token names follow docs/design-system.md section 1.
+  The chart-1..6 values are copied from the design-system table (2026-11-12).
+  The other token values (background, card, primary, ...) are PLACEHOLDERS: the design-system page
+  lists names, not values, and packages/shared/theme/tokens.css was outside this task's read list.
+  Before implementation, only token utilities are used (bg-card, text-muted-foreground, ...).
+-->
+<style>
+:root, .light {
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.2 0.02 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 265);
+  --muted: oklch(0.96 0.005 265);
+  --muted-foreground: oklch(0.45 0.02 265);
+  --border: oklch(0.9 0.005 265);
+  --input: oklch(0.9 0.005 265);
+  --ring: oklch(0.5 0.17 265);
+  --primary: oklch(0.45 0.17 265);
+  --primary-foreground: oklch(0.99 0 0);
+  --destructive: oklch(0.5 0.2 27);
+  --success: oklch(0.55 0.15 150);
+  --warning: oklch(0.7 0.15 80);
+  --chart-1: oklch(0.5 0.17 265);
+  --chart-2: oklch(0.6 0.15 185);
+  --chart-3: oklch(0.65 0.16 60);
+  --chart-4: oklch(0.58 0.18 330);
+  --chart-5: oklch(0.6 0.15 145);
+  --chart-6: oklch(0.6 0.01 265);
+  --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+.dark {
+  --background: oklch(0.15 0.02 265);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.2 0.02 265);
+  --card-foreground: oklch(0.96 0 0);
+  --muted: oklch(0.27 0.02 265);
+  --muted-foreground: oklch(0.72 0.02 265);
+  --border: oklch(0.3 0.02 265);
+  --input: oklch(0.3 0.02 265);
+  --ring: oklch(0.72 0.14 265);
+  --primary: oklch(0.72 0.14 265);
+  --primary-foreground: oklch(0.2 0.03 265);
+  --destructive: oklch(0.7 0.19 22);
+  --success: oklch(0.75 0.15 150);
+  --warning: oklch(0.8 0.14 75);
+  --chart-1: oklch(0.72 0.14 265);
+  --chart-2: oklch(0.75 0.12 185);
+  --chart-3: oklch(0.68 0.13 55);
+  --chart-4: oklch(0.72 0.16 330);
+  --chart-5: oklch(0.85 0.16 125);
+  --chart-6: oklch(0.56 0.01 265);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.875rem; line-height: 1.5; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+a { color: var(--primary); text-underline-offset: 4px; }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+.tabular { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted-foreground); }
+.xs { font-size: 0.75rem; }
+.base { font-size: 1rem; font-weight: 600; }
+
+/* prototype chrome */
+.proto-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border); background: var(--card); }
+.proto-bar .note { flex: 1; min-width: 14rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); }
+.tab, .btn { border: 1px solid var(--border); background: transparent; border-radius: var(--radius-md);
+  padding: 0.375rem 0.75rem; font-size: 0.875rem; }
+.tab[aria-selected="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.stage { padding: 1rem; }
+
+/* app shell mock */
+.frame { display: flex; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
+  background: var(--background); min-height: 28rem; }
+.sidebar { width: 13.5rem; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--card);
+  padding: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.brand { font-weight: 600; padding: 0.25rem 0.5rem 0.75rem; }
+.nav-item { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem; border-radius: var(--radius-md);
+  color: var(--muted-foreground); text-decoration: none; border: 0; background: transparent; width: 100%; text-align: left; }
+.nav-item:hover { color: var(--foreground); background: var(--muted); }
+.nav-item[aria-current="page"] { background: var(--muted); color: var(--foreground); font-weight: 600; }
+.nav-sep { margin: 0.5rem 0.5rem 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); }
+.pill { font-size: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 0.375rem; color: var(--muted-foreground); }
+.sidebar .spacer { flex: 1; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.page-header { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between;
+  padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--border); }
+.page-header h1 { font-size: 1rem; font-weight: 600; }
+.content { padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; max-width: 56rem; }
+
+.card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.card h2 { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.card h2.section { font-size: 1rem; font-weight: 600; color: var(--card-foreground); }
+.card h3 { font-size: 0.875rem; font-weight: 500; }
+.grid3 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.big { font-size: 1.875rem; font-weight: 600; }
+
+.btn-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.btn-outline { background: transparent; }
+.btn-ghost { border-color: transparent; }
+.btn-destructive-ghost { border-color: transparent; color: var(--destructive); }
+.btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.seg { display: inline-flex; background: var(--muted); border-radius: var(--radius-md); padding: 2px; }
+.seg button { border: 0; background: transparent; padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: var(--radius-sm); color: var(--muted-foreground); }
+.seg button[aria-pressed="true"] { background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 15%, transparent); }
+
+.field { display: flex; flex-direction: column; gap: 0.375rem; }
+.field input { border: 1px solid var(--input); background: var(--background); color: var(--foreground);
+  border-radius: var(--radius-md); padding: 0.5rem 0.75rem; font: inherit; max-width: 20rem; }
+.alert { border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: var(--radius-md); padding: 0.5rem 0.75rem; }
+.alert.info { border-left-color: var(--primary); }
+.alert.danger { border-left-color: var(--destructive); }
+
+/* diagnosis */
+.topic { display: grid; grid-template-columns: 9.5rem 1fr 7rem 9rem; gap: 0.75rem; align-items: center; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.topic:first-child { border-top: 0; }
+.track { height: 0.5rem; background: var(--muted); border-radius: 999px; overflow: hidden; }
+.fill { height: 100%; background: var(--primary); }
+.status { display: inline-flex; gap: 0.375rem; align-items: center; font-size: 0.75rem; }
+.dot { width: 0.625rem; height: 0.625rem; border-radius: 999px; border: 2px solid var(--muted-foreground); }
+.dot.s { background: var(--success); border-color: var(--success); }
+.dot.g { background: var(--warning); border-color: var(--warning); }
+.dot.u { background: transparent; border-style: dashed; }
+.paragraph { white-space: pre-wrap; }
+@media (max-width: 40rem) { .topic { grid-template-columns: 1fr 1fr; } .sidebar { width: 9rem; } }
+
+/* review */
+.score { display: inline-flex; gap: 0.25rem; align-items: center; }
+.score span.seg1 { width: 1.25rem; height: 0.5rem; border-radius: 999px; background: var(--muted); }
+.score span.on { background: var(--primary); }
+dl.facts { display: grid; grid-template-columns: 11rem 1fr; gap: 0.5rem 1rem; margin: 0; }
+dl.facts dt { color: var(--muted-foreground); }
+dl.facts dd { margin: 0; white-space: pre-wrap; }
+.mock-site { border: 1px dashed var(--border); border-radius: var(--radius-md); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; }
+.legend i { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 999px; margin-right: 0.375rem; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <strong>CareerOS v2 prototype</strong>
+  <span class="muted xs note">Throwaway. Sample data. Nothing is sent or stored. Dates use 2026-12-07 as "today".</span>
+  <div class="seg" role="group" aria-label="Theme">
+    <button type="button" id="theme-light" aria-pressed="true">Light</button>
+    <button type="button" id="theme-dark" aria-pressed="false">Dark</button>
+  </div>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Screens" id="tabs"></div>
+<div class="stage" id="stage"></div>
+
+<script>
+"use strict";
+/* ---------- static fake data ---------- */
+const TODAY = "2026-12-07";
+const TOPICS = [
+  { name: "Arrays and hashing", solved: 38, total: 45, last: { days: 2, src: "Last 20 accepted" } },
+  { name: "Two pointers",       solved: 14, total: 20, last: { days: 5, src: "Tracked by the extension" } },
+  { name: "Sliding window",     solved: 6,  total: 15, last: { days: 21, src: "Last 20 accepted" } },
+  { name: "Stack",              solved: 11, total: 18, last: null },
+  { name: "Binary search",      solved: 9,  total: 24, last: { days: 34, src: "Tracked by the extension" } },
+  { name: "Trees",              solved: 21, total: 40, last: null },
+  { name: "Graphs",             solved: 4,  total: 38, last: { days: 48, src: "Last 20 accepted" } },
+  { name: "1-D dynamic programming", solved: 3, total: 30, last: null },
+];
+// Sample rule only. The v2.0 spec sets the real thresholds (issue #323).
+function statusOf(t) {
+  const share = t.solved / t.total;
+  if (share >= 0.6 && (t.last === null || t.last.days <= 30)) return "strength";
+  if (share < 0.35 || (t.last && t.last.days > 30)) return "gap";
+  return "steady";
+}
+// AI text is untrusted. It is always written with textContent, never innerHTML (D23).
+const AI_PARAGRAPH =
+  "Your arrays and two pointers work is steady. Graphs and dynamic programming are the clearest gaps: 4 of 38 and 3 of 30 solved.\n" +
+  "Binary search was last practiced 34 days ago. A short session this week would keep it fresh. <b>This tag is shown as text.</b>";
+const REVIEW_FULL = {
+  problem: "Two Sum", site: "leetcode.com", status: "Accepted", language: "TypeScript", runtime: "52 ms",
+  pattern: "Hash map lookup",
+  time: "O(n): one pass over the array.",
+  space: "O(n): the map can hold every number.",
+  cleaner: "Your solution is correct. You can drop the second loop: check the map before you insert the current number. This saves one pass and removes the special case for duplicates.",
+  interview: "Start with the brute force, O(n squared). Then say: I trade space for time with a hash map. Explain why the order of lookup then insert handles duplicates. Finish with the two complexities.",
+  score: 4,
+};
+const REVIEW_HINT = {
+  problem: "Longest Substring Without Repeating Characters", site: "neetcode.io", status: "Wrong Answer", language: "Python", runtime: "n/a",
+  pattern: "Sliding window",
+  where: "Look at the line where you move the left pointer. It runs only when you see a repeat, but it can move the pointer backwards.",
+  hint: "Ask yourself: can the left pointer ever go left? Try the input \"abba\" by hand and write down both pointers at each step.",
+  next: "Fix the issue, then submit again. If the result is Accepted, you can ask for a full review.",
+};
+
+/* ---------- helpers (textContent only) ---------- */
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v === true) n.setAttribute(k, "");
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+const card = (title, ...kids) => el("section", { class: "card" }, title ? el("h2", { class: "section" }, title) : "", ...kids);
+function seg(label, options, current, onPick) {
+  return el("div", { class: "seg", role: "group", "aria-label": label },
+    options.map(([v, t]) => el("button", { type: "button", "aria-pressed": String(v === current), onclick: () => onPick(v) }, t)));
+}
+function shell(active, title, body, opts = {}) {
+  const items = [["dashboard", "Dashboard"], ["diagnosis", "Diagnosis"]];
+  if (opts.reviewsLive) items.push(["reviews", "Reviews"]);
+  items.push(["settings", "Settings"]);
+  const side = el("nav", { class: "sidebar", "aria-label": "Main" },
+    el("div", { class: "brand" }, "CareerOS"),
+    items.map(([id, label]) => el("a", { class: "nav-item", href: "#", "aria-current": id === active ? "page" : null, onclick: (e) => e.preventDefault() },
+      label, id === "diagnosis" ? el("span", { class: "pill" }, "New") : "")),
+    el("div", { class: "spacer" }),
+    el("div", { class: "nav-sep" }, "demo@example.com"));
+  return el("div", { class: "frame" }, side,
+    el("div", { class: "main" }, el("div", { class: "page-header" }, el("h1", {}, title), opts.actions || ""), el("main", { class: "content" }, body)));
+}
+
+/* ---------- screens ---------- */
+const state = { tab: "nav", reviewsLive: false, diag: "full", review: "full", username: "saved", limit: "button" };
+
+const SCREENS = {
+  nav() {
+    return el("div", { class: "content", style: "max-width:none" },
+      el("div", { class: "row" }, el("span", { class: "muted xs" }, "Extension with AI review in the store (v2.1):"),
+        seg("Reviews item", [[false, "Not live"], [true, "Live"]], state.reviewsLive, (v) => { state.reviewsLive = v; render(); })),
+      shell("dashboard", "Dashboard", [
+        el("div", { class: "grid3" },
+          ["Today|2h 05m", "This week|11h 40m", "Top site|leetcode.com"].map((s) => {
+            const [t, v] = s.split("|");
+            return el("section", { class: "card" }, el("h2", {}, t), el("p", { class: "big tabular" }, v));
+          })),
+        el("p", { class: "muted xs" }, "The dashboard keeps its summary cards, charts and problems card. The period selector stays in this page header only."),
+      ], { reviewsLive: state.reviewsLive,
+           actions: el("div", { class: "seg", role: "group", "aria-label": "Period" }, el("button", { "aria-pressed": "true" }, "Week"), el("button", { "aria-pressed": "false" }, "Month")) }),
+      el("ul", { class: "muted xs" },
+        el("li", {}, "Dashboard: study time (v0/v1). Same page as today."),
+        el("li", {}, "Diagnosis: what you know and what you neglect (v2.0)."),
+        el("li", {}, "Reviews: your saved AI reviews (v2.1). The item is hidden until the extension version that can send code is live."),
+        el("li", {}, "Settings: the LeetCode username goes in a new card (see the Username tab).")));
+  },
+
+  diagnosis() {
+    const mode = state.diag;
+    const noUser = mode === "nouser";
+    const body = [];
+    body.push(el("div", { class: "row" }, el("span", { class: "muted xs" }, "State:"),
+      seg("Diagnosis state", [["full", "Paragraph ready"], ["nopara", "No paragraph yet"], ["nouser", "No username"], ["error", "Paragraph failed"]], mode, (v) => { state.diag = v; render(); })));
+    if (noUser) {
+      body.push(card("Add your LeetCode username", el("p", {}, "CareerOS can read your public LeetCode profile to see how many problems you solved per topic."),
+        el("p", { class: "muted" }, "Until then, the diagnosis uses only the problems tracked from now on."),
+        el("div", { class: "row" }, el("button", { class: "tab btn-primary", type: "button" }, "Add username in Settings"))));
+    }
+    // weekly paragraph
+    const paraBody = [];
+    if (noUser || mode === "nopara") {
+      paraBody.push(el("p", {}, "Your first weekly summary is not ready yet."),
+        el("p", { class: "muted" }, noUser ? "It needs some study data first. The numbers below still work." : "It is written the first time you open this page 7 days after the last one. The numbers below do not need it."));
+    } else if (mode === "error") {
+      paraBody.push(el("p", { role: "alert" }, "Couldn't write this week's summary. The numbers below are not affected. It will try again the next time you open this page."));
+    } else {
+      paraBody.push(el("p", { class: "paragraph", id: "ai-paragraph" }),
+        el("p", { class: "muted xs" }, "Written by AI on Dec 3, 2026 from your numbers below. It can be wrong. It is plain text and can't change anything."));
+    }
+    body.push(card("This week's summary", ...paraBody));
+    // topics
+    const rows = TOPICS.map((t) => {
+      const st = noUser ? "unknown" : statusOf(t);
+      const pct = Math.round((t.solved / t.total) * 100);
+      const label = { strength: "Strength", gap: "Gap", steady: "Steady", unknown: "Not enough data" }[st];
+      const cls = { strength: "s", gap: "g", steady: "", unknown: "u" }[st];
+      const last = t.last
+        ? el("span", { class: "tabular" }, `${t.last.days} days ago`, el("br"), el("span", { class: "muted xs" }, t.last.src))
+        : el("span", {}, "Not enough data", el("br"), el("span", { class: "muted xs" }, "No recent accepted problem, nothing tracked"));
+      return el("li", { class: "topic" },
+        el("span", {}, t.name),
+        noUser ? el("span", { class: "muted xs" }, "No profile") :
+        el("span", { class: "row" }, el("span", { class: "track", style: "flex:1;min-width:4rem", "aria-hidden": "true" }, el("span", { class: "fill", style: `display:block;width:${pct}%` })),
+          el("span", { class: "tabular xs" }, `${t.solved} of ${t.total}`)),
+        el("span", { class: "status" }, el("span", { class: "dot " + cls, "aria-hidden": "true" }), label),
+        noUser ? el("span", { class: "muted xs" }, "Not enough data") : last);
+    });
+    body.push(card("Topics",
+      el("p", { class: "muted xs" }, "Solved is counted against the problem catalog. \"Days since\" uses only your last 20 accepted problems and what the extension tracked. A topic with no date says so."),
+      el("ul", {}, rows),
+      el("div", { class: "alert info xs", role: "note" }, "Why some topics have no date: your public LeetCode profile shows only your last 20 accepted problems. Turn on Track coding problems to see more dates from now on.")));
+    const page = shell("diagnosis", "Diagnosis", body, { reviewsLive: state.reviewsLive,
+      actions: el("span", { class: "muted xs" }, "Profile imported Dec 7, 2026 (leetcode: sample_user)") });
+    return { node: page, after() { const p = document.getElementById("ai-paragraph"); if (p) p.textContent = AI_PARAGRAPH; } };
+  },
+
+  username() {
+    const saved = state.username === "saved";
+    const body = [
+      el("div", { class: "row" }, el("span", { class: "muted xs" }, "State:"),
+        seg("Username state", [["empty", "Empty"], ["saved", "Saved"], ["notfound", "Not found"], ["private", "Profile private"]], state.username, (v) => { state.username = v; render(); })),
+      card("LeetCode username",
+        el("p", { class: "muted" }, "CareerOS reads your public LeetCode profile to count solved problems per topic. It does not need your password. It cannot see private profiles."),
+        el("div", { class: "field" },
+          el("label", { for: "lc-user" }, "Username"),
+          el("input", { id: "lc-user", value: state.username === "empty" ? "" : "sample_user", autocomplete: "off" })),
+        state.username === "notfound" ? el("p", { role: "alert" }, "We couldn't find this username on LeetCode. Check the spelling and try again.") : "",
+        state.username === "private" ? el("p", { role: "alert" }, "This profile is private, so we can't read it. Make your LeetCode profile public, then import again.") : "",
+        saved ? el("p", { class: "muted xs" }, "Last import: Dec 7, 2026. 114 solved problems found. The import sees solved counts per topic, but only your last 20 accepted problems have dates.") : "",
+        el("p", { class: "muted xs" }, "Anyone can type any public username. We don't verify that it is yours."),
+        el("div", { class: "row" },
+          el("button", { class: "tab btn-primary", type: "button" }, saved ? "Import again" : "Save and import"),
+          saved ? el("button", { class: "tab btn-destructive-ghost", type: "button", onclick: () => { state.username = "removing"; render(); } }, "Remove username and imported data") : ""))
+    ];
+    if (state.username === "removing") {
+      body.push(el("div", { class: "alert danger", role: "alertdialog", "aria-label": "Confirm removal" },
+        el("p", {}, "Remove username and delete the imported data?"),
+        el("p", { class: "muted" }, "This deletes the solved counts and dates imported from LeetCode. Your tracked study time stays."),
+        el("div", { class: "row" },
+          el("button", { class: "tab", style: "background:var(--destructive);color:var(--background);border-color:var(--destructive)", type: "button", onclick: () => { state.username = "empty"; render(); } }, "Delete imported data"),
+          el("button", { class: "tab", type: "button", onclick: () => { state.username = "saved"; render(); } }, "Keep it"))));
+    }
+    return shell("settings", "Settings", body, { reviewsLive: state.reviewsLive });
+  },
+
+  review() {
+    const hint = state.review === "hint";
+    const r = hint ? REVIEW_HINT : REVIEW_FULL;
+    const head = card(null,
+      el("div", { class: "row", style: "justify-content:space-between" },
+        el("div", {}, el("h2", { class: "section", style: "margin:0" }, r.problem),
+          el("p", { class: "muted xs" }, `${r.site} · ${r.status} · ${r.language} · ${r.runtime} · Dec 7, 2026`)),
+        el("button", { class: "tab btn-destructive-ghost", type: "button" }, "Delete this review")));
+    let detail;
+    if (!hint) {
+      detail = card("Review",
+        el("dl", { class: "facts" },
+          el("dt", {}, "Pattern"), el("dd", { id: "r-pattern" }),
+          el("dt", {}, "Time complexity"), el("dd", { id: "r-time" }),
+          el("dt", {}, "Space complexity"), el("dd", { id: "r-space" }),
+          el("dt", {}, "Cleaner approach"), el("dd", { id: "r-cleaner" }),
+          el("dt", {}, "What to say in the interview"), el("dd", { id: "r-interview" }),
+          el("dt", {}, "Score"), el("dd", {}, el("span", { class: "score", role: "img", "aria-label": `Score ${r.score} of 5` },
+            [1, 2, 3, 4, 5].map((i) => el("span", { class: "seg1" + (i <= r.score ? " on" : ""), "aria-hidden": "true" })), el("span", { class: "tabular", style: "margin-left:.5rem" }, `${r.score} of 5`)))),
+        el("p", { class: "muted xs" }, "Written by AI. It can be wrong. Shown as plain text."));
+    } else {
+      detail = card("Hint",
+        el("div", { class: "alert info", role: "note" }, "This is a hint, not a solution. Your submission was not accepted, so we point to the issue and do not show a fix."),
+        el("dl", { class: "facts" },
+          el("dt", {}, "Pattern"), el("dd", { id: "r-pattern" }),
+          el("dt", {}, "Where to look"), el("dd", { id: "r-where" }),
+          el("dt", {}, "A question to try"), el("dd", { id: "r-hint" }),
+          el("dt", {}, "Next step"), el("dd", { id: "r-next" })),
+        el("p", { class: "muted xs" }, "No score for a submission that is not accepted. Written by AI. Shown as plain text."));
+    }
+    const list = card("Reviews",
+      el("ul", {}, [["Two Sum", "Accepted", "4 of 5"], ["Longest Substring Without Repeating Characters", "Wrong Answer", "Hint"], ["Merge Intervals", "Accepted", "3 of 5"]].map((x) =>
+        el("li", { class: "row", style: "justify-content:space-between;border-top:1px solid var(--border);padding:.5rem 0" },
+          el("span", {}, x[0]), el("span", { class: "muted xs" }, `${x[1]} · ${x[2]}`)))),
+      el("p", { class: "muted xs" }, "Empty state: \"No reviews yet. After you submit a solution on LeetCode or NeetCode, choose Review with AI.\""));
+    const body = [
+      el("div", { class: "row" }, el("span", { class: "muted xs" }, "Mode:"),
+        seg("Review mode", [["full", "Accepted: full review"], ["hint", "Wrong Answer or TLE: hint"]], state.review, (v) => { state.review = v; render(); })),
+      head, detail, list];
+    return { node: shell("reviews", hint ? "Review: hint" : "Review", body, { reviewsLive: true }),
+      after() {
+        const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+        set("r-pattern", r.pattern);
+        if (hint) { set("r-where", r.where); set("r-hint", r.hint); set("r-next", r.next); }
+        else { set("r-time", r.time); set("r-space", r.space); set("r-cleaner", r.cleaner); set("r-interview", r.interview); }
+      } };
+  },
+
+  limit() {
+    const st = state.limit;
+    const site = el("div", { class: "mock-site", "aria-label": "Sample of the submission result on LeetCode" },
+      el("span", { class: "muted xs" }, "On the problem site (sample)"),
+      el("strong", {}, "Accepted"), el("span", { class: "muted xs" }, "Runtime 52 ms · TypeScript"),
+      el("div", { class: "row" },
+        st === "button"
+          ? el("button", { class: "tab btn-primary", type: "button" }, "Review with AI")
+          : el("button", { class: "tab", type: "button", disabled: true, "aria-describedby": "limit-why" }, "Monthly limit reached, resets on Jan 1, 2027")),
+      st === "button" ? el("span", { class: "muted xs" }, "7 of 10 free reviews left this month.") : el("span", { id: "limit-why", class: "muted xs" }, "Your 10 free reviews this month are used."));
+    const popup = el("div", { class: "mock-site", style: "max-width:18rem" },
+      el("span", { class: "muted xs" }, "Extension popup, fallback (sample)"),
+      el("button", { class: "tab", type: "button", disabled: st !== "button" }, st === "button" ? "Review last submission" : "Monthly limit reached, resets on Jan 1, 2027"));
+    const dash = st === "limit" ? el("div", { class: "alert", role: "status" }, "Monthly limit reached, resets on Jan 1, 2027. Your saved reviews stay here and you can still read and delete them.") : "";
+    const body = [
+      el("div", { class: "row" }, el("span", { class: "muted xs" }, "State:"),
+        seg("Limit state", [["button", "Under the limit"], ["limit", "Limit reached"]], st, (v) => { state.limit = v; render(); })),
+      card("Review button", site, popup),
+      dash,
+      el("p", { class: "muted xs" }, "No paid plan is mentioned. The date is shown in the viewer's time zone (open question O1).")];
+    return shell("reviews", "Reviews", body, { reviewsLive: true });
+  },
+};
+
+const TABS = [["nav", "1 Navigation"], ["diagnosis", "2 Diagnosis"], ["username", "3 LeetCode username"], ["review", "4 Review card"], ["limit", "5 Monthly limit"]];
+
+function render() {
+  const tabs = document.getElementById("tabs");
+  tabs.replaceChildren(...TABS.map(([id, label]) => el("button", { class: "tab", role: "tab", type: "button", "aria-selected": String(id === state.tab), onclick: () => { state.tab = id; render(); } }, label)));
+  const out = SCREENS[state.tab]();
+  const node = out instanceof Node ? out : out.node;
+  const stage = document.getElementById("stage");
+  stage.replaceChildren(node);
+  if (out.after) out.after();
+}
+
+function setTheme(dark) {
+  document.documentElement.className = dark ? "dark" : "light";
+  document.getElementById("theme-light").setAttribute("aria-pressed", String(!dark));
+  document.getElementById("theme-dark").setAttribute("aria-pressed", String(dark));
+}
+document.getElementById("theme-light").addEventListener("click", () => setTheme(false));
+document.getElementById("theme-dark").addEventListener("click", () => setTheme(true));
+setTheme(false);
+render();
+</script>
+</body>
+</html>
