@@ -32,7 +32,7 @@ Amended 2026-12-07 (#318): v2.0 diagnosis ([DGN](../v2/01-diagnosis.md)), propos
 | Account setting "Track LeetCode problems" (on/off and when it changed; renamed "Track coding problems" by #233, proposed, label approved 2026-11-19) | `account_settings` (DATA-13) | PRB-01 |
 | LeetCode username the user enters (public, not verified) (#318) | `leetcode_profiles` (DATA-20) | Import the public profile (DGN-01) |
 | Imported from the public LeetCode profile: solved counts per difficulty and per topic, per topic the date of the latest accepted problem among the last 20, import times (#318). No submission list, titles, slugs, languages or profile fields | `leetcode_profiles`, `leetcode_topic_counts` (DATA-20, DATA-21) | Diagnosis (DGN-10) |
-| Import attempts (time only) (#318) | `private` schema (DATA-20) | Cooldown and attempt limit (DGN-05) |
+| Import attempts and the last successful import time (times only; kept after the username is removed, until account deletion) (#318) | `private` schema (DATA-20) | Cooldown and attempt limit (DGN-05) |
 | Weekly AI paragraph, its model and time (#318) | `diagnosis_summaries` (DATA-22) | Weekly summary cache (DGN-29) |
 | AI notice accepted, per feature, with the time (#318) | `ai_notices` (DATA-23) | One-time notice (DGN-31) |
 | AI call metadata: task, model, token counts, latency, status, time; never the prompt, input or output (#318) | `ai_calls` (DATA-24) | Cost control and spend cap (DGN-41, DGN-42) |

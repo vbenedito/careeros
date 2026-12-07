@@ -1,6 +1,6 @@
 # ADR-0016 — Server-side LLM calls behind a thin provider interface, with a fixed prompt-injection boundary
 
-Status: **Accepted** (2026-12-07, #318) · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../../specs/v2/00-discovery.md) D9, D10, D12–D15, D18–D23
+Status: **Accepted** (2026-12-07, #318; effective when the DGN spec passes gate 5) · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../../specs/v2/00-discovery.md) D9, D10, D12–D15, D18–D23
 
 ## Context
 - v2 adds two AI features: a short weekly paragraph in the diagnosis (v2.0, D9) and a code review of the user's submission (v2.1, D12–D15). There is no LLM infrastructure today: no provider SDK, no AI route, no AI secret.
