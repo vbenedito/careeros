@@ -301,6 +301,18 @@ Chosen by the product owner on 2026-11-28 after video 2's plain cover got no vie
 
 **Style C, explainers (pillar 4).** The same background and hook, with the real dashboard in a tilted browser frame (sample data only, section 1.7). It is a demo by definition. Its capture needs a separate step; this section is filled in with the explainer.
 
+### 2.7 Style D, drills (from 2026-12-06, #311)
+
+For the pillars of content pillars §0 (spot the pattern, can you solve it). Code: `scripts/video/careeros_drill.py`. It keeps style B's frame-0 cover, hook with a `primary` block, thumbnail check and end screen, and changes these rules:
+
+- **Background:** the style B gradient with a weaker glow (10% instead of 30%) and a faint code grid (`primary` at 7%, 60 px) that drifts 18 px a second. The weaker glow lets `muted-foreground`, `primary` and the answer colours sit on the bare background at 4.5:1 or more (measured by `check`).
+- **Type:** Mona Sans for words; **JetBrains Mono** (SIL OFL 1.1, `scripts/video/fonts/`) for code, arrays, counters and equations. Code lines are 36 px or more; the line numbers are `muted-foreground`, keywords `primary`.
+- **Pace:** something changes every 1.2 to 3 seconds (a pointer moves, a counter ticks, a line lights up). The timing rule of 1.1 applies to text screens only; a step of a visual walk-through may last 1.2 s because the motion, not the text, carries it. 20 to 25 seconds in total.
+- **Answer colours:** `ok` (#4ADE80) and `bad` (#F87171), only for right and wrong answers and always with a written check or cross badge or the words "found it" / "too big", so the meaning never rests on colour alone. These are not the product's status tokens and are used only in style D.
+- **Counters are allowed** in style D (unlike style B) when they show a real computed count, such as checks in a search.
+- **Truth:** every step, count and output on screen is computed by the script and asserted (`assert`), so the video cannot show a wrong algorithm state.
+- **Loop:** the end card fades and the video restarts on the hook, which is complete at frame 0.
+
 ## 3. Music
 
 CareerOS videos use a quiet music bed (D13). Music is licensed or royalty-free, and the license for each track is saved (platform study, section 7). A business account is limited on TikTok to commercially licensed sounds [V7, V8]; sources differ on which accounts (platform study, section 3).

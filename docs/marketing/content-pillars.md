@@ -4,6 +4,35 @@ Type: living · Owner: product owner · Last reviewed: 2026-11-17
 
 Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Changed: sections 4 (privacy line), 5 (must never) and 8 (not now). Pillar strategy is unchanged.
 
+**Reset 2026-12-06 (product owner, #311): section 0 replaces the pillar mix of sections 1 to 6.** The first four videos (study-time charts, a restart routine and "what CareerOS never stores") did not catch the eye. The product owner decided: no more privacy-themed posts, and more eye-catching content, researched and built by Claude without his review. Sections 1 to 5 stay as wording rules for any video that still talks about study time (sample data, no hour targets, no shame). Pillar 3 "Exactly what is stored" is retired as a pillar: privacy is at most one line inside another video.
+
+## 0. Pillars from 2026-12-06: teach the interview, then name the tool
+
+**What we learned (research 2026-12-06, small sample, public view counts only).**
+
+- In interview-prep Shorts, the videos with the most views open with a **challenge** ("95% of coders fail to answer this", about 124K views), a **contrast** ("$50,000 vs $500,000 Software Engineer", about 193K), a **concrete list** ("Top 5 Coding Problems", about 109K) or a **rule with a name** ("24 hour rule", about 334K) (Sahil & Sarra channel, vidIQ public stats, read 2026-12-06). That channel is large, so its numbers show which *mechanisms* work, not what we should expect.
+- Pattern cheat sheets ("sorted array → binary search, two pointers") are among the most shared interview-prep posts on LinkedIn (many near-identical posts, 2025–2026).
+- Platform advice we follow: watch-through and replays decide reach, so frame 0 must already hook, something must change every 2 to 4 seconds, and the end should loop into the start (short-form-video-script skill; YouTube Shorts guides 2026).
+- What did not work for us: calm text about our own product (study-time charts, privacy). A stranger has no reason to care about a tool before it helped them once.
+
+**The share trigger.** People save and send what makes them better at the interview (practical value) and what they can test themselves on (challenge). So the video teaches one real interview skill in 20 to 25 seconds; CareerOS appears only on the end card.
+
+| # | Pillar | Share | Formats | Example |
+|---|---|---|---|---|
+| A | Spot the pattern | 50% | race, visual walk-through, cheat sheet | "1,000,000 checks or only 20?", two pointers, sliding window, "the problem tells you the pattern" |
+| B | Can you solve it? | 30% | find the bug, guess the output, pick the complexity, with a countdown and a reveal | "Find the bug in 5 seconds" |
+| C | Prep truths | 15% | contrast, mistake list, myth vs fact, with checkable facts only | "You don't need 500 problems: 6 patterns cover most mediums" (only when we can show the source) |
+| D | Built in public | 5% | how CareerOS is built with AI agents, real repo numbers | merged PR counts, a real review finding |
+
+**Rules for every new video.**
+
+- **True and checkable.** Every number is computed in the render script (`assert`) or named with its source. No invented percentages ("95% fail"), no salaries, no "FAANG asked me".
+- **Hook:** a challenge, a contrast or a specific number from the video, complete at frame 0 (video formats 2.6). The payoff comes before the end card.
+- **One skill per video**, with "Practice: LeetCode N" when there is a matching problem.
+- **End card:** "Free Chrome extension." + mark + CareerOS (video formats 1.3). No other call to action.
+- **Never:** shame, hour targets, "grind", competitor names in a negative light, privacy as the topic.
+- **Style:** style D, drills (video formats 2.7).
+
 This is the fifth marketing document (issue #189, step 5 of the marketing process in [v1 discovery](../../specs/v1/00-discovery.md) D18). It reads the [brand profile](brand-profile.md) (sections 6, 7, 10 and 11), the [persona](persona.md), the [voice](voice.md) and the [platform study](platform-study.md). If this page disagrees with the brand profile, the brand profile wins.
 
 Next documents: video formats (#190), goals (#191) and the calendar (#191, outside the repo, D17).
