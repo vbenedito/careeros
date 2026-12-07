@@ -10,7 +10,7 @@ CareerOS follows **Specification-Driven Development (SDD)**: a behavior is speci
 | Landing page (`LAND`) | **Approved** | 2026-11-11 |
 | Chrome Web Store (`STORE`) | **Approved** | 2026-11-11 |
 | v1 (`PRB`, `ENT`, `ADM`, `PST`, `PSR`, v0 amendments) | **Approved**; delivered except the posts pipeline issues still open ([report](../docs/history/delivery/v1-delivery-report.md)) | 2026-11-17 (gate 5); ADM, PST and PSR on their own dates |
-| v2 (AI mentor: diagnosis, AI review) | **Planning**: discovery record and issue list approved (gate 5); v2.0 spec after the design issue and spike S1 (#318) | 2026-12-07 (discovery) |
+| v2 (AI mentor: diagnosis, AI review) | **Planning**: discovery record and issue list approved (gate 5); v2.0 spec (`DGN`) **proposed**, waits for v2.0 gate 5 (#318) | 2026-12-07 (discovery) |
 
 Amended 2026-11-11 (#131): landing and store specs added to the status table and index.
 
@@ -19,6 +19,8 @@ Amended 2026-11-17 (#176): v1 row and v1 specification set (proposed).
 Amended 2026-12-01 (#301): v1 row and set marked approved; statuses per spec in the v1 table; link to the v1 delivery report.
 
 Amended 2026-12-07 (#314): v2 row and v2 set (discovery record only, approved with the gate 5 issue list).
+
+Amended 2026-12-07 (#318): v2.0 diagnosis spec (`DGN`, proposed) added to the v2 set; it amends PRB-19 (note in 05-problem-sites), SEC, DATA and DASH.
 
 Future ideas live in [`docs/roadmap.md`](../docs/roadmap.md). They are **not** specifications and do not authorize work: only the specs listed here do.
 
@@ -52,11 +54,12 @@ Approved (gate 5, 2026-11-17). The v1 specs add to v0; the v0 specs they change 
 
 ## v2 specification set
 
-Planning only. Nothing here authorizes work until gate 5.
+Planning only. Nothing here authorizes work until gate 5. The design record [01-design](v2/01-design.md) (#315) is an input, not a spec; its file number is shared with the diagnosis spec.
 
 | # | Spec | Prefix |
 |---|---|---|
 | 00 | [Discovery record](v2/00-discovery.md) (decisions D1–D33; not a spec; approved) | — |
+| 01 | [Diagnosis (v2.0)](v2/01-diagnosis.md) (proposed, #318) | `DGN` |
 
 ## Later specifications
 

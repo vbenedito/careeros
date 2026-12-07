@@ -1,6 +1,6 @@
 # ADR-0016 — Server-side LLM calls behind a thin provider interface, with a fixed prompt-injection boundary
 
-Status: Proposed · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../../specs/v2/00-discovery.md) D9, D10, D12–D15, D18–D23
+Status: **Accepted** (2026-12-07, #318) · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../../specs/v2/00-discovery.md) D9, D10, D12–D15, D18–D23
 
 ## Context
 - v2 adds two AI features: a short weekly paragraph in the diagnosis (v2.0, D9) and a code review of the user's submission (v2.1, D12–D15). There is no LLM infrastructure today: no provider SDK, no AI route, no AI secret.
@@ -56,3 +56,23 @@ Option 1.
 − A new processor and an international transfer to disclose (SEC-13), and possibly an opt-in (O7).
 − One new dependency (the provider SDK) or a small hand-written client; to be justified in the implementing PR.
 − Model output quality cannot be fully tested in CI; the schema and the fake provider test the plumbing only.
+
+## Update 2026-12-07 (#318): accepted with the v2.0 spec
+
+Accepted with [DGN](../../specs/v2/01-diagnosis.md) (proposed until v2.0 gate 5). The decision above is unchanged. What the v2.0 spec fixes:
+
+- **Tasks.** v2.0 has one task, `weekly_summary` (DGN-38). `code_review` comes with the v2.1 spec.
+- **Consent (O7).** A one-time notice on first use of each AI feature (product owner, Q10, 2026-12-07). Nothing is sent before the user accepts it; the acceptance is stored per feature (DGN-31, DATA-23).
+- **Cost controls (O8).** A kill switch (`AI_ENABLED`, missing = off) and a monthly spend cap per calendar month in UTC (`AI_MONTHLY_SPEND_CAP_USD`), checked before each call from the call metadata (DGN-40..42). The cap value is the product owner's (DGN open item P2); until it is set, AI calls stay off. Max output tokens and timeout per task are constants of the spec.
+- **Exact models (O12).** Still set at implementation, in config.
+
+**Provider data terms (O7).** The repository does not record Anthropic's current API terms, and this update does not assume them. The tech lead checks them from Anthropic's own published terms and records the answers here before the step named (DGN section 8):
+
+1. **V1** How long API inputs and outputs are kept; whether zero data retention is available for this account. Before #321 is merged.
+2. **V2** Whether API inputs or outputs are used to train models under the commercial terms. If yes: stop and ask the product owner. Before #321 is merged.
+3. **V3** Where data is processed, and the transfer mechanism for LGPD (data processing addendum, contract clauses). Before #326.
+4. **V4** The sub-processor list and where it is published. Before #326.
+
+Answers: PENDING (tech lead).
+
+What the privacy page must say is in SEC-13 (amended 2026-12-07, #318). No real provider call is made in production before items 1–4 are answered and the privacy page is live (DGN-44).
