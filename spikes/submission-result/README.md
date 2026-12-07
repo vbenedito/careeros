@@ -42,7 +42,7 @@ The spike exports nothing about permissions, so we read Chrome's own text.
 
 ## What a record looks like
 
-- `dom[]`: each node whose text matches a status word (Accepted, Wrong Answer, ...): selector path, `data-*` and `aria-label` attributes, container text, extracted status/runtime/memory/language, placement (parent path, sibling tags, size), and milliseconds since the Submit click.
+- `dom[]`: each node whose text matches a status word (Accepted, Wrong Answer, ...): selector path, `data-*` and `aria-label` attributes, container text length (not the text), extracted status/runtime/memory/language, placement (parent path, sibling tags, size), and milliseconds since the Submit click.
 - `net[]`: one entry per JSON/XHR call: path, method, status, response key names, allow-listed values.
 - `editor`: Monaco present or not, model count and **length**, other editors in the DOM, localStorage/sessionStorage/IndexedDB key names that match the problem slug.
 - `problemText[]`: selector, match count and character count only.
