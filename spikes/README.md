@@ -5,3 +5,4 @@ Time-boxed experiments that answer a technical question before we build on it. E
 | Spike | Question | Result |
 |---|---|---|
 | [`auth-handoff/`](auth-handoff/) | Can the dashboard give the extension its own Supabase session? (#10, ADR-0003) | Yes — [report](../docs/history/spikes/0003-auth-handoff.md) |
+| [`leetcode-profile/`](leetcode-profile/) | Can the server read a public LeetCode profile without login? (#316, S1) | Counts and last 20 only; cloud IPs untested; terms risk high — [report](../docs/history/spikes/0005-leetcode-profile.md) |
