@@ -131,7 +131,7 @@ const fixture = (name: string): string =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
 describe("posts backfill record (PST-31)", () => {
-  it("PST-31 backfill record passes validation with --skip-past", () => {
+  it("PST-31 backfill record passes validation with the past-time check off", () => {
     const result = checkFile(
       "posts/2026/2026-11-24-which-two-days.json",
       fixture("2026-11-24-which-two-days.json"),
