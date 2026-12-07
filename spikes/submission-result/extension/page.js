@@ -5,7 +5,10 @@
   const MAX_NET = 300;
   const ASSET = /\.(js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map|mp4)$/i;
   const KEEP =
-    /^(status|state|status_code|status_msg|status_display|statusDisplay|status_runtime|status_memory|runtime|memory|lang|lang_name|pretty_lang|language|verboseName|run_success|total_correct|total_testcases|success|result|verdict|passed|finished|task_finished|submission_id|question_id|submissionId|questionId)$/i;
+    /^(status|state|status_code|status_msg|status_display|statusDisplay|status_runtime|status_memory|runtime|memory|lang|lang_name|pretty_lang|language|verboseName|run_success|total_correct|total_testcases|success|result|verdict|passed|finished|task_finished)$/i;
+  // Values are kept only for the result paths; every other path keeps key names only.
+  const RESULT_PATH =
+    /^\/(problems\/[^/]+\/submit\/?|submissions\/detail\/[^/]+\/v2\/check\/?|api\/executeCodeFunctionHttp\/?)$/;
   let sent = 0;
 
   const post = (msg) => window.postMessage({ src: SRC, ...msg }, window.location.origin);
@@ -15,11 +18,11 @@
       .replace(/[A-Za-z0-9_-]{20,}/g, (t) => (/\d/.test(t) && /[A-Za-z]/.test(t) ? "#id" : t))
       .replace(/\d{5,}/g, "#");
 
-  const walk = (value, path, depth, out) => {
+  const walk = (value, path, depth, out, keepValues) => {
     if (out.keys.size > 150) return;
     if (Array.isArray(value)) {
-      out.keys.add(`${path}[]`);
-      if (value.length) walk(value[0], `${path}[]`, depth + 1, out);
+      out.keys.add(redact(`${path}[]`));
+      if (value.length) walk(value[0], `${path}[]`, depth + 1, out, keepValues);
       return;
     }
     if (value && typeof value === "object") {
@@ -27,24 +30,24 @@
       for (const key of Object.keys(value).slice(0, 40)) {
         const next = path ? `${path}.${key}` : key;
         const child = value[key];
-        out.keys.add(next);
+        out.keys.add(redact(next));
         if (child === null || typeof child !== "object") {
           const parent = path.split(".").pop();
           const ok = KEEP.test(key) || (key === "name" && /^(lang|language|status)$/i.test(parent));
-          if (ok && ["string", "number", "boolean"].includes(typeof child)) {
+          if (keepValues && ok && ["string", "number", "boolean"].includes(typeof child)) {
             out.values[next] = typeof child === "string" ? child.slice(0, 40) : child;
           }
         } else {
-          walk(child, next, depth + 1, out);
+          walk(child, next, depth + 1, out, keepValues);
         }
       }
     }
   };
 
-  const describeJson = (text) => {
+  const describeJson = (text, keepValues) => {
     const out = { keys: new Set(), values: {} };
     try {
-      walk(JSON.parse(text), "", 0, out);
+      walk(JSON.parse(text), "", 0, out, keepValues);
     } catch {
       return { parsed: false };
     }
@@ -68,7 +71,9 @@
         status,
         contentType: (contentType || "").slice(0, 60),
         body:
-          isJson && typeof text === "string" && text.length < 1500000 ? describeJson(text) : null,
+          isJson && typeof text === "string" && text.length < 1500000
+            ? describeJson(text, RESULT_PATH.test(url.pathname))
+            : null,
       },
     });
   };

@@ -15,7 +15,6 @@
 
   const step = (el) => {
     let s = el.tagName.toLowerCase();
-    if (el.id) s += `#${el.id.slice(0, 30)}`;
     const classes = [...el.classList].slice(0, 2).map((c) => c.slice(0, 30));
     if (classes.length) s += `.${classes.join(".")}`;
     const e2e = el.getAttribute("data-e2e-locator");
@@ -35,13 +34,14 @@
   const attrsOf = (el) => {
     const out = {};
     for (const a of el.attributes) {
-      if (/^(data-|aria-label|role)/.test(a.name)) out[a.name] = clean(a.value, 60);
+      if (/^(data-e2e-locator|aria-label|role)$/.test(a.name)) out[a.name] = clean(a.value, 60);
     }
     return out;
   };
 
   const record = (el) => {
-    if (state.dom.length >= MAX) return;
+    // Skip editor text and test-case panels (they hold code and test data).
+    if (el.closest?.('.monaco-editor, [class*="test-case"], [class*="testcase"]')) return;
     let box = el;
     for (let i = 0; i < 5 && box.parentElement; i += 1) {
       const up = box.parentElement;

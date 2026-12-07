@@ -8,7 +8,7 @@ Agents never handle passwords. You sign in yourself, in your own Chrome.
 
 - No submitted code, no editor text (only lengths and counts).
 - No cookies, auth headers, tokens, request bodies, emails or usernames.
-- Network records keep only: host, path (long digit runs replaced by `#`), HTTP method, GraphQL `operationName`, status, content type, the **key names** of the JSON response, and values of a short allow-list of result fields (status, runtime, memory, language, counts, ids). Query strings are dropped.
+- Network records keep only: host, path (long digit runs replaced by `#`), HTTP method, GraphQL `operationName`, status, content type, the **key names** of the JSON response, and, only for the submit and result-check calls, values of a short allow-list of result fields (status, runtime, memory, language, counts). No ids. Other calls keep key names only; key names are redacted like paths. Query strings are dropped.
 - Storage records keep only key names (digits redacted) and value **lengths**.
 - DOM records keep only the matched status text (60 chars, emails replaced by `[email]`), never the surrounding container text (only its length). The first run showed that container text can hold your display name and code.
 

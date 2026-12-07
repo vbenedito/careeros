@@ -26,7 +26,7 @@ D26 S2: how does the submission result appear in the LeetCode and NeetCode DOM (
 - Read an **allow-list of result fields only**: status, language, runtime, and the test counts. Nothing else from a response or a page.
 - **Never read account calls** (the Firebase and callable calls on NeetCode, and the problem metadata call that holds past code).
 - **Never store test input, expected output, user output or logs**, even in logs or error reports.
-- Never store code unless a later spec allows it. Send it to the review only on a trusted click, and drop it after use (ADR-0017).
+- Never store code unless a later spec allows it. Send it to the review only after a click that the isolated script has checked as trusted, and drop it after use (ADR-0017).
 - Never read the container text around a result. Read the status node only.
 - Do not copy key names, ids or storage keys that hold account data into logs, analytics or tests.
 
@@ -68,7 +68,7 @@ D26 S2: how does the submission result appear in the LeetCode and NeetCode DOM (
 | | Network | DOM |
 |---|---|---|
 | Fields | All of status, language, runtime, memory, counts | Status and counts; runtime on NeetCode's Submissions tab header |
-| Read from an extension | Needs a page-world wrapper of `fetch`/`XHR` (MV3 content scripts and `webRequest` cannot read bodies; see ADR-0017 option 3) | A normal content script can read it |
+| Read from an extension | Needs a page-world wrapper of `fetch`/`XHR` (MV3 content scripts cannot read response bodies, and `webRequest` cannot read response bodies either, though it can read request bodies; `webRequest` is excluded by ADR-0017 option 3 anyway) | A normal content script can read it |
 | Risk | The same responses carry test data and, on NeetCode, past code | Small surface; only the status node is read |
 
 Proposal: **detect the result in the DOM** (small surface, no body reading), and take language from the editor or page state if it can be read safely. If the product needs exact runtime and language every time, a network wrapper is the only proven source, and it must keep to the allow-list in (f). This is a product owner choice (open item 3).
@@ -105,8 +105,9 @@ Proposal: **detect the result in the DOM** (small surface, no body reading), and
 
 **What it means for ADR-0017.**
 
-- The ADR says "default: the isolated world", and allows a minimal page-world script only if S2 shows it is needed. **S2 shows it is needed for LeetCode.** The ADR should be updated (after the product owner agrees) to say: isolated world for result detection and the button; one minimal MAIN-world script on LeetCode that runs only on a trusted click and only reads the editor text.
+- The ADR says "default: the isolated world", and allows a minimal page-world script only if S2 shows it is needed. **S2 shows it is needed for LeetCode.** The ADR should be updated (after the product owner agrees) to say: isolated world for result detection and the button; one minimal MAIN-world script on LeetCode that only reads the editor text when asked by the isolated script after a trusted click (see the trust note below).
 - The `content_scripts` entry for the MAIN world needs `"world": "MAIN"` (Chrome 111 or newer, as the probe used). It adds no new permission. The permission set in option 1 stays the same.
+- **Trust note (proposal).** A MAIN-world script cannot enforce "trusted click". Only the isolated script can check `event.isTrusted`. The page can fake requests to the MAIN script, fake its replies, or grab a transferred `MessagePort`. So the isolated script must start every read, validate the reply shape, and treat the returned code as untrusted input (D20 size limit, prompt-injection framing in the review prompt).
 - **Trade-off (privacy and security).** A page-world script runs in the **same JavaScript context as the page**. The page can see and change what the script does, can see its functions and can try to call or override them. Anything the script returns may be read by page code if it uses page events or globals. Keep it tiny, with no secrets, no tokens and no calls to our API. Use a one-time message channel that the isolated script opens on the click, and never keep the code in a page global. The service worker must still validate everything (code at most 20 KB, D20), as the ADR says, because the page is untrusted.
 
 ## (c) Where a button can go next to the result
@@ -142,7 +143,7 @@ Proposal: **detect the result in the DOM** (small surface, no body reading), and
 
 - **Detect the result in the DOM.** LeetCode: `data-e2e-locator` nodes and the `role="status"` live region. NeetCode: the class-based nodes, accepting lower stability.
 - **Allow-list fields only.** Status, language, runtime, counts. No test data, no account calls, no stored code.
-- **O13:** LeetCode needs one minimal MAIN-world script, run on a trusted click. NeetCode is open until the `<slug>_<lang>_tabs` check is done.
+- **O13:** LeetCode needs one minimal MAIN-world script, asked by the isolated script after a trusted click. NeetCode is open until the `<slug>_<lang>_tabs` check is done.
 - **ADR-0017:** keep option 1 and the permission set. Update the "Which world" part: isolated world by default, one MAIN-world script on LeetCode for the editor text. Note the shared-context trade-off in the ADR.
 - **O9:** title, slug, difficulty, topics by default; page text only on click, with the order in (e); never stored.
 - **Stability:** LeetCode looks better (test hooks, ARIA). NeetCode relies on class names. The real change rate is unknown. Fail quietly when a selector does not match.
