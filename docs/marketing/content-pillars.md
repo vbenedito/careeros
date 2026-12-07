@@ -32,7 +32,7 @@ Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Ch
 - **End card:** "Free Chrome extension." + mark + CareerOS (video formats 1.3). No other call to action, on screen or in the caption.
 - **CareerOS measures, it does not teach** (brand profile §3). The Instagram and YouTube captions end with one plain line on what it does: "CareerOS is a free Chrome extension that measures your study time on the sites you choose."
 - **Never:** shame, hour targets, "grind", competitor names in a negative light, privacy as the topic; describing CareerOS as a course, coach or question bank, or promising an interview result (brand profile §3, §10).
-- **Mix:** keep pillar C in every batch of five or more, so the feed is not only pattern walk-throughs.
+- **Mix:** keep pillar C in every batch of five or more, so the feed is not only pattern walk-throughs. The first batch (videos 12 to 16) is the exception: it was built before this rule.
 - **Style:** style D, drills (video formats 2.7).
 
 This is the fifth marketing document (issue #189, step 5 of the marketing process in [v1 discovery](../../specs/v1/00-discovery.md) D18). It reads the [brand profile](brand-profile.md) (sections 6, 7, 10 and 11), the [persona](persona.md), the [voice](voice.md) and the [platform study](platform-study.md). If this page disagrees with the brand profile, the brand profile wins.
