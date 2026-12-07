@@ -15,6 +15,7 @@
   // Long digit runs and id-like tokens (e.g. account ids in storage keys) become "#".
   const redact = (s) =>
     String(s)
+      .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
       .replace(/[A-Za-z0-9_-]{20,}/g, (t) => (/\d/.test(t) && /[A-Za-z]/.test(t) ? "#id" : t))
       .replace(/\d{5,}/g, "#");
 
