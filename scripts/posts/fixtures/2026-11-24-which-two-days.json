@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "slug": "which-two-days",
+  "date": "2026-11-24",
+  "time": "19:00",
+  "timezone": "America/Sao_Paulo",
+  "pillar": "your-real-week",
+  "format": "chart",
+  "render": "v01_which_two_days",
+  "video": {
+    "release": "post-2026-11-24-which-two-days",
+    "asset": "2026-11-24-which-two-days.mp4",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "music_license": "original:careeros_music:1",
+  "ai_label": false,
+  "platforms": {
+    "instagram": {
+      "status": "ready",
+      "caption": "Which two days did the work? A sample week: 6h 40m. Thursday and Saturday hold 4h 05m of it. We think a count keeps all seven days. Sample data.",
+      "hashtags": ["#studyplan", "#codinginterview", "#leetcode", "#softwareengineer"],
+      "link": null,
+      "alt_text": "Seven horizontal bars show a sample study week, Monday to Sunday: 20m, 30m, 25m, 1h 55m, 20m, 2h 10m, 1h 00m. Total 6h 40m. Thursday and Saturday together are 4h 05m. Sample data.",
+      "text_version": "Which two days did the work? Here is a sample week. Seven days: 6h 40m. Thursday and Saturday hold 4h 05m. The other five days hold 2h 35m. We think memory keeps big days. A count keeps all seven. Free Chrome extension. CareerOS."
+    },
+    "tiktok": {
+      "status": "ready",
+      "caption": "Which two days did the work? A sample week: 6h 40m. Thursday and Saturday hold 4h 05m of it. We think a count keeps all seven days. Sample data.",
+      "hashtags": ["#studyplan", "#codinginterview", "#leetcode", "#softwareengineer"],
+      "link": null,
+      "alt_text": null,
+      "text_version": "Which two days did the work? Here is a sample week. Seven days: 6h 40m. Thursday and Saturday hold 4h 05m. The other five days hold 2h 35m. We think memory keeps big days. A count keeps all seven. Free Chrome extension. CareerOS."
+    },
+    "youtube": {
+      "status": "ready",
+      "title": "Which two days did the work? A sample week",
+      "caption": "A sample week: 6h 40m over seven days. Thursday and Saturday hold 4h 05m of it.\nWe think memory keeps the big days. A count keeps all seven.\nSample data. Not real user data.",
+      "hashtags": ["#studyplan", "#codinginterview", "#leetcode", "#softwareengineer"],
+      "link": null,
+      "alt_text": null,
+      "text_version": "Which two days did the work? Here is a sample week. Seven days: 6h 40m. Thursday and Saturday hold 4h 05m. The other five days hold 2h 35m. We think memory keeps big days. A count keeps all seven. Free Chrome extension. CareerOS."
+    }
+  }
+}

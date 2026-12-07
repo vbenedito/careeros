@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { effectiveStatus, PostStateSchema } from "../../packages/shared/src/posts.ts";
 import {
   checkFile,
   checkFiles,
@@ -122,5 +124,29 @@ describe("posts validate CLI (PST-09)", () => {
     ]);
     expect(text).toBe("OK   a.json\nFAIL b.json\n  - [link] (tiktok) bad\n1 of 2 record(s) failed");
     expect(formatResults([{ path: "a.json", failures: [] }])).toContain("1 record(s) valid");
+  });
+});
+
+const fixture = (name: string): string =>
+  readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+
+describe("posts backfill record (PST-31)", () => {
+  it("PST-31 backfill record passes validation with --skip-past", () => {
+    const result = checkFile(
+      "posts/2026/2026-11-24-which-two-days.json",
+      fixture("2026-11-24-which-two-days.json"),
+      { existingSlugs: [], now: new Date("2026-12-08T00:00:00Z"), checkPast: false },
+    );
+    expect(result.failures).toEqual([]);
+  });
+
+  it("PST-31 backfill state passes PostStateSchema and every platform is published", () => {
+    const state = PostStateSchema.parse(
+      JSON.parse(fixture("2026-11-24-which-two-days.state.json")),
+    );
+    const record = JSON.parse(fixture("2026-11-24-which-two-days.json"));
+    for (const platform of ["instagram", "tiktok", "youtube"] as const) {
+      expect(effectiveStatus(record, state, platform)).toBe("published");
+    }
   });
 });
