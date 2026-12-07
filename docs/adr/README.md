@@ -19,6 +19,8 @@ Format: lightweight [MADR](https://adr.github.io/madr/) — Context · Options �
 | [0013](0013-admin-access.md) | Admin access by table; ledger in a private repository | Accepted |
 | [0014](0014-posts-pipeline.md) | Posts pipeline: public code, private data and secrets, GitHub Actions scheduler | Accepted |
 | [0015](0015-user-problem-rules.md) | User problem rules as data, read by a fixed matcher | Accepted |
+| [0016](0016-llm-stack.md) | Server-side LLM calls behind a thin provider interface, with a fixed prompt-injection boundary | Proposed |
+| [0017](0017-content-script-host-permissions.md) | Content script and host permissions on LeetCode and NeetCode for AI review (amends the ADR-0006 permission policy) | Proposed |
 
 Accepted at Gate 2 approval (2026-11-04); ADR-0003 accepted after spike #10 (2026-11-05); ADR-0009 accepted on 2026-11-10 (#99).
 
