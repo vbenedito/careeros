@@ -1,6 +1,6 @@
 # ADR-0017 — Content script and host permissions on LeetCode and NeetCode for AI review (amends the ADR-0006 permission policy)
 
-Status: Proposed · Date: 2026-12-07 · PR: #NNN · Source: [v2 discovery](../../specs/v2/00-discovery.md) D11–D17 · Amends: [ADR-0006](0006-tabs-permission.md) (permission policy)
+Status: Proposed · Date: 2026-12-07 · PR: #313 · Source: [v2 discovery](../../specs/v2/00-discovery.md) D11–D17 · Amends: [ADR-0006](0006-tabs-permission.md) (permission policy)
 
 ## Context
 - Since v0 the extension has only `alarms`, `idle`, `storage`, `tabs`; no host permissions, no `scripting`, no content scripts (SEC-01, SEC-03, [ADR-0006](0006-tabs-permission.md); kept for the store by STORE-03). CI enforces it: the manifest test checks the permission set, and STORE-08 fails the build on any `host_permissions`, optional permissions or `content_scripts`. The store description and the landing page say "Never reads page content".

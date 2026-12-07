@@ -30,8 +30,8 @@ Architecture docs link to spec IDs instead of repeating the rules. If a doc and 
 | [ADR-0011: ingest v2](adr/0011-ingest-v2.md) | living | tech lead | Accepted (#176) | 2026-11-27 |
 | [ADR-0012: entitlements](adr/0012-entitlements.md) | living | tech lead | Accepted (#301) | 2026-12-01 |
 | [ADR-0014: posts pipeline](adr/0014-posts-pipeline.md) | living | tech lead | Accepted (#264) | 2026-11-22 |
-| [ADR-0016: LLM stack](adr/0016-llm-stack.md) | living | tech lead | Proposed (#NNN) | 2026-12-07 |
-| [ADR-0017: content script and host permissions](adr/0017-content-script-host-permissions.md) | living | tech lead | Proposed (#NNN) | 2026-12-07 |
+| [ADR-0016: LLM stack](adr/0016-llm-stack.md) | living | tech lead | Proposed (#313) | 2026-12-07 |
+| [ADR-0017: content script and host permissions](adr/0017-content-script-host-permissions.md) | living | tech lead | Proposed (#313) | 2026-12-07 |
 | **Product** | | | | |
 | [Specifications](../specs/README.md) | living | product owner | v0, LAND, STORE, v1 approved | 2026-12-01 |
 | [v1 discovery](../specs/v1/00-discovery.md) | snapshot | product owner | Approved 2026-11-17; paid track moved to v2 (#301) | 2026-12-01 |
@@ -40,7 +40,7 @@ Architecture docs link to spec IDs instead of repeating the rules. If a doc and 
 | [v1 spec: internal admin dashboard (`ADM`)](../specs/v1/03-admin.md) | living | product owner | Accepted (#209) | 2026-11-22 |
 | [v1 spec: posts pipeline (`PST`)](../specs/v1/04-posts-pipeline.md) | living | product owner | Accepted (#264) | 2026-11-22 |
 | [v1 spec: problem sites by example URL (`PSR`)](../specs/v1/05-problem-sites.md) | living | product owner | Approved (#245); #285 tombstone amendment approved (#301) | 2026-12-01 |
-| [v2 discovery](../specs/v2/00-discovery.md) | snapshot | product owner | Proposed (#NNN): decisions D1–D26 of 2026-12-07, open points, questions | 2026-12-07 |
+| [v2 discovery](../specs/v2/00-discovery.md) | snapshot | product owner | Proposed (#313): decisions D1–D26 of 2026-12-07, open points, questions | 2026-12-07 |
 | [Roadmap](roadmap.md) | living | product owner | Candidates, none authorized; v1 delivered except the posts pipeline; v2 = AI mentor (planning) | 2026-12-07 |
 | [Landing content](landing/content.md) | living | product owner | Implemented; LAND-03 binds | 2026-11-11 |
 | [Landing SEO plan](landing/seo.md) | living | product owner | Implemented; LAND-04..07 bind | 2026-11-11 |

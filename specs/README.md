@@ -18,7 +18,7 @@ Amended 2026-11-17 (#176): v1 row and v1 specification set (proposed).
 
 Amended 2026-12-01 (#301): v1 row and set marked approved; statuses per spec in the v1 table; link to the v1 delivery report.
 
-Amended 2026-12-07 (#NNN): v2 row and v2 set (discovery record only, proposed).
+Amended 2026-12-07 (#313): v2 row and v2 set (discovery record only, proposed).
 
 Future ideas live in [`docs/roadmap.md`](../docs/roadmap.md). They are **not** specifications and do not authorize work: only the specs listed here do.
 

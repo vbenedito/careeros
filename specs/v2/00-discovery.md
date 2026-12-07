@@ -1,6 +1,6 @@
 # 00 — v2 discovery (decision record)
 
-Status: **Proposed** (2026-12-07) — the product owner's decisions are recorded; open points and questions below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · PR: #NNN
+Status: **Proposed** (2026-12-07) — the product owner's decisions are recorded; open points and questions below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · PR: #313
 
 This page records the v2 decisions the product owner made on 2026-12-07, the facts the tech lead checked in the repository, and the points still open. It is not a spec. The v2.0 spec is written only after the design issue and the two spikes are done (D25, D26); then the spec and its issues go to gate 5 ([contributing](../../docs/process/contributing.md)).
 
@@ -130,4 +130,4 @@ flowchart LR
   S2 --> SPEC21["v2.1 spec (after v2.0)"]
 ```
 
-The draft issue list (design, spikes, v2.0; v2.1 at epic level) is in the PR description of #NNN. No GitHub issues are created until the product owner approves it.
+The draft issue list (design, spikes, v2.0; v2.1 at epic level) is in the PR description of #313. No GitHub issues are created until the product owner approves it.

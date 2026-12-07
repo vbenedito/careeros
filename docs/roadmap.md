@@ -1,6 +1,6 @@
 # Roadmap — candidate future iterations
 
-Last updated: 2026-12-07 (#NNN): v2 is now the AI mentor (diagnosis + AI review, product owner 2026-12-07); video transcription and a chat assistant move to later candidates; the paid track becomes a separate payments initiative.
+Last updated: 2026-12-07 (#313): v2 is now the AI mentor (diagnosis + AI review, product owner 2026-12-07); video transcription and a chat assistant move to later candidates; the paid track becomes a separate payments initiative.
 
 > **Nothing on this page is authorized for implementation.** Each item becomes work only when the product owner requests it and approves its spec and issues (Gate 5). Order and content may change.
 
