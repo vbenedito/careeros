@@ -4,7 +4,7 @@ Type: living · Owner: product owner · Last reviewed: 2026-12-06
 
 Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Changed: sections 4 (privacy line), 5 (must never) and 8 (not now). Pillar strategy is unchanged.
 
-**Reset 2026-12-06 (product owner, #311): section 0 replaces the pillar mix of sections 1 to 6.** The first four videos (study-time charts, a restart routine and "what CareerOS never stores") did not catch the eye. The product owner decided: no more privacy-themed posts, and more eye-catching content, researched and built by Claude without his review. Sections 1 to 5 stay as wording rules for any video that still talks about study time (sample data, no hour targets, no shame). Pillar 3 "Exactly what is stored" is retired as a pillar: privacy is at most one line inside another video.
+**Reset 2026-12-06 (product owner, #311): section 0 replaces the pillars and the mix of sections 1, 4 and 6.** The first four videos (study-time charts, a restart routine and "what CareerOS never stores") did not catch the eye. The product owner decided: no more privacy-themed posts, and more eye-catching content, researched and built by Claude without his review. Sections 2, 3 and 5 stay as wording rules for any video that still talks about study time (sample data, no hour targets, no shame). Pillar 3 "Exactly what is stored" is retired as a pillar: privacy is at most one line inside another video.
 
 ## 0. Pillars from 2026-12-06: teach the interview, then name the tool
 
@@ -28,10 +28,11 @@ Amended 2026-11-22 (#258): coding-problems feature is live (extension 0.3.1). Ch
 
 - **True and checkable.** Every number is computed in the render script (`assert`) or named with its source. No invented percentages ("95% fail"), no salaries, no "FAANG asked me".
 - **Hook:** a challenge, a contrast or a specific number from the video, complete at frame 0 (video formats 2.6). The payoff comes before the end card.
-- **One skill per video**, with "Practice: LeetCode N" when there is a matching problem.
+- **One skill per video.** When there is a matching problem, the caption names it ("Practice: LeetCode N").
 - **End card:** "Free Chrome extension." + mark + CareerOS (video formats 1.3). No other call to action, on screen or in the caption.
 - **CareerOS measures, it does not teach** (brand profile §3). The Instagram and YouTube captions end with one plain line on what it does: "CareerOS is a free Chrome extension that measures your study time on the sites you choose."
-- **Never:** shame, hour targets, "grind", competitor names in a negative light, privacy as the topic.
+- **Never:** shame, hour targets, "grind", competitor names in a negative light, privacy as the topic; describing CareerOS as a course, coach or question bank, or promising an interview result (brand profile §3, §10).
+- **Mix:** keep pillar C in every batch of five or more, so the feed is not only pattern walk-throughs.
 - **Style:** style D, drills (video formats 2.7).
 
 This is the fifth marketing document (issue #189, step 5 of the marketing process in [v1 discovery](../../specs/v1/00-discovery.md) D18). It reads the [brand profile](brand-profile.md) (sections 6, 7, 10 and 11), the [persona](persona.md), the [voice](voice.md) and the [platform study](platform-study.md). If this page disagrees with the brand profile, the brand profile wins.

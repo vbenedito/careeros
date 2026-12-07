@@ -456,7 +456,7 @@ Run it for every video. One "no" means: fix the video first.
 11. Every screen follows the timing rule. At most 2 lines, 3 to 7 words per line (style B exceptions: section 2.6 and section 1.1).
 12. Text is 64 px or more (labels 40 px; style B hook 110 px or more and the thumbnail check passes). All readable parts are inside the safe box.
 13. Contrast checked with the pairs in section 2.2 (style B: the measured pairs in section 2.6). Meaning never by color alone.
-14. `Sample data` is on every screen that shows a number. Bars start at zero and use one scale.
+14. `Sample data` is on every screen that shows a number (not in style D drills, section 2.7). Bars start at zero and use one scale.
 15. **No UI in a non-demo video.** No screenshot or recording of the extension or the dashboard. If the video does show the UI, it is a demo: pillar 4, at most 1 in 10 posts, never two in a row, sample data only, shipped features only.
 16. End screen follows section 1.3. One call to action only. The mark is above the name (section 1.3).
 17. No watermark. The file name follows section 4.3.

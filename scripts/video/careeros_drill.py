@@ -364,6 +364,8 @@ def contrast_pairs() -> dict:
         "primary_fg on primary (lit cell)": (contrast(C["primary_fg"], C["primary"]), 4.5),
         "primary_fg on lit cell at 0.85": (contrast(C["primary_fg"], mix(C["card"], C["primary"], 0.85)), 4.5),
         "primary_fg on lit cell at 0.5 (switch point, 0.3 s ramps only; large text)": (contrast(C["primary_fg"], mix(C["card"], C["primary"], 0.5)), 3.0),
+        "primary_fg on found cell at 0.5 (switch point, ramps only; large text)": (
+            contrast(C["primary_fg"], mix(C["card"], OK, 0.5)), 3.0),
         "fg on cell below 0.5": (contrast(C["fg"], mix(C["card"], C["primary"], 0.5)), 4.5),
         "primary on result box (0.18)": (contrast(C["primary"], mix(C["card"], C["primary"], 0.18)), 4.5),
         "primary_fg on ok (found cell)": (contrast(C["primary_fg"], OK), 4.5),

@@ -67,7 +67,7 @@ def race(fr: Frame):
     if a <= 0:
         return
     # Loop panel
-    panel(fr, 330, 720, "Loop, one by one", a)
+    panel(fr, 330, 720, "Loop, worst case", a)
     v = loop_value(t)
     d.counter(fr, v, 490, 500, 120, C["fg"], a)
     d.text(fr, "checks", 490, 600, 44, 600, C["muted"], "mm", a, label="loop:unit")
@@ -99,7 +99,7 @@ def result(fr: Frame):
     if a <= 0:
         return
     d.rrect(fr, (80, 480, 900, 720), fill=C["card"], outline=C["border"], width=3, radius=32, alpha=a)
-    d.text(fr, "Loop", 120, 560, 52, 700, C["muted"], "lm", a, label="res:loop")
+    d.text(fr, "Loop, worst case", 120, 560, 52, 700, C["muted"], "lm", a, label="res:loop")
     d.counter(fr, N, 860, 640, 104, C["fg"], a, anchor="rm", label="res:loopn")
     pop = ease_out_back(clamp01((t - S[2] - 0.6) / 0.4))
     a2 = a * clamp01((t - S[2] - 0.5) / 0.3)
@@ -135,7 +135,7 @@ def frame_fn(style_name: str = "drill"):
         fr = Frame(d.background(t), t)
         d.hook(fr, HOOK, HOOK_PX, 330, S[1])
         if t < S[1]:
-            d.text(fr, "Find 1 number in a", 80, 900, 64, 600, C["fg"], "lm", 1.0, label="sub1")
+            d.text(fr, "Find any number in a", 80, 900, 64, 600, C["fg"], "lm", 1.0, label="sub1")
             d.text(fr, "sorted list of 1,000,000.", 80, 985, 64, 600, C["fg"], "lm", 1.0, label="sub2")
             d.chip(fr, "Interview pattern", y=1120)
         race(fr)

@@ -24,13 +24,13 @@ PAIRS = [
     ("\"all subsets\"", "Backtracking"),
     ("\"number of ways\"", "Dynamic programming"),
 ]
-# One LeetCode problem per pair to practise it (number and title as on leetcode.com); used in the captions.
+# Reference only: one LeetCode problem per pair (number and title as on leetcode.com), named in the captions.
 PRACTICE = [(35, "Search Insert Position"), (3, "Longest Substring Without Repeating Characters"),
             (1091, "Shortest Path in Binary Matrix"), (215, "Kth Largest Element in an Array"), (78, "Subsets"),
             (70, "Climbing Stairs")]
 # Timing (video formats 2.7): beat 1 reads 9 new words (5.5 s); later beats add only the keyword and the
 # pattern, about 4 new words (3.0 s). The sheet repeats known words; its title is 5 new words (4.0 s).
-BEATS = [5.5] + [3.0] * (len(PAIRS) - 1)
+BEATS = [5.5] + [3.0] * (len(PAIRS) - 2) + [3.5]  # the last pattern has two words
 T0 = 2.5
 STARTS = [T0 + sum(BEATS[:i]) for i in range(len(PAIRS))]
 SHEET = T0 + sum(BEATS)
@@ -38,7 +38,7 @@ END = SHEET + 4.0 + 3.5
 S = [0.0] + STARTS + [SHEET, SHEET + 4.0, END]
 
 HOOK_PX = 112
-HOOK = [[("The problem", False)], [("tells you", False)], [("the pattern.", True)]]
+HOOK = [[("6 words that", False)], [("point to", False)], [("the pattern.", True)]]
 
 
 def beat(fr: Frame, i: int):
@@ -85,7 +85,7 @@ def frame_fn(style_name: str = "drill"):
         if t < S[1]:  # cover subject: the first keyword already on screen
             d.rrect(fr, (80, 860, 900, 1020), fill=C["card"], outline=C["border"], width=3, radius=28)
             d.text(fr, PAIRS[0][0], 490, 940, 64, 700, C["fg"], "mm", 1.0, use_mono=True, label="cover:quote")
-            d.text(fr, "6 keywords, 6 patterns", 80, 1110, 56, 700, C["muted"], "lm", 1.0, label="cover:sub")
+            d.text(fr, "Heuristics, not rules.", 80, 1110, 56, 700, C["muted"], "lm", 1.0, label="cover:sub")
         for i in range(len(PAIRS)):
             beat(fr, i)
         sheet(fr)
@@ -98,4 +98,4 @@ def frame_fn(style_name: str = "drill"):
 
 if __name__ == "__main__":
     sys.exit(d.main_cli("v14_words_to_pattern", frame_fn, S, STEM, HOOK,
-                        HOOK_PX, 14, [0.0, 4.0, 8.6, 11.6, 17.6, 20.6, 24.5, 29.0], "v14"))
+                        HOOK_PX, 14, [0.0, 4.0, 8.6, 11.6, 17.6, 20.6, 25.0, 29.5], "v14"))

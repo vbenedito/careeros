@@ -165,7 +165,7 @@ Rules for privacy lines:
 
 - No exclamation marks. No emoji. No ellipsis for drama.
 - Avoid long dashes as a style tic. Use a full stop or a colon.
-- Use one question at most per post, and only a real question the reader asks ("How much did you really study this week?").
+- Use one question at most per post, and only a real question the reader asks ("How much did you really study this week?"). *Style D drills (video formats 2.7): the hook and one rule line may each be a question, because the drill is a quiz.*
 
 **Hashtags**
 
@@ -194,7 +194,7 @@ Videos start as text on screen plus music, no voice (D13). They must work with t
 - **Use sentence case.** Keep the same font, size and position on every screen.
 - **High contrast.** Meet at least WCAG AA (brand profile, section 12). Do not use color alone to show meaning.
 - **Safe area.** Keep text away from the edges and from the platform's buttons and caption area.
-- **Sample data on screen.** Write "Sample data" in the corner on every screen that shows numbers.
+- **Sample data on screen.** Write "Sample data" in the corner on every screen that shows numbers. *Not in style D drills: their numbers are algorithm inputs and outputs, not study data (video formats 2.7).*
 - **No real user data.** No real email, browsing or dashboard screenshot from a real account.
 - **Music is a bed, not the message.** Nothing important lives only in the music. Use royalty-free or licensed music. Use the platform's own "AI-generated" label when it offers one (brand profile, section 10). Add "Made with AI" to the caption only for an AI voice or AI images.
 - **Captions and alt text.** The text on screen is the caption. Put the same message in the post caption, in plain words, for people who use screen readers.
