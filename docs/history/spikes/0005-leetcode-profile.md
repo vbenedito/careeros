@@ -31,7 +31,7 @@ All calls were anonymous GraphQL calls to one endpoint. HTTP 200 each time.
 - counts per topic,
 - the last 20 accepted submissions (title, slug, time).
 
-We asked for 100 recent items and got 20, so the public cap appears to be 20. We did not find a public call that lists all solved problems. We only tried the five calls above, so we cannot prove none exists. Listing solved problems by status in the question list needs a login (not tested here).
+We asked for 100 recent items and got 20, so the public cap appears to be 20. We did not find a public call that lists all solved problems. We only tried the five calls above, so we cannot prove none exists. Listing solved problems by status in the question list likely needs a login (untested).
 
 What this means:
 
@@ -52,8 +52,8 @@ What this means:
 
 **Vercel and cloud IPs: untested.** The desk research gives no LeetCode-specific answer. What it shows:
 
-- Cloudflare blocks of server clients are common. LeetCode clients have reported a Cloudflare block page and a 403 on the login call ([vscode-leetcode issue 927](https://www.github.com/LeetCode-OpenSource/vscode-leetcode/issues/927); a later comment says LeetCode support fixed it on their side).
-- Other sites behind Cloudflare or a WAF block cloud networks. One public API blocked some AWS and GCP regions and not others, and its maintainer said the cloud traffic was mostly duplicate downloads ([Materials Project, AWS block](https://matsci.org/t/api-materialsproject-org-blocks-some-ip-ranges-of-aws/49221)).
+- Cloudflare blocks of server clients are common. LeetCode clients have reported a Cloudflare block page and a 403 on the login call ([vscode-leetcode issue 927](https://www.github.com/LeetCode-OpenSource/vscode-leetcode/issues/927); a later comment says LeetCode support fixed it on their side; other commenters traced the block to HTTP/2 and the client's headers, so this is weak evidence about cloud IPs).
+- Other sites block cloud networks. On one public API, a user got 403 from two AWS regions but not from us-east-1; the maintainer said AWS and GCP networks were blocked, with no regional exceptions, because the cloud traffic was mostly duplicate downloads ([Materials Project, AWS block](https://matsci.org/t/api-materialsproject-org-blocks-some-ip-ranges-of-aws/49221)).
 - Advice in a Cloudflare community thread for blocked API calls: ask the site owner to allow the IP, change the User-Agent, or use a headless browser ([Cloudflare community](https://community.cloudflare.com/t/cloudflare-blocking-api-requests/732282/6)). We do not recommend the last two: they work around a block, which is against the terms (see c).
 - A browser call from a web page fails on CORS ([Obsidian forum](https://forum.obsidian.md/t/need-help-automating-my-leetcode-notes-using-leetcodes-graphql-endpoint/85863)). So the call must be made from a server (or the extension), not from the dashboard page.
 
@@ -127,7 +127,7 @@ Reasons:
 
 ## Sources
 
-- Measurements: run by the product owner on 2026-12-07 (summary block of the script; the full JSON stayed on his computer and is not committed).
+- Measurements: the numbers come from the product owner's pasted summary of 2026-12-07 (summary block of the script; the full JSON stayed on his computer and is not committed).
 - [LeetCode Terms of Service](https://leetcode.com/terms)
 - [vscode-leetcode issue 927 (Cloudflare block, 403)](https://www.github.com/LeetCode-OpenSource/vscode-leetcode/issues/927)
 - [Materials Project: AWS ranges blocked](https://matsci.org/t/api-materialsproject-org-blocks-some-ip-ranges-of-aws/49221)
