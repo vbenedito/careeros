@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-12-07)** — decisions D1–D33 recorded; gate 5 issue list approved; the open points below are not decided · Owner: product owner · Tech lead: Claude · Started: 2026-12-07 · Issue: #314 · PR: #313
 
+Amended 2026-12-07 (#318): D7, see [01-diagnosis.md](01-diagnosis.md) section 2 — counts and the last 20 accepted only; the full solved list is not public.
+
 This page records the v2 decisions the product owner made on 2026-12-07, the facts the tech lead checked in the repository, and the points still open. It is not a spec. The v2.0 spec is written only after the design issue and the two spikes are done (D25, D26); then the spec and its issues go to gate 5 ([contributing](../../docs/process/contributing.md)).
 
 Related: [roadmap](../../docs/roadmap.md), [ADR-0016](../../docs/adr/0016-llm-stack.md) (AI stack and prompt-injection boundary, proposed), [ADR-0017](../../docs/adr/0017-content-script-host-permissions.md) (content script and host permissions for v2.1, proposed). Format follows the [v1 discovery](../v1/00-discovery.md).

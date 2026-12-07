@@ -15,6 +15,8 @@ Amended 2026-11-28 (#288, PS-d): PSR-18 store text for 0.4.0 written in `docs/ch
 
 Amended 2026-11-28 (#287, PS-c): implemented in `apps/web` (`lib/problems/sites.ts`, `components/settings/problem-sites.tsx`, `app/api/settings/problem-rules/`, `lib/problems/list.ts`, privacy page, landing FAQ): section 6 step 3 and PSR-11..14, PSR-16 (dashboard and API check), PSR-18 (privacy page and landing text), PSR-25 (warning, required confirmation, `confirmedProblemId`), SEC-13, PRB-12, DASH-16, DASH-17, all behind `EXTENSION_FEATURES.problemRules`. Choices where the text left room: the add form checks the address when the user presses **Check address** (not while typing); it offers to add a missing study site and then sends only the host; a user rule is always kind `id`; the label is up to 40 characters and the domain when left empty; the dashboard label of a domain with several rules is the first rule in list order (domain, then prefix), and a domain with no active rule (**Remove and keep history**) shows the domain; the keep or delete choice uses `remove_problem_rule` (the separate `delete_problem_history` RPC is not called); the cap number shown comes from the database error; no new environment variable.
 
+Amended 2026-12-07 (#318): **PRB-19** (D27 of the [v2 discovery](../v2/00-discovery.md), product owner): the v2.0 problem catalog may link a NeetCode slug to its LeetCode problem, **for the diagnosis only** ([DGN-16](../v2/01-diagnosis.md)). A problem is still the pair domain + id everywhere else: time totals, the dashboard list, the popup line and the stored rows stay per site (PRB-11, PRB-19), and no stored row is merged. The non-goal "No merging of problems across sites" of section 5 keeps its meaning for tracking and totals. Proposed until v2.0 gate 5. The same dated line is in `01-problems.md`.
+
 ## 1. Objective
 
 Today a problem site is a fixed list in code and in the database (`PROBLEM_DOMAINS` = `leetcode.com`, `neetcode.io`, PRB-18) with one fixed path rule (`/problems/<slug>`). A new site needs a migration, an extension release and a store review (#233).
@@ -205,7 +207,7 @@ If this proposal is approved, these approved or already-amended IDs change. Each
 - No query-string or fragment ids, in this version.
 - No reading of the page (title, content, solved status): no content scripts, no host permissions (ADR-0006).
 - No shared catalogue of rules between users, and no rules edited by the team without a release (built-ins stay in code). A "suggested rules" list could come later as data (P2).
-- No merging of problems across sites (PRB-19).
+- No merging of problems across sites (PRB-19). *Amended 2026-12-07 (#318):* the catalog link of D27 is used only by the diagnosis (DGN-16); tracking and totals are unchanged.
 
 **Known limits of the template language** (accepted for a simpler, safer language):
 - Prefix segments must be lowercase (`PROBLEM_RULE_SEGMENT_PATTERN`): a site with `/Practice/…` in its paths cannot be added. Allowing upper case is easy later (a wider pattern, still compared exactly), but no known target site needs it.

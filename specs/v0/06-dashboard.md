@@ -18,6 +18,8 @@ Amended 2026-11-17 (#176): proposed for v1 — DASH-12 limit error with `limit`/
 
 Amended 2026-11-28 (#287, PS-c): implemented in `apps/web`: DASH-16 gets the **Problem sites** card in Settings (built-in sites, the user's rules with Remove and the keep or delete history dialog, **Add a problem site** with preview, personal-data warning and confirmation, the extension 0.4.0 note; `components/settings/problem-sites.tsx`, `lib/problems/sites.ts`, routes `POST /api/settings/problem-rules` and `DELETE /api/settings/problem-rules/[id]`) and DASH-17 shows the rows of user rules as the rule's label and the id as it is, shortened in the middle on small screens with the full id in a tooltip (PSR-12..14). All of it, and both routes, apply only while the store has extension 0.4.0 or newer (`EXTENSION_FEATURES.problemRules`, ENV-05c, PSR-21); before that the routes answer 404.
 
+Amended 2026-12-07 (#318): v2.0 navigation and Diagnosis screen ([DGN-45..48](../v2/01-diagnosis.md), [01-design](../v2/01-design.md) S1, S3, S4), proposed until v2.0 gate 5. DASH-01 sidebar adds **Diagnosis**; new routes `/diagnosis` and the LeetCode and summary API routes; new DASH-19 (Diagnosis page) and DASH-20 (LeetCode username card). After sign-in the user still lands on `/dashboard` (Q2). v2.0 needs no extension version gate (no extension change, D11).
+
 ## 1. Direction
 
 Answers three questions: *how much did I study, how was it spread across days, on which platforms?* Visual language inspired by shadcn/ui dashboard blocks; product-oriented, minimal, light and dark.
@@ -38,10 +40,15 @@ Answers three questions: *how much did I study, how was it spread across days, o
 | `/api/sites` (POST), `/api/sites/[id]` (DELETE) | Add / remove a tracked site (DASH-12) | required |
 | `/api/extension/link` (POST) | Token hash for the extension handoff (AUTH-08) | required |
 | `/api/settings/problems` (PUT) | Turn **Track LeetCode problems** (#233, proposed: **Track coding problems**, label approved) on or off (DASH-16; #176, proposed) | required |
+| `/diagnosis` | Diagnosis page (DASH-19; #318) | required |
+| `/api/leetcode/profile` (PUT, DELETE) | Save the LeetCode username and import, or remove it and its data (DASH-20, DGN-01..03; #318) | required |
+| `/api/leetcode/import` (POST) | **Import again** (DGN-04, DGN-05; #318) | required |
+| `/api/diagnosis/summary` (POST) | Get or write the weekly paragraph (DGN-28..35; #318) | required |
+| `/api/ai/notice` (POST) | Accept the one-time AI notice (DGN-31; #318) | required |
 | `/api/account/delete` (POST) | Account deletion (DASH-14) | required |
 | `/api/client-error` (POST) | Error-page report to the server log (ENV-11) | public |
 
-No other pages or navigation items in v0. The landing page's search files (`/robots.txt`, `/sitemap.xml`, `/opengraph-image`, `/icon.svg`, `/apple-icon.png`) are public too (LAND-07).
+No other pages or navigation items in v0. *Amended 2026-12-07 (#318):* v2.0 adds `/diagnosis` and its sidebar item. Every new mutating route follows SEC-08 (Origin check and session). The landing page's search files (`/robots.txt`, `/sitemap.xml`, `/opengraph-image`, `/icon.svg`, `/apple-icon.png`) are public too (LAND-07).
 
 - `/sign-in` shows a message for `?error=oauth` (cancelled, or no verified email), `?error=callback` (code exchange failed; also the fallback for unknown values) and `?error=provider` (provider not available). After account deletion it shows `?deleted=1`: "Your account and all of its data were deleted."
 - `app/error.tsx` is the friendly fallback for an error in a page ("Something went wrong", **Try again**); `app/global-error.tsx` covers a failure of the root layout itself. Neither shows error details.
@@ -49,6 +56,7 @@ No other pages or navigation items in v0. The landing page's search files (`/rob
 ## 3. Shell
 
 - **DASH-01** Collapsible sidebar (shadcn `Sidebar`, `collapsible="icon"`). Expanded: logo + "CareerOS", nav item **Dashboard**; bottom: **Settings** and the user menu (avatar, email, Sign out). Collapsed: icons with tooltips. State persisted in a cookie (component default).
+  *Amended 2026-12-07 (#318):* the nav items are **Dashboard** and **Diagnosis**, in this order; **Settings** stays at the bottom. The active item has `aria-current="page"`. The Reviews item (v2.1) is not shown.
 - **DASH-02** Below `md`: sidebar becomes a drawer (`Sheet`) opened from a header button. Its scroll lock's `<style>` carries the CSP nonce (SEC-09). Before hydration the button's accessible name follows the CSS breakpoint ("Open menu" below `md`), so it is never wrong on a phone. Amended 2026-11-12 (#68).
 - **DASH-03** Header: page title · period selector · theme toggle (Light / Dark / System via `next-themes`). When the header is too narrow for one row, the period selector moves to a second row; the page never scrolls sideways.
 
@@ -93,6 +101,11 @@ No other pages or navigation items in v0. The landing page's search files (`/rob
 
 - **DASH-17** While the setting is on, the dashboard shows a **LeetCode problems** card under the charts for the selected period (PRB-11): a list of name (PRB-12), total time (formatted like the summary cards) and last day studied (e.g. "Tue, Nov 17"), from `get_problem_totals_v2` (DATA-15a; `get_problem_totals`, DATA-15, was removed in #241). Empty state: "No LeetCode problems in this period." (the card title "Coding problems" and its subtitle naming LeetCode and NeetCode, #233) *Amended 2026-11-19 (#233, proposal):* the list comes from `get_problem_totals_v2` (DATA-15a) and every row shows its site next to the name (PRB-11, PRB-19); rows of two sites are never merged. The card title and the empty state name both sites; the wording is pending product-owner approval (PRB-22). While the setting is off, the card is hidden. Same loading and error states as DASH-11.
 - **DASH-18** While the setting is off, a one-time **announcement card** at the top of the dashboard: "New: see your time per LeetCode problem." (*#233, proposal:* names LeetCode and NeetCode; wording pending, PRB-22), a **Turn on in Settings** link (to `/settings#problems`) and a **Dismiss** button. Dismissing hides it for good in this browser: a flag in `localStorage`, no cookie, no server record. Reading and writing it are wrapped in `try/catch`; when storage is not available, the card is shown and Dismiss hides it until the page reloads. Turning the setting on hides it too.
+
+## 5b. Diagnosis *(#318, proposed)*
+
+- **DASH-19** **Diagnosis page** (`/diagnosis`): `h1` "Diagnosis", no period selector. Top: the summary numbers and "Profile imported &lt;date&gt;" (DGN-25). Then "This week's summary" (DGN-28..35, including the one-time notice). Then the **Topics** table (DGN-21..26): topic, solved, status, days since practiced with "Not enough data" and the stale note. Under the table, when **Track coding problems** is off, one line says the diagnosis sees more with it on (DGN-27, P6). States per DGN-46. Numbers load like the dashboard (DASH-15, viewer's time zone from DASH-07); the paragraph is fetched after the page renders from `POST /api/diagnosis/summary`. AI text is rendered as text nodes only.
+- **DASH-20** **LeetCode username card** in Settings, right after the problem tracking card (design finding 6): field, **Save**, last import time, **Import again** (disabled during the cooldown, with the next allowed time), **Remove** (red text button, then a confirm step that says the imported data and the weekly summary are deleted and study time stays). A **Weekly summary** switch turns the AI paragraph off or on (DGN-36, P8). States and texts per DGN-11 and DGN-47.
 
 ## 6. Data loading
 
