@@ -16,7 +16,7 @@ Tell the user what they are good at and what they neglect, per topic, from data 
 |---|---|
 | D7 (reworded) | The public LeetCode profile gives **counts** by difficulty and by topic, the languages used, and **only the last 20 accepted submissions**. The full list of solved problems is **not** available. "Days since practiced" (D9) comes only from those last 20 and from data CareerOS already tracks (problem slugs, when **Track coding problems** is on). |
 | Terms of use | **Option 1 of the spike (strict limits)**: import only when the user asks; one user at a time; a cooldown (24 h; an import when the username is saved, then a manual refresh, O6); a clear User-Agent; stop on any 403 or 429; store counts only. The product owner accepts the remaining terms risk (spike rating: high). |
-| Vercel IP test | **Not done yet.** Required before release (DGN-14, section 9). No result is assumed. |
+| Vercel IP test | **Early test works** (2026-12-07, region `iad1`, 21/21 calls HTTP 200 with JSON; section 9). One run of the real route is still required before #322 is merged (DGN-14). |
 | Q1 | The page is called **Diagnosis**. |
 | Q2 | The landing page after sign-in stays **Dashboard**. |
 | Q3 | "Not enough data" is accepted: a topic with no known date shows no date. |
@@ -182,16 +182,19 @@ The repository does not hold these facts. They must be checked from the source a
 | V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). | #327 |
 | V8 | The Vercel IP test (DGN-14, section 9). | #322 merged |
 
-## 9. Vercel IP test — result: PENDING
+## 9. Vercel IP test — early result: works (2026-12-07)
 
-To be filled in by the tech lead (DGN-14). Do not change this to a result without running the test.
+Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the real route), recorded by the tech lead. It shows that LeetCode answers Vercel IPs. DGN-14 still asks for one run of the **real route** before #322 is merged; add that row below.
 
 | Field | Value |
 |---|---|
-| Date and time (UTC) | PENDING |
-| Deployment (preview or production) and Vercel region | PENDING |
+| Date and time (UTC) | 2026-12-07 17:40:56, 17:41:57, 17:43:19 (three runs) |
+| Deployment (preview or production) and Vercel region | Preview deployment of a throwaway project (`npx vercel deploy`), region `iad1` |
 | Username used | the product owner's own |
-| HTTP status of each call | PENDING |
-| Response type (JSON or HTML) | PENDING |
-| Result (works / blocked / mixed) | PENDING |
-| Decision if blocked (product owner) | PENDING |
+| Calls per run | 1 profile count query, 1 catalog query (`questionList`, limit 1), then 5 parallel count queries |
+| HTTP status of each call | 200 for all 21 calls (7 per run × 3) |
+| Response type (JSON or HTML) | JSON with `data` in every call; no Cloudflare or captcha page |
+| Latency | 101–264 ms per call |
+| Result (works / blocked / mixed) | **Works** (from `iad1` only; other regions not tested) |
+| Decision if blocked (product owner) | Not needed |
+| Real route run (DGN-14, before #322 merge) | PENDING |
