@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "CareerOS spike S2 variant (scripting only)",
+  "version": "0.0.1",
+  "description": "Spike #317: permission warning test only. Does nothing.",
+  "permissions": ["scripting"],
+  "host_permissions": [
+    "https://leetcode.com/*",
+    "https://www.leetcode.com/*",
+    "https://neetcode.io/*",
+    "https://www.neetcode.io/*"
+  ]
+}
