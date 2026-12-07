@@ -35,7 +35,7 @@ journey
     Reads strengths and gaps: 5: User
     Meets topics with no date: 2: User
   section Each week
-    Opens Diagnosis after 7 days: 4: User
+    Opens Diagnosis the next week: 4: User
     Reads the weekly paragraph: 5: User
     Picks the next topic to study: 5: User
 ```
@@ -45,14 +45,14 @@ journey
 | 1. Set up | Give CareerOS my history | Opens Settings. Types the username. Saves | Settings, "LeetCode username" card | Is it safe to share my username? Why do you not need my password? | Hesitant, then relieved | Not knowing what is read | Say what is read and what is not. Say "public profile, no password" next to the field |
 | 2. Import | See that it worked | Waits. Sees the result | Same card | Did it work? How many problems did you find? | Impatient | Waiting without status. Errors: username not found, profile private | Show the status and the count. Give a next step for each error |
 | 3. First look | Know where I am weak | Opens Diagnosis. Reads topics | Diagnosis screen | Which topics are gaps? Is this number right? | Curious, then surprised | Topics with no date look like "never practiced" | Show "Not enough data" and say why. Never show 0 days |
-| 4. Weekly read | Get one clear suggestion | Opens Diagnosis 7 days later. Reads the paragraph | Diagnosis, "This week's summary" | What should I do this week? Can I trust this text? | Focused | No paragraph yet, or the AI call failed | Show the numbers first. The paragraph is a bonus. Fallback text on failure |
+| 4. Weekly read | Get one clear suggestion | Opens Diagnosis a week later (timing not decided, O10). Reads the paragraph | Diagnosis, "This week's summary" | What should I do this week? Can I trust this text? | Focused | No paragraph yet, or the AI call failed | Show the numbers first. The paragraph is a bonus. Fallback text on failure |
 | 5. Decide | Choose a topic and study | Goes to LeetCode or NeetCode | External site | Which problem is next? | Motivated | Diagnosis does not link to a problem | Out of v2.0. See question Q8 |
 
 **Moments of truth.** (1) First look at Diagnosis: if it feels wrong, trust is gone. Honest "not enough data" protects it. (2) The first weekly paragraph: it must be short, concrete and match the numbers.
 
 **Expectation gap.** The user expects "days since" for every topic. The import cannot give it. The design resets that expectation on screen: "Your public LeetCode profile shows only your last 20 accepted problems."
 
-**Time.** Setup happens once. The paragraph is weekly (O10: first view after 7 days). The numbers are always current.
+**Time.** Setup happens once. The paragraph is weekly. The exact timing is not decided (O10). The numbers are always current.
 
 ### Journey 2: submission to "Review with AI" to review card (D12 to D15)
 
@@ -78,7 +78,7 @@ journey
 | Phase | Goal | Actions | Touchpoint | Thinking | Feeling | Pain point | Opportunity |
 |---|---|---|---|---|---|---|---|
 | 1. Submit | Know if my code works | Submits. Reads the result | LeetCode or NeetCode | — | Tense | — | None. The site owns this moment |
-| 2. Ask | Get feedback on my code | Clicks "Review with AI". Or uses "Review last submission" in the popup | Injected button. Popup fallback | Is my code sent now? Does it count against a limit? | Cautious | Fear that code is sent without a click | Button text says what happens. Under it: "Sends your code to be reviewed. 7 of 10 free reviews left this month." |
+| 2. Ask | Get feedback on my code | Clicks "Review with AI". Or uses "Review last submission" in the popup | Injected button. Popup fallback | Is my code sent now? Does it count against a limit? | Cautious | Fear that code is sent without a click | Button text says what happens. Under it: "Sends your code to be reviewed. 7 of 10 reviews left this month." |
 | 3. Wait | See progress | Waits in a new dashboard tab | Review page, loading state | Is it stuck? | Impatient | A long wait with no status | Show a loading state in the new tab at once. Time out with a retry |
 | 4a. Read, Accepted | Learn how to improve | Reads pattern, complexity, cleaner approach, interview line, score | Review card, full mode | Is the score fair? Can I say this in an interview? | Proud, then curious | AI text may be wrong | Label "Written by AI. It can be wrong." Render as plain text |
 | 4b. Read, Wrong Answer or TLE | Find my bug without the answer | Reads the hint | Review card, hint mode | Why is it wrong? | Stuck, then helped | A hint that gives the solution takes away the learning | The card points to the place and asks a question. No code, no fix, no score |
@@ -141,14 +141,16 @@ All screens are in the [prototype](design/prototype.html). The tab number is the
 | S3 | Diagnosis | v2.0 | 2 Diagnosis | Paragraph ready · No paragraph yet · Paragraph failed · No username · Loading skeleton · Load error (reuse `LoadError`). Per topic: Strength, Steady, Gap, Not enough data |
 | S4 | LeetCode username (Settings card) | v2.0 | 3 LeetCode username | Empty · Saved with last import · Importing · Username not found · Profile private · Import failed, retry · Confirm removal |
 | S5 | Review card, full mode | v2.1 | 4 Review card | Loading · Ready · Failed (no count against the limit) |
-| S6 | Review card, hint mode | v2.1 | 4 Review card (hint) | Same as S5. No cleaner approach, no complexity, no score |
+| S6 | Review card, hint mode | v2.1 | 4 Review card (hint) | Same states as S5. Shows only where to look and a question. No pattern name, no complexity, no cleaner approach, no score, no interview line (Q5) |
 | S7 | Reviews list | v2.1 | 4 Review card (below) | Empty · List · Delete confirm |
 | S8 | Monthly limit | v2.1 | 5 Monthly limit | Under the limit (shows remaining) · Limit reached on the site button, in the popup, and as a note on the Reviews page |
 
 ### Diagnosis rules shown in the prototype (sample only)
 
-- Strength: solved is at least 60% of the catalog for the topic and the topic is not stale.
-- Gap: solved is below 35%, or the last practice is more than 30 days ago.
+- Strength: solved is at least 60% of the catalog for the topic.
+- Steady: everything in between.
+- Gap: solved is below 35% of the catalog. The date is not used.
+- Stale note: when a date is known and is more than 30 days old, the date cell adds "Not practiced for a while". It is a note, not a status (Q4).
 - Not enough data (date): no accepted problem in the last 20 and nothing tracked by the extension. The topic still shows its solved count, which comes from the profile.
 - The real thresholds belong to #323 and the v2.0 spec. These numbers only make the prototype look real.
 
@@ -169,12 +171,14 @@ Existing open points that this design touches are marked with their discovery nu
 | Q1 | **Sidebar order and names.** Is Dashboard, Diagnosis, Reviews, Settings right? Should "Diagnosis" be called "Study plan" or "Skills"? | Keep "Diagnosis": it is the word used in D9. |
 | Q2 | **Landing page after sign-in.** Dashboard (as today) or Diagnosis? | Dashboard. It is the daily answer. Diagnosis is weekly. |
 | Q3 | **Honest "not enough data".** Is it acceptable that many topics have no date on day one? The alternative is to show the oldest known date or hide the column. | Accept. Both alternatives would show a wrong date. |
-| Q4 | **When does a topic with no date count as a gap?** The prototype uses only the solved share and the date when known. | Use the share only. Do not call a topic stale without a date. |
-| Q5 | **Hint mode: score and "interview line".** The prototype shows no score and no interview line for a hint. Is that right? | Yes. A score on a failed run would mislead. |
+| Q4 | **Does the date change a topic's status?** The prototype sets Strength, Steady and Gap from the solved share only. A known date older than 30 days adds a "Not practiced for a while" note. With no date, nothing is said about staleness. | Share only for the status. Date as a note. |
+| Q5 | **What may hint mode show (D14)?** The prototype shows only "where to look" and one question. It shows no pattern name, no complexity, no cleaner approach, no score and no interview line. Naming the pattern can give away the solution. Is this the right limit? | Yes. Show nothing that names the technique or the fix. |
 | Q6 | **Where does a hint-mode review end?** Next step says "submit again, then ask for a full review". Does the full review count as a second review against the 10? | Yes, each stored review counts (O2). |
 | Q7 | **Limit date.** The prototype shows "Jan 1, 2027" for a calendar month in UTC, in the viewer's time zone (O1). Confirm. | Calendar month, UTC. |
 | Q8 | **Next step from Diagnosis.** Should a gap link to a list of problems for that topic (from the catalog)? It helps the "Decide" phase but is more work and more catalog terms (O11). | Not in v2.0. Revisit after real use. |
 | Q9 | **Setting for AI review (O4).** Should review have its own on/off switch in Settings? The prototype has none yet. | Yes, add a card in v2.1. Not drawn here. |
 | Q10 | **Consent (O7).** The prototype has no consent step before the first AI use. Where does it go? | A one-time notice on first use of each AI feature. Needs a screen in the v2.0 and v2.1 specs. |
-| Q11 | **Remaining count.** Show "7 of 10 free reviews left" next to the button? It adds clarity but makes the limit more visible. | Show it. It prevents surprise. |
+| Q11 | **Remaining count.** Show "7 of 10 reviews left" next to the button? It adds clarity but makes the limit more visible. | Show it. It prevents surprise. |
 | Q12 | **Marketing voice.** The voice page forbids "coach" and "AI-powered". Do v2 posts and the landing page keep that rule? | Product-owner decision. Not part of this issue. |
+| O6 | **Import refresh (discovery O6, undecided).** The prototype has an "Import again" button, which assumes a manual refresh. A periodic refresh is also possible. S1 and the v2.0 spec decide. | Decide from the S1 limits. The button is a placeholder. |
+| O10 | **Weekly paragraph timing (discovery O10, undecided).** The prototype does not say when the summary is written. A fixed weekday, or the first view after 7 days, are both open. | The tech lead recommends the first view after 7 days (no scheduler). Not decided. |

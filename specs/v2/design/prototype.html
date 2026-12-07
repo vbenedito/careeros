@@ -120,6 +120,8 @@ ul { padding: 0; list-style: none; }
 .grid3 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
 .big { font-size: 1.875rem; font-weight: 600; }
 
+.skel { background: var(--muted); border-radius: var(--radius-md); height: 1rem; }
+.tab:disabled, .btn:disabled { opacity: 0.5; border-style: dashed; }
 .btn-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 .btn-outline { background: transparent; }
 .btn-ghost { border-color: transparent; }
@@ -128,7 +130,7 @@ ul { padding: 0; list-style: none; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .seg { display: inline-flex; background: var(--muted); border-radius: var(--radius-md); padding: 2px; }
 .seg button { border: 0; background: transparent; padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: var(--radius-sm); color: var(--muted-foreground); }
-.seg button[aria-pressed="true"] { background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 15%, transparent); }
+.seg button[aria-pressed="true"] { background: var(--background); color: var(--foreground); border: 1px solid var(--border); }
 
 .field { display: flex; flex-direction: column; gap: 0.375rem; }
 .field input { border: 1px solid var(--input); background: var(--background); color: var(--foreground);
@@ -175,7 +177,7 @@ dl.facts dd { margin: 0; white-space: pre-wrap; }
 </div>
 
 <div class="tabs" role="tablist" aria-label="Screens" id="tabs"></div>
-<div class="stage" id="stage"></div>
+<div class="stage" id="stage" role="tabpanel" tabindex="0"></div>
 
 <script>
 "use strict";
@@ -194,8 +196,8 @@ const TOPICS = [
 // Sample rule only. The v2.0 spec sets the real thresholds (issue #323).
 function statusOf(t) {
   const share = t.solved / t.total;
-  if (share >= 0.6 && (t.last === null || t.last.days <= 30)) return "strength";
-  if (share < 0.35 || (t.last && t.last.days > 30)) return "gap";
+  if (share >= 0.6) return "strength";
+  if (share < 0.35) return "gap";
   return "steady";
 }
 // AI text is untrusted. It is always written with textContent, never innerHTML (D23).
@@ -214,8 +216,8 @@ const REVIEW_FULL = {
 const REVIEW_HINT = {
   problem: "Longest Substring Without Repeating Characters", site: "neetcode.io", status: "Wrong Answer", language: "Python", runtime: "n/a",
   pattern: "Sliding window",
-  where: "Look at the line where you move the left pointer. It runs only when you see a repeat, but it can move the pointer backwards.",
-  hint: "Ask yourself: can the left pointer ever go left? Try the input \"abba\" by hand and write down both pointers at each step.",
+  where: "Look at how the window changes when a character repeats.",
+  hint: "Try the input \"abba\" by hand. What do both window ends point to after each step?",
   next: "Fix the issue, then submit again. If the result is Accepted, you can ask for a full review.",
 };
 
@@ -243,7 +245,7 @@ function shell(active, title, body, opts = {}) {
   const side = el("nav", { class: "sidebar", "aria-label": "Main" },
     el("div", { class: "brand" }, "CareerOS"),
     items.map(([id, label]) => el("a", { class: "nav-item", href: "#", "aria-current": id === active ? "page" : null, onclick: (e) => e.preventDefault() },
-      label, id === "diagnosis" ? el("span", { class: "pill" }, "New") : "")),
+      label)),
     el("div", { class: "spacer" }),
     el("div", { class: "nav-sep" }, "demo@example.com"));
   return el("div", { class: "frame" }, side,
@@ -251,7 +253,7 @@ function shell(active, title, body, opts = {}) {
 }
 
 /* ---------- screens ---------- */
-const state = { tab: "nav", reviewsLive: false, diag: "full", review: "full", username: "saved", limit: "button" };
+const state = { tab: "nav", reviewsLive: false, diag: "full", review: "full", username: "saved", limit: "button", confirmDel: false, listEmpty: false };
 
 const SCREENS = {
   nav() {
@@ -277,19 +279,29 @@ const SCREENS = {
   diagnosis() {
     const mode = state.diag;
     const noUser = mode === "nouser";
-    const body = [];
-    body.push(el("div", { class: "row" }, el("span", { class: "muted xs" }, "State:"),
-      seg("Diagnosis state", [["full", "Paragraph ready"], ["nopara", "No paragraph yet"], ["nouser", "No username"], ["error", "Paragraph failed"]], mode, (v) => { state.diag = v; render(); })));
+    const stateSeg = () => el("div", { class: "row" }, el("span", { class: "muted xs" }, "State:"),
+      seg("Diagnosis state", [["full", "Paragraph ready"], ["nopara", "No paragraph yet"], ["nouser", "No username"], ["error", "Paragraph failed"], ["loading", "Loading"], ["loaderror", "Load error"]], mode, (v) => { state.diag = v; render(); }));
+    const body = [stateSeg()];
     if (noUser) {
       body.push(card("Add your LeetCode username", el("p", {}, "CareerOS can read your public LeetCode profile to see how many problems you solved per topic."),
         el("p", { class: "muted" }, "Until then, the diagnosis uses only the problems tracked from now on."),
         el("div", { class: "row" }, el("button", { class: "tab btn-primary", type: "button" }, "Add username in Settings"))));
     }
+    if (mode === "loading") {
+      return shell("diagnosis", "Diagnosis", [stateSeg(), el("p", { role: "status", class: "sr-only" }, "Loading your diagnosis…"),
+        card(null, el("div", { class: "skel", style: "width:9rem" }), el("div", { class: "skel", style: "height:4rem" })),
+        card(null, ...[1, 2, 3, 4].map(() => el("div", { class: "skel", style: "height:2rem" })))], { reviewsLive: state.reviewsLive });
+    }
+    if (mode === "loaderror") {
+      return shell("diagnosis", "Diagnosis", [stateSeg(), card("Couldn't load your diagnosis",
+        el("p", { role: "alert" }, "The connection to the server failed. Your tracked time is safe. Try again in a moment."),
+        el("button", { class: "tab btn-outline", type: "button", style: "align-self:flex-start" }, "Try again"))], { reviewsLive: state.reviewsLive });
+    }
     // weekly paragraph
     const paraBody = [];
     if (noUser || mode === "nopara") {
       paraBody.push(el("p", {}, "Your first weekly summary is not ready yet."),
-        el("p", { class: "muted" }, noUser ? "It needs some study data first. The numbers below still work." : "It is written the first time you open this page 7 days after the last one. The numbers below do not need it."));
+        el("p", { class: "muted" }, noUser ? "It needs some study data first. The numbers below still work." : "When the summary is written is not decided (O10). The numbers below do not need it."));
     } else if (mode === "error") {
       paraBody.push(el("p", { role: "alert" }, "Couldn't write this week's summary. The numbers below are not affected. It will try again the next time you open this page."));
     } else {
@@ -304,7 +316,7 @@ const SCREENS = {
       const label = { strength: "Strength", gap: "Gap", steady: "Steady", unknown: "Not enough data" }[st];
       const cls = { strength: "s", gap: "g", steady: "", unknown: "u" }[st];
       const last = t.last
-        ? el("span", { class: "tabular" }, `${t.last.days} days ago`, el("br"), el("span", { class: "muted xs" }, t.last.src))
+        ? el("span", { class: "tabular" }, `${t.last.days} days ago`, el("br"), el("span", { class: "muted xs" }, t.last.src + (t.last.days > 30 ? ". Not practiced for a while" : "")))
         : el("span", {}, "Not enough data", el("br"), el("span", { class: "muted xs" }, "No recent accepted problem, nothing tracked"));
       return el("li", { class: "topic" },
         el("span", {}, t.name),
@@ -327,18 +339,21 @@ const SCREENS = {
     const saved = state.username === "saved";
     const body = [
       el("div", { class: "row" }, el("span", { class: "muted xs" }, "State:"),
-        seg("Username state", [["empty", "Empty"], ["saved", "Saved"], ["notfound", "Not found"], ["private", "Profile private"]], state.username, (v) => { state.username = v; render(); })),
+        seg("Username state", [["empty", "Empty"], ["importing", "Importing"], ["saved", "Saved"], ["notfound", "Not found"], ["private", "Profile private"], ["importfailed", "Import failed"]], state.username, (v) => { state.username = v; render(); })),
       card("LeetCode username",
         el("p", { class: "muted" }, "CareerOS reads your public LeetCode profile to count solved problems per topic. It does not need your password. It cannot see private profiles."),
         el("div", { class: "field" },
           el("label", { for: "lc-user" }, "Username"),
           el("input", { id: "lc-user", value: state.username === "empty" ? "" : "sample_user", autocomplete: "off" })),
         state.username === "notfound" ? el("p", { role: "alert" }, "We couldn't find this username on LeetCode. Check the spelling and try again.") : "",
+        state.username === "importing" ? el("p", { role: "status" }, "Importing your public profile. This can take a few seconds.") : "",
+        state.username === "importfailed" ? el("div", { role: "alert", class: "row" }, el("span", {}, "Couldn't import your profile. Nothing was changed. Try again in a moment."), el("button", { class: "tab btn-outline btn-sm", type: "button" }, "Try again")) : "",
         state.username === "private" ? el("p", { role: "alert" }, "This profile is private, so we can't read it. Make your LeetCode profile public, then import again.") : "",
         saved ? el("p", { class: "muted xs" }, "Last import: Dec 7, 2026. 114 solved problems found. The import sees solved counts per topic, but only your last 20 accepted problems have dates.") : "",
         el("p", { class: "muted xs" }, "Anyone can type any public username. We don't verify that it is yours."),
         el("div", { class: "row" },
           el("button", { class: "tab btn-primary", type: "button" }, saved ? "Import again" : "Save and import"),
+          saved ? el("span", { class: "muted xs" }, "Placeholder. Whether the import is refreshed by hand or by itself is not decided (O6).") : "",
           saved ? el("button", { class: "tab btn-destructive-ghost", type: "button", onclick: () => { state.username = "removing"; render(); } }, "Remove username and imported data") : ""))
     ];
     if (state.username === "removing") {
@@ -346,7 +361,7 @@ const SCREENS = {
         el("p", {}, "Remove username and delete the imported data?"),
         el("p", { class: "muted" }, "This deletes the solved counts and dates imported from LeetCode. Your tracked study time stays."),
         el("div", { class: "row" },
-          el("button", { class: "tab", style: "background:var(--destructive);color:var(--background);border-color:var(--destructive)", type: "button", onclick: () => { state.username = "empty"; render(); } }, "Delete imported data"),
+          el("button", { class: "tab", style: "background:var(--destructive);color:var(--destructive-foreground);border-color:var(--destructive)", type: "button", onclick: () => { state.username = "empty"; render(); } }, "Delete imported data"),
           el("button", { class: "tab", type: "button", onclick: () => { state.username = "saved"; render(); } }, "Keep it"))));
     }
     return shell("settings", "Settings", body, { reviewsLive: state.reviewsLive });
@@ -354,12 +369,28 @@ const SCREENS = {
 
   review() {
     const hint = state.review === "hint";
+    if (state.review === "loading" || state.review === "failed") {
+      const pick = el("div", { class: "row" }, el("span", { class: "muted xs" }, "Mode:"),
+        seg("Review mode", [["full", "Accepted: full review"], ["hint", "Wrong Answer or TLE: hint"], ["loading", "Loading"], ["failed", "Failed"]], state.review, (v) => { state.review = v; render(); }));
+      const inner = state.review === "loading"
+        ? card("Writing your review…", el("p", { role: "status" }, "This can take up to a minute. You can leave this tab open."),
+            el("div", { class: "skel", style: "height:3rem" }), el("div", { class: "skel", style: "height:3rem" }))
+        : card("Couldn't write the review", el("p", { role: "alert" }, "Something went wrong on our side. This did not count against your reviews (open question O2)."),
+            el("button", { class: "tab btn-outline", type: "button", style: "align-self:flex-start" }, "Try again"));
+      return shell("reviews", "Review", [pick, inner], { reviewsLive: true });
+    }
     const r = hint ? REVIEW_HINT : REVIEW_FULL;
     const head = card(null,
       el("div", { class: "row", style: "justify-content:space-between" },
         el("div", {}, el("h2", { class: "section", style: "margin:0" }, r.problem),
           el("p", { class: "muted xs" }, `${r.site} · ${r.status} · ${r.language} · ${r.runtime} · Dec 7, 2026`)),
-        el("button", { class: "tab btn-destructive-ghost", type: "button" }, "Delete this review")));
+        el("button", { class: "tab btn-destructive-ghost", type: "button", onclick: () => { state.confirmDel = true; render(); } }, "Delete this review")));
+    const confirm = state.confirmDel ? el("div", { class: "alert danger", role: "alertdialog", "aria-label": "Confirm delete" },
+      el("p", {}, "Delete this review?"),
+      el("p", { class: "muted" }, "This deletes the review and the code that was stored with it. It can't be undone. It does not give back a review to your monthly count."),
+      el("div", { class: "row" },
+        el("button", { class: "tab", style: "background:var(--destructive);color:var(--destructive-foreground);border-color:var(--destructive)", type: "button", onclick: () => { state.confirmDel = false; state.listEmpty = true; render(); } }, "Delete review"),
+        el("button", { class: "tab", type: "button", onclick: () => { state.confirmDel = false; render(); } }, "Keep it"))) : "";
     let detail;
     if (!hint) {
       detail = card("Review",
@@ -374,29 +405,29 @@ const SCREENS = {
         el("p", { class: "muted xs" }, "Written by AI. It can be wrong. Shown as plain text."));
     } else {
       detail = card("Hint",
-        el("div", { class: "alert info", role: "note" }, "This is a hint, not a solution. Your submission was not accepted, so we point to the issue and do not show a fix."),
+        el("div", { class: "alert info", role: "note" }, "This is a hint, not a solution. Your submission was not accepted, so we only point to where to look. Open question Q5: what may a hint show?"),
         el("dl", { class: "facts" },
-          el("dt", {}, "Pattern"), el("dd", { id: "r-pattern" }),
           el("dt", {}, "Where to look"), el("dd", { id: "r-where" }),
           el("dt", {}, "A question to try"), el("dd", { id: "r-hint" }),
           el("dt", {}, "Next step"), el("dd", { id: "r-next" })),
         el("p", { class: "muted xs" }, "No score for a submission that is not accepted. Written by AI. Shown as plain text."));
     }
+    const rowsData = state.listEmpty ? [] : [["Two Sum", "Accepted", "4 of 5"], ["Longest Substring Without Repeating Characters", "Wrong Answer", "Hint"], ["Merge Intervals", "Accepted", "3 of 5"]];
     const list = card("Reviews",
-      el("ul", {}, [["Two Sum", "Accepted", "4 of 5"], ["Longest Substring Without Repeating Characters", "Wrong Answer", "Hint"], ["Merge Intervals", "Accepted", "3 of 5"]].map((x) =>
+      seg("List state", [[false, "With reviews"], [true, "Empty"]], state.listEmpty, (v) => { state.listEmpty = v; render(); }),
+      rowsData.length ? el("ul", {}, rowsData.map((x) =>
         el("li", { class: "row", style: "justify-content:space-between;border-top:1px solid var(--border);padding:.5rem 0" },
-          el("span", {}, x[0]), el("span", { class: "muted xs" }, `${x[1]} · ${x[2]}`)))),
-      el("p", { class: "muted xs" }, "Empty state: \"No reviews yet. After you submit a solution on LeetCode or NeetCode, choose Review with AI.\""));
+          el("span", {}, x[0]), el("span", { class: "muted xs" }, `${x[1]} · ${x[2]}`))))
+      : el("p", { class: "muted" }, "No reviews yet. After you submit a solution on LeetCode or NeetCode, choose Review with AI."));
     const body = [
       el("div", { class: "row" }, el("span", { class: "muted xs" }, "Mode:"),
-        seg("Review mode", [["full", "Accepted: full review"], ["hint", "Wrong Answer or TLE: hint"]], state.review, (v) => { state.review = v; render(); })),
-      head, detail, list];
+        seg("Review mode", [["full", "Accepted: full review"], ["hint", "Wrong Answer or TLE: hint"], ["loading", "Loading"], ["failed", "Failed"]], state.review, (v) => { state.review = v; render(); })),
+      head, confirm, detail, list];
     return { node: shell("reviews", hint ? "Review: hint" : "Review", body, { reviewsLive: true }),
       after() {
         const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
-        set("r-pattern", r.pattern);
         if (hint) { set("r-where", r.where); set("r-hint", r.hint); set("r-next", r.next); }
-        else { set("r-time", r.time); set("r-space", r.space); set("r-cleaner", r.cleaner); set("r-interview", r.interview); }
+        else { set("r-pattern", r.pattern); set("r-time", r.time); set("r-space", r.space); set("r-cleaner", r.cleaner); set("r-interview", r.interview); }
       } };
   },
 
@@ -409,7 +440,7 @@ const SCREENS = {
         st === "button"
           ? el("button", { class: "tab btn-primary", type: "button" }, "Review with AI")
           : el("button", { class: "tab", type: "button", disabled: true, "aria-describedby": "limit-why" }, "Monthly limit reached, resets on Jan 1, 2027")),
-      st === "button" ? el("span", { class: "muted xs" }, "7 of 10 free reviews left this month.") : el("span", { id: "limit-why", class: "muted xs" }, "Your 10 free reviews this month are used."));
+      st === "button" ? el("span", { class: "muted xs" }, "7 of 10 reviews left this month.") : el("span", { id: "limit-why", class: "muted xs" }, "You have used 10 of 10 reviews this month."));
     const popup = el("div", { class: "mock-site", style: "max-width:18rem" },
       el("span", { class: "muted xs" }, "Extension popup, fallback (sample)"),
       el("button", { class: "tab", type: "button", disabled: st !== "button" }, st === "button" ? "Review last submission" : "Monthly limit reached, resets on Jan 1, 2027"));
@@ -428,13 +459,22 @@ const TABS = [["nav", "1 Navigation"], ["diagnosis", "2 Diagnosis"], ["username"
 
 function render() {
   const tabs = document.getElementById("tabs");
-  tabs.replaceChildren(...TABS.map(([id, label]) => el("button", { class: "tab", role: "tab", type: "button", "aria-selected": String(id === state.tab), onclick: () => { state.tab = id; render(); } }, label)));
+  const stage = document.getElementById("stage");
+  tabs.replaceChildren(...TABS.map(([id, label]) => el("button", { class: "tab", role: "tab", id: "tab-" + id, type: "button", "aria-controls": "stage",
+    "aria-selected": String(id === state.tab), tabindex: id === state.tab ? "0" : "-1", onclick: () => { state.tab = id; render(); } }, label)));
+  stage.setAttribute("aria-labelledby", "tab-" + state.tab);
   const out = SCREENS[state.tab]();
   const node = out instanceof Node ? out : out.node;
-  const stage = document.getElementById("stage");
   stage.replaceChildren(node);
   if (out.after) out.after();
 }
+
+document.getElementById("tabs").addEventListener("keydown", (e) => {
+  const ids = TABS.map((t) => t[0]); const i = ids.indexOf(state.tab);
+  const next = { ArrowRight: (i + 1) % ids.length, ArrowLeft: (i + ids.length - 1) % ids.length, Home: 0, End: ids.length - 1 }[e.key];
+  if (next === undefined) return;
+  e.preventDefault(); state.tab = ids[next]; render(); document.getElementById("tab-" + state.tab).focus();
+});
 
 function setTheme(dark) {
   document.documentElement.className = dark ? "dark" : "light";
