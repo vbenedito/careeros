@@ -17,7 +17,7 @@ import { cronLines, POST_DAYS, POST_TIMEZONE } from "../../packages/shared/src/p
 import { BOT_LOGIN } from "./approval.ts";
 import { runAutoMerge } from "./automerge-run.ts";
 import { parseCli } from "./cli.ts";
-import { runDaily, SCHEDULER_WORKFLOW } from "./daily.ts";
+import { type DailySecrets, runDaily, SCHEDULER_WORKFLOW } from "./daily.ts";
 import { GitHubClient } from "./github.ts";
 import { InstagramClient } from "./instagram.ts";
 import { errorInfo, mask } from "./mask.ts";
@@ -49,6 +49,22 @@ function tiktokClient(env: Record<string, string | undefined>, repo: string): Ti
     secrets: new GhSecretWriter({ repo, token: env.OPS_SECRETS_PAT ?? "" }),
     mask: (value) => mask(value, out),
   });
+}
+
+/** PST-23: what the daily steps may read from the environment (never printed). */
+function dailySecrets(env: Record<string, string | undefined>): DailySecrets {
+  return {
+    igAccessToken: env.IG_ACCESS_TOKEN,
+    metaAppId: env.META_APP_ID,
+    metaAppSecret: env.META_APP_SECRET,
+    ytClientId: env.YT_CLIENT_ID,
+    ytClientSecret: env.YT_CLIENT_SECRET,
+    ytRefreshToken: env.YT_REFRESH_TOKEN,
+    opsPat: env.OPS_SECRETS_PAT,
+    tiktokClientKey: env.TIKTOK_CLIENT_KEY,
+    tiktokClientSecret: env.TIKTOK_CLIENT_SECRET,
+    tiktokRefreshToken: env.TIKTOK_REFRESH_TOKEN,
+  };
 }
 
 async function main(
@@ -101,18 +117,7 @@ async function main(
       workflowText,
       now: args.now,
       postTime: args.postTime,
-      secrets: {
-        igAccessToken: env.IG_ACCESS_TOKEN,
-        metaAppId: env.META_APP_ID,
-        metaAppSecret: env.META_APP_SECRET,
-        ytClientId: env.YT_CLIENT_ID,
-        ytClientSecret: env.YT_CLIENT_SECRET,
-        ytRefreshToken: env.YT_REFRESH_TOKEN,
-        opsPat: env.OPS_SECRETS_PAT,
-        tiktokClientKey: env.TIKTOK_CLIENT_KEY,
-        tiktokClientSecret: env.TIKTOK_CLIENT_SECRET,
-        tiktokRefreshToken: env.TIKTOK_REFRESH_TOKEN,
-      },
+      secrets: dailySecrets(env),
       dryRun: args.dryRun,
       out,
     });
@@ -134,6 +139,10 @@ async function main(
       clientSecret: secret("YT_CLIENT_SECRET"),
       refreshToken: secret("YT_REFRESH_TOKEN"),
     });
+    // PST-11: every run reconciles first, so it also needs what the daily steps read.
+    const workflowText = await readFile(join(args.opsDir, SCHEDULER_WORKFLOW), "utf8").catch(
+      () => null,
+    );
     const report = await runScheduler({
       gh,
       store: new GitStateStore(args.opsDir),
@@ -148,6 +157,7 @@ async function main(
       clock: args.nowGiven ? () => args.now : () => new Date(),
       dryRun: args.dryRun,
       out,
+      daily: { fetch: globalThis.fetch, workflowText, secrets: dailySecrets(env) },
     });
     if (args.dryRun) out("dry run: nothing was written or published");
     return report.failures > 0 || report.errors > 0 ? 1 : 0;

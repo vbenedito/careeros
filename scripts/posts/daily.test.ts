@@ -162,6 +162,7 @@ describe("PST-22.1 Instagram token check", () => {
     expect(JSON.parse(store.tokensText ?? "{}")).toEqual({
       schema: 1,
       checked_on: "2026-11-27",
+      daily_on: "2026-11-27",
       instagram: { ok: true, expires_on: null },
       youtube: { ok: true },
     });
@@ -217,6 +218,7 @@ describe("PST-22 YouTube token check", () => {
     await run();
     expect(must(gh.issues[0]).body).toContain("http_status=400, code=invalid_grant");
     gh.issues = [];
+    store.tokensText = null; // a new day: the once-a-day steps run again (PST-11)
     net.refresh.status = 200;
     net.channelsStatus = 403;
     await run();
@@ -239,6 +241,7 @@ describe("PST-23 the PAT expiry", () => {
     await run({ secrets: { ...secretsAll(), opsPat: KEYS.pat } });
     expect(gh.issues).toEqual([]);
     log = [];
+    store.tokensText = null; // a new day: the once-a-day steps run again (PST-11)
     const report = await run();
     expect(log.join("\n")).toContain("OPS_SECRETS_PAT is not set");
     expect(report.errors).toBe(0);
@@ -566,6 +569,49 @@ describe("PST-11 cancelled runs (acceptance 10)", () => {
     const writes = gh.writes.length;
     await run();
     expect(gh.writes).toHaveLength(writes);
+  });
+});
+
+describe("PST-11 and PST-23 the once-a-day marker", () => {
+  it("PST-11 PST-23 a second daily run on the same day does the daily steps no more; a new day does", async () => {
+    await run();
+    expect(JSON.parse(store.tokensText ?? "{}").daily_on).toBe("2026-11-27");
+    const commits = [...store.commits];
+    const calls = net.calls.length;
+    await run();
+    expect(store.commits).toEqual(commits);
+    expect(net.calls).toHaveLength(calls);
+    await run({ now: new Date(NOW.getTime() + DAY) });
+    expect(net.calls.length).toBeGreaterThan(calls);
+    expect(JSON.parse(store.tokensText ?? "{}").daily_on).toBe("2026-11-28");
+  });
+  it("PST-11 a daily run that is only a dry run leaves no marker", async () => {
+    await run({ dryRun: true });
+    expect(store.tokensText).toBeNull();
+  });
+});
+
+describe("PST-15 and PST-12 ai_label in the daily job", () => {
+  it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, keeps the status and never repeats", async () => {
+    const record = makeRecord({ ai_label: true });
+    await run({}, record);
+    expect(gh.issues.map((i) => i.title).sort()).toEqual([
+      `Post reminder: ${STEM} (instagram)`,
+      `Post reminder: ${STEM} (youtube)`,
+    ]);
+    expect(await store.read(STEM)).toBeNull();
+    const writes = gh.writes.length;
+    store.tokensText = null; // a new day
+    await run({}, record);
+    expect(gh.writes).toHaveLength(writes);
+  });
+  it("PST-17 PST-15 a published platform needs no reminder", async () => {
+    await store.write(STEM, {
+      schema: 1,
+      platforms: { instagram: published("2026-11-26T22:05:00Z") },
+    });
+    await run({}, makeRecord({ ai_label: true }));
+    expect(gh.issues.map((i) => i.title)).toEqual([`Post reminder: ${STEM} (youtube)`]);
   });
 });
 

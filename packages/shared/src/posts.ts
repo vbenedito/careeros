@@ -161,6 +161,8 @@ export const PostTokensSchema = z
   .object({
     schema: z.literal(POSTS_SCHEMA_VERSION),
     checked_on: z.iso.date(),
+    /** PST-11, PST-23: the `POST_TIMEZONE` date on which the once-a-day steps last ran (a date only). */
+    daily_on: z.iso.date().optional(),
     instagram: z
       .object({ ok: z.boolean(), expires_on: z.iso.date().nullable() })
       .strict()

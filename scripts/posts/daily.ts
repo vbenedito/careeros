@@ -38,8 +38,10 @@ import {
   AUTOMATIC_PLATFORMS,
   blank,
   closeTiktokReminder,
+  ensureReminder,
   ensureTiktokReminder,
   type RecordFile,
+  reminderPlatforms,
 } from "./scheduler.ts";
 import { SecretWriteError } from "./secrets.ts";
 import { emptyState, StatePushError, type StateStore } from "./state.ts";
@@ -97,6 +99,11 @@ export interface DailyDeps {
   secrets: DailySecrets;
   dryRun: boolean;
   out: Out;
+  /**
+   * True when the caller (the scheduler, PST-11) already ran the always-on reconcile steps
+   * (cancelled runs, missing reminders) in this run, so they are not repeated.
+   */
+  reconciled?: boolean;
 }
 
 export interface DailyReport {
@@ -129,22 +136,16 @@ export function extractCronLines(yaml: string): string[] {
 
 type StateEntry = NonNullable<PostState["platforms"][PostPlatform]>;
 
-interface Rec {
+export interface Rec {
   file: RecordFile;
   record: PostRecord;
   stem: string;
 }
 
-export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
-  const report: DailyReport = { lines: [], opened: 0, errors: 0 };
-  const say = (line: string): void => {
-    report.lines.push(line);
-    deps.out(line);
-  };
-  const d = deps;
-
+/** The valid records, sorted by path; `say` hears about an invalid file. */
+export function parseRecords(files: readonly RecordFile[], say: (line: string) => void): Rec[] {
   const records: Rec[] = [];
-  for (const file of [...d.files].sort((a, b) => a.path.localeCompare(b.path))) {
+  for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
     let data: unknown = null;
     try {
       data = JSON.parse(file.text);
@@ -158,25 +159,67 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
     }
     records.push({ file, record: parsed.data, stem: recordStem(parsed.data) });
   }
+  return records;
+}
 
-  /** Opens or finds one issue; counts the new ones. In a dry run nothing is written. */
-  const raise = async (what: string, input: EnsureIssue): Promise<void> => {
+export type Raise = (what: string, input: EnsureIssue) => Promise<void>;
+export type Say = (line: string) => void;
+
+/** Opens or finds one issue; `onNew` hears about each new one. In a dry run nothing is written. */
+export function makeRaise(d: Pick<DailyDeps, "gh" | "dryRun">, say: Say, onNew: () => void): Raise {
+  return async (what, input) => {
     say(`${what}: ${d.dryRun ? "would open" : "alert"} "${input.title}"`);
     if (d.dryRun) return;
     const result = await ensureIssue(d.gh, input);
-    if (result.created) report.opened++;
+    if (result.created) onNew();
   };
+}
 
-  const steps: [string, () => Promise<void>][] = [
-    ["tokens", () => tokenChecks(d, report, say, raise)],
-    ["missed-slots", () => missedSlots(d, records, report, say)],
-    ["cron-coverage", () => cronCoverage(d, say)],
-    ["trust", () => trustChecks(d, say, raise)],
-    ["cancelled-runs", () => cancelledRuns(d, say, raise)],
-    ["verification", () => verification(d, records, say, raise)],
-    ["tiktok-status", () => tiktokStatus(d, records, report, say)],
-    ["unmerged-records", () => unmerged(d, say)],
-  ];
+/** The `POST_TIMEZONE` date of the daily marker (PST-11, PST-23). */
+export const dailyDate = (now: Date): string => localDate(now, POST_TIMEZONE);
+
+export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
+  const report: DailyReport = { lines: [], opened: 0, errors: 0 };
+  const say = (line: string): void => {
+    report.lines.push(line);
+    deps.out(line);
+  };
+  const d = deps;
+
+  const records = parseRecords(d.files, say);
+  const raise = makeRaise(d, say, () => {
+    report.opened++;
+  });
+
+  // PST-11: the daily steps run once a day, whoever runs first (this job or a scheduler run).
+  const today = dailyDate(d.now);
+  const done = !d.dryRun && (await d.store.readTokens().catch(() => null))?.daily_on === today;
+  if (done) say("daily: the daily steps already ran today");
+
+  // Always (idempotent, cheap): the reconcile of PST-11. Then the once-a-day steps (PST-23).
+  const steps: [string, () => Promise<void>][] = d.reconciled
+    ? []
+    : [
+        [
+          "reminders",
+          async () => {
+            report.opened += await missingReminders(d, records, say);
+          },
+        ],
+        ["cancelled-runs", () => cancelledRuns(d, say, raise)],
+      ];
+  if (!done) {
+    steps.push(
+      ["tokens", () => tokenChecks(d, report, say, raise)],
+      ["missed-slots", () => missedSlots(d, records, report, say)],
+      ["cron-coverage", () => cronCoverage(d, say)],
+      ["trust", () => trustChecks(d, say, raise)],
+      ["verification", () => verification(d, records, say, raise)],
+      ["tiktok-status", () => tiktokStatus(d, records, report, say)],
+      ["unmerged-records", () => unmerged(d, say)],
+    );
+    if (!d.dryRun) steps.push(["daily-marker", () => markDailyDone(d, today)]);
+  }
   for (const [name, run] of steps) {
     try {
       await run();
@@ -194,9 +237,6 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
   }
   return report;
 }
-
-type Raise = (what: string, input: EnsureIssue) => Promise<void>;
-type Say = (line: string) => void;
 
 const lines = (...parts: (string | null)[]): string => parts.filter((p) => p !== null).join("\n");
 
@@ -664,7 +704,11 @@ async function trustChecks(d: DailyDeps, say: Say, raise: Raise): Promise<void> 
 
 // --- f. cancelled runs (PST-11) ----------------------------------------------------------------
 
-async function cancelledRuns(d: DailyDeps, say: Say, raise: Raise): Promise<void> {
+export async function cancelledRuns(
+  d: Pick<DailyDeps, "gh" | "now">,
+  say: Say,
+  raise: Raise,
+): Promise<void> {
   const oldest = d.now.getTime() - CANCELLED_LOOKBACK_DAYS * DAY_MS;
   for (const file of WATCHED_WORKFLOWS) {
     for (const run of await d.gh.listWorkflowRuns(file)) {
@@ -685,6 +729,47 @@ async function cancelledRuns(d: DailyDeps, say: Say, raise: Raise): Promise<void
     }
   }
   say("runs: checked");
+}
+
+// --- f2. missing reminders (PST-11, PST-15, PST-17) --------------------------------------------
+
+/**
+ * Opens the reminder issue of every platform in reminder mode that has none (one per stem and
+ * platform, PST-24; a closed one is not opened again). A platform that is already published,
+ * skipped or failed needs none. Today only the PST-15 `ai_label` fallback is in reminder mode.
+ */
+export async function missingReminders(
+  d: Pick<DailyDeps, "gh" | "store" | "dryRun">,
+  records: readonly Rec[],
+  say: Say,
+): Promise<number> {
+  let opened = 0;
+  for (const { record, stem } of records) {
+    const platforms = reminderPlatforms(record);
+    if (platforms.length === 0) continue;
+    const state = await d.store.read(stem);
+    for (const platform of platforms) {
+      const status = effectiveStatus(record, state, platform);
+      if (status !== "ready" && status !== "queued") continue;
+      if (d.dryRun) {
+        say(`${stem} ${platform}: would ensure the reminder issue`);
+        continue;
+      }
+      if ((await ensureReminder(d.gh, record, stem, platform)).created) {
+        say(`${stem} ${platform}: reminder issue opened`);
+        opened++;
+      }
+    }
+  }
+  return opened;
+}
+
+/** PST-11: marks the once-a-day steps as done for today (a date only, in the tokens file). */
+async function markDailyDone(d: DailyDeps, today: string): Promise<void> {
+  const previous = await d.store.readTokens().catch(() => null);
+  const base: PostTokens = previous ?? { schema: 1, checked_on: d.now.toISOString().slice(0, 10) };
+  await d.store.writeTokens({ ...base, daily_on: today });
+  await d.store.commitAndPush("chore(posts-state): daily steps done");
 }
 
 // --- g. verification and Content ID (PST-19, #270 part) ----------------------------------------

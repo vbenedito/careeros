@@ -16,10 +16,17 @@ import {
   type PostState,
   PUBLISH_WINDOW_MIN,
   recordStem,
-  slotInstant,
   slotState,
 } from "../../packages/shared/src/posts.ts";
 import { type VideoProbe, verifyRecordForPublish } from "./approval.ts";
+import {
+  cancelledRuns,
+  type DailySecrets,
+  makeRaise,
+  missingReminders,
+  parseRecords,
+  runDaily,
+} from "./daily.ts";
 import type { GitHubApi } from "./github.ts";
 import { checkHold, HOLD_LABEL } from "./hold.ts";
 import { ContainerFailedError, type InstagramApi, instagramCaption } from "./instagram.ts";
@@ -28,6 +35,7 @@ import {
   describeSlot,
   ensureIssue,
   findOpenIssue,
+  issueTitle,
   notMergedTitle,
   tiktokReminderBody,
   tiktokReminderTitle,
@@ -35,7 +43,7 @@ import {
   tiktokSecretAlertStem,
   upsertIssue,
 } from "./issues.ts";
-import { ApiError, errorInfo, mask, type Out } from "./mask.ts";
+import { ApiError, errorInfo, type FetchLike, mask, type Out } from "./mask.ts";
 import { SecretWriteError } from "./secrets.ts";
 import { emptyState, StatePushError, type StateStore } from "./state.ts";
 import {
@@ -55,8 +63,6 @@ export const AUTOMATIC_PLATFORMS = [
   "youtube",
   "tiktok",
 ] as const satisfies readonly PostPlatform[];
-/** Slots older than this are left to the daily job (P2). */
-export const MISSED_SWEEP_H = 24;
 export const RETRY_LABEL = "retry";
 const PERMALINK_NOTE = "Published. Permalink to be read by the daily job.";
 
@@ -81,6 +87,12 @@ export interface SchedulerDeps {
   approverLogin: string | null;
   dryRun: boolean;
   out: Out;
+  /**
+   * What the daily steps need besides the clients above (PST-11: every run reconciles, so a
+   * scheduler run does the daily steps that have not run today). Without it only the cancelled
+   * runs and the missing reminders are reconciled.
+   */
+  daily?: { fetch: FetchLike; workflowText: string | null; secrets: DailySecrets };
 }
 
 type ResolvedDeps = SchedulerDeps & { clock: () => Date };
@@ -117,6 +129,42 @@ export function textsOf(record: PostRecord, platform: PostPlatform): string {
   if (e.alt_text) parts.push(`Alt text: ${e.alt_text}`);
   parts.push(`Text version: ${e.text_version}`);
   return parts.join("\n");
+}
+
+/**
+ * PST-15, PST-17: the platforms of a record that are in reminder mode (a person posts by hand).
+ * Today only the `ai_label` fallback; LinkedIn is added with #270.
+ */
+export function reminderPlatforms(record: PostRecord): PostPlatform[] {
+  return record.ai_label ? AUTOMATIC_PLATFORMS.filter((p) => record.platforms[p]) : [];
+}
+
+/**
+ * PST-15, PST-17, PST-24: the reminder issue of one platform in reminder mode, label step first.
+ * One per stem and platform: an existing one (also a closed one) is kept, never opened again.
+ */
+export async function ensureReminder(
+  gh: GitHubApi,
+  record: PostRecord,
+  stem: string,
+  platform: PostPlatform,
+): Promise<{ number: number; created: boolean }> {
+  return ensureIssue(gh, {
+    title: issueTitle("post-reminder", stem, platform),
+    labels: ["post-reminder"],
+    once: true,
+    body: [
+      `Post: ${stem}`,
+      `Platform: ${platform}`,
+      `Time: ${describeSlot(record)}`,
+      "First: set the AI label in the app (the API has no field for it). Then post by hand.",
+      "",
+      "Texts:",
+      textsOf(record, platform),
+      "",
+      `Video: release ${record.video.release} in ${gh.repo}`,
+    ].join("\n"),
+  });
 }
 
 /** PST-16: the "make it public" reminder, opened once per post (a closed one is not opened again). */
@@ -169,6 +217,7 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
     return { file, record: result.success ? result.data : null };
   });
   const slugs = parsed.flatMap((p) => (p.record ? [p.record.slug] : []));
+  await reconcile(d, say);
 
   for (const { file, record } of parsed.sort((a, b) => a.file.path.localeCompare(b.file.path))) {
     if (!record) {
@@ -178,10 +227,6 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
     }
     const slot = slotState(record, d.now);
     if (slot === "future") continue;
-    const sweepEnd =
-      slotInstant(record.date, record.time, record.timezone).getTime() +
-      (PUBLISH_WINDOW_MIN + MISSED_SWEEP_H * 60) * 60_000;
-    if (d.now.getTime() > sweepEnd) continue;
     for (const platform of AUTOMATIC_PLATFORMS) {
       if (!record.platforms[platform]) continue;
       const run = new PlatformRun(d, report, say, maskValue, {
@@ -210,6 +255,66 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
   }
   await alertNotMerged(d, report, say);
   return report;
+}
+
+/**
+ * PST-11, acceptance 10: every run of the group reconciles before its own work, idempotently:
+ * the cancelled runs, the missing reminder issues, and the daily steps that have not run today.
+ * An error is logged with the HTTP status and code only and does not stop the publish work; a
+ * rejected state push does (and alerts).
+ */
+async function reconcile(d: ResolvedDeps, say: (line: string) => void): Promise<void> {
+  const records = parseRecords(d.files, () => undefined);
+  const raise = makeRaise(d, say, () => undefined);
+  const steps: [string, () => Promise<unknown>][] = [
+    ["reminders", () => missingReminders(d, records, say)],
+    ["cancelled-runs", () => cancelledRuns(d, say, raise)],
+  ];
+  const daily = d.daily;
+  if (daily) {
+    steps.push([
+      "daily",
+      () =>
+        runDaily({
+          gh: d.gh,
+          store: d.store,
+          instagram: d.instagram,
+          youtube: d.youtube,
+          tiktok: d.tiktok,
+          fetch: daily.fetch,
+          files: d.files,
+          workflowText: daily.workflowText,
+          now: d.now,
+          postTime: d.postTime,
+          secrets: daily.secrets,
+          dryRun: d.dryRun,
+          out: d.out,
+          reconciled: true,
+        }),
+    ]);
+  }
+  for (const [name, step] of steps) {
+    try {
+      await step();
+    } catch (error) {
+      if (error instanceof StatePushError) {
+        say(`reconcile ${name}: state push failed, run stopped`);
+        if (!d.dryRun) {
+          await upsertIssue(d.gh, {
+            kind: "post-alert",
+            stem: "reconcile",
+            platform: "all",
+            body: "The state commit of the reconcile could not be pushed, so the run stopped before any publish step.\nNext step: check the ops repository for a conflicting push, then run the scheduler again inside the window.",
+          }).catch(() => undefined);
+        }
+        throw error;
+      }
+      const info = errorInfo(error);
+      say(
+        `reconcile ${name}: error (http_status=${info.http_status ?? "none"}, code=${info.code ?? "none"})`,
+      );
+    }
+  }
 }
 
 /** T16: a record PR still open at post time gets one `post-alert` "record not merged". */
@@ -352,7 +457,9 @@ class PlatformRun {
   /** PST-12: never late. A queued post that is already public is recorded instead. */
   async #missed(): Promise<void> {
     const { record } = this.#j;
-    if (record.ai_label) return; // reminder mode: the product owner posts by hand
+    // Reminder mode (PST-15): the product owner posts by hand. The reminder issue is ensured by
+    // the reconcile of every run (PST-11, PST-17); the status stays as it is.
+    if (record.ai_label) return;
     const cur = this.#cur;
     if (cur?.status === "queued" && cur.platform_id && !this.#d.dryRun) {
       try {
@@ -480,22 +587,7 @@ class PlatformRun {
       // PST-15: no automatic post when the platform API has no AI-label field.
       this.#log("ai_label is true, reminder issue instead of an automatic post");
       if (this.#d.dryRun) return;
-      await upsertIssue(this.#d.gh, {
-        kind: "post-reminder",
-        stem: this.#stem,
-        platform,
-        body: [
-          `Post: ${this.#stem}`,
-          `Platform: ${platform}`,
-          `Time: ${describeSlot(record)}`,
-          "First: set the AI label in the app (the API has no field for it). Then post by hand.",
-          "",
-          "Texts:",
-          textsOf(record, platform),
-          "",
-          `Video: release ${record.video.release} in ${this.#d.gh.repo}`,
-        ].join("\n"),
-      });
+      await ensureReminder(this.#d.gh, record, this.#stem, platform);
       return;
     }
 
