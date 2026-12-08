@@ -3,9 +3,13 @@ import { Details, ScrollTable, TD, TH, TR, Unavailable } from "@/app/admin/panel
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PostPlatformCell, PostsView } from "@/lib/admin/posts-view";
 
-type Props =
+type Props = (
   | { view: PostsView; unavailableNote?: undefined }
-  | { view?: undefined; unavailableNote: string | null };
+  | { view?: undefined; unavailableNote: string | null }
+) & {
+  /** "Posts" (ADM-21); the Overview calls its zone "Posted videos" (RDS-31). */
+  title?: string;
+};
 
 const ICON = "size-4 shrink-0";
 
@@ -45,7 +49,7 @@ export function PostsPanel(props: Props) {
   return (
     <Card className="min-w-0">
       <CardHeader>
-        <CardTitle variant="section">Posts</CardTitle>
+        <CardTitle variant="section">{props.title ?? "Posts"}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {view === undefined ? (

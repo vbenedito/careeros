@@ -59,7 +59,11 @@ describe("ledger token stays on the server (ADM-08, SEC-07)", () => {
   it("ADM-03 ADM-04 the admin pages are noindex, unlinked and read-only", () => {
     expect(read("app/admin/layout.tsx")).toContain("index: false");
     expect(read("app/sitemap.ts")).not.toContain("admin");
-    const links = sources("components").filter((f) => /["'`]\/admin\b/.test(read(f)));
+    // RDS-30: the admin's own rail (rendered only by the admin layout) names its tabs; no other
+    // component may link to /admin.
+    const links = sources("components").filter(
+      (f) => f !== "components/app/admin-sidebar.tsx" && /["'`]\/admin\b/.test(read(f)),
+    );
     expect(links).toEqual([]);
     for (const file of sources("app/admin")) {
       expect(read(file), file).not.toMatch(/<form|<button|method:\s*["'](POST|PUT|PATCH|DELETE)/);
