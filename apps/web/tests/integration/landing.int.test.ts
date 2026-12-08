@@ -18,7 +18,11 @@ describe("landing page (integration)", () => {
     expect(csp).not.toContain("nonce-");
     expect(res.headers.get("x-frame-options")).toBe("DENY");
     const html = await res.text();
-    expect(html).toContain("<h1>See where your study time really goes</h1>");
+    // RDS-11: the h1 splits its two lines into spans; the text stays the same.
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain(
+      '<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>',
+    );
     // No executable script (Web Analytics is off outside Vercel production): only JSON-LD.
     expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script type="application/ld+json">']);
   });
@@ -43,7 +47,7 @@ describe("landing page (integration)", () => {
     const sitemap = await get("/sitemap.xml");
     expect(sitemap.status).toBe(200);
     expect(await sitemap.text()).toContain("/privacy</loc>");
-    const font = await get("/fonts/mona-sans-latin-wght.woff2");
+    const font = await get("/fonts/ibm-plex-sans-latin-400-normal.woff2");
     expect(font.status).toBe(200);
     const icon = await get("/icon.svg");
     expect(icon.status).toBe(200);

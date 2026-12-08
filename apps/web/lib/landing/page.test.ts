@@ -2,16 +2,20 @@ import { readFileSync } from "node:fs";
 import { ENTITLEMENTS } from "@careeros/shared";
 import { describe, expect, it } from "vitest";
 import {
+  DASHBOARD,
   DESCRIPTION,
   FAQ,
+  PRIVACY,
   REMEMBERED_WEEK,
-  SAMPLE_MONTH,
+  SAMPLE_SITES,
+  SAMPLE_TODAY_SPLIT,
   SAMPLE_WEEK,
+  STEPS,
   STUDY_HOURS,
   TITLE,
 } from "./content";
 import { buildLandingCsp, LANDING_STYLE_HASH } from "./csp";
-import { renderLanding } from "./page";
+import { LANDING_CSS, renderLanding } from "./page";
 
 const html = renderLanding({
   siteUrl: "https://careeros.example/",
@@ -79,29 +83,102 @@ describe("landing page (LAND)", () => {
     expect(html).not.toContain("_vercel");
   });
 
-  it("LAND-03 sections in order, one h1, the h2 list", () => {
+  it("RDS-10 page order: nav, hero, proof strip, how it works, dashboard, study hours, privacy, FAQ, footer", () => {
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     const h2s = [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]);
     expect(h2s).toEqual([
+      "How the study time tracker works",
+      "Your week, at a glance",
+      "How many hours should you study for coding interviews?",
+      "Only what it needs",
+      "Questions",
+    ]);
+    const order = [
+      '<header class="top">',
+      "<h1>",
+      'class="proof"',
+      'id="how"',
+      'id="dashboard"',
+      'id="study-hours"',
+      'id="privacy"',
+      'id="faq"',
+      '<footer class="foot">',
+    ].map((needle) => html.indexOf(needle));
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    // The belt, the problem section, the bento cards and the rules in numbers are gone.
+    for (const gone of [
+      "belt",
       "How many hours did you study last week?",
       "Stop starting timers",
       "Stop counting the scroll as study",
       "See the week you really had",
-      "How the study time tracker works",
-      "How many hours should you study for coding interviews?",
       "The rules, exactly",
-      "Questions",
-      "Start measuring this week's study",
-    ]);
-    expect(html.indexOf('id="how"')).toBeLessThan(html.indexOf('id="study-hours"'));
-    expect(html.indexOf('id="study-hours"')).toBeLessThan(html.indexOf("The rules, exactly"));
+      "Start measuring this week",
+      'class="final"',
+    ]) {
+      expect(html).not.toContain(gone);
+    }
   });
 
-  it("LAND-03 #140 the privacy section is gone; Privacy links go to /privacy", () => {
-    expect(html).not.toContain('id="privacy"');
-    expect(html).not.toContain('href="#privacy"');
-    expect(html).not.toContain("Don&#39;t trade your privacy");
-    expect(html.match(/href="\/privacy">Privacy<\/a>/g)).toHaveLength(2); // header and footer
+  it("RDS-10 the navigation is a floating pill: logo, How it works, Privacy, FAQ, Sign in", () => {
+    expect(html).toContain(
+      '<nav class="nav" aria-label="Main"><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a class="btn btn-light" href="/sign-in">Sign in</a></nav>',
+    );
+    expect(html).toContain('<div class="pill">');
+    expect(LANDING_CSS).toMatch(/\.top\{position:sticky/);
+  });
+
+  it("RDS-10 how it works has three numbered steps", () => {
+    expect(STEPS).toHaveLength(3);
+    expect(html.match(/<li><span class="n">\d<\/span><h3>/g)).toHaveLength(3);
+    for (const s of STEPS) expect(html).toContain(`<h3>${s.t}</h3>`);
+  });
+
+  it("RDS-10 the dashboard preview has three short callouts and says it is sample data", () => {
+    expect(DASHBOARD.callouts).toHaveLength(3);
+    for (const c of DASHBOARD.callouts) expect(html).toContain(`<h3>${c.t}</h3><p>${c.d}</p>`);
+    const section = /<section id="dashboard"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    expect(section).toContain("Sample data");
+    expect(section).toContain("Focus time by day");
+    expect(section).toContain("Time by site");
+  });
+
+  it("RDS-10 the privacy section lists what is counted and what is ignored, links to /privacy, no cookie claim", () => {
+    const section = /<section id="privacy"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    for (const line of [...PRIVACY.counted, ...PRIVACY.ignored]) expect(section).toContain(line);
+    expect(section).toContain('<a href="/privacy">Read the privacy policy</a>');
+    expect(html.toLowerCase()).not.toContain("cookie");
+  });
+
+  it("RDS-10 RDS-07 a skip link comes first, anchors clear the sticky pill, the pause control hides under reduced motion", () => {
+    expect(html).toContain('<body>\n<a class="skip" href="#main">Skip to content</a>');
+    expect(html).toContain('<main id="main">');
+    expect(LANDING_CSS).toContain("[id]{scroll-margin-top:96px}");
+    expect(html).toContain('<label for="pause" class="chip pausebtn">');
+  });
+
+  it("RDS-10 the privacy section adds the problem name to Counted only while problem tracking is live", () => {
+    expect(html).toContain("The problem name, only if you turn on Track LeetCode problems");
+    const neet = renderLanding({
+      siteUrl: "https://careeros.example/",
+      installUrl: "https://chromewebstore.google.com/detail/x",
+      repositoryUrl: "https://github.com/vbenedito/careeros",
+      problemTracking: true,
+      problemTrackingNeetCode: true,
+    });
+    expect(neet).toContain("The problem name, only if you turn on Track coding problems");
+    const none = renderLanding({
+      siteUrl: "https://careeros.example/",
+      installUrl: "https://chromewebstore.google.com/detail/x",
+      repositoryUrl: "https://github.com/vbenedito/careeros",
+    });
+    expect(none).not.toContain("The problem name");
+  });
+
+  it("RDS-10 the header Privacy link goes to the section, the footer one to /privacy", () => {
+    expect(html).toContain('<a href="#privacy">Privacy</a>');
+    expect(html.match(/<a href="\/privacy">Privacy<\/a>/g)).toHaveLength(1); // footer
   });
 
   it("LAND-03 #196 no privacy badge row; FAQ names the opt-in LeetCode problem name; no cookie claim", () => {
@@ -110,7 +187,9 @@ describe("landing page (LAND)", () => {
     expect(html).toContain(
       "if you turn on Track LeetCode problems, it also keeps the problem name",
     );
-    expect(html).toContain("By default, only the site and the start and end times are saved.");
+    expect(html).toContain(
+      "By default, only the site name and the start and end times are saved about your browsing.",
+    );
     expect(html.toLowerCase()).not.toContain("cookie");
   });
 
@@ -123,7 +202,9 @@ describe("landing page (LAND)", () => {
     expect(before).not.toContain("Track LeetCode problems");
     expect(before).not.toContain("One exception");
     expect(before).not.toContain("By default, only");
-    expect(before).toContain("Only the site and the start and end times are saved.");
+    expect(before).toContain(
+      "Only the site name and the start and end times are saved about your browsing.",
+    );
     expect(before).toContain("never reads page titles or content. Because of this, Chrome");
   });
 
@@ -140,7 +221,9 @@ describe("landing page (LAND)", () => {
       "if you turn on Track coding problems, it also keeps the problem name from a LeetCode or NeetCode address (for example two-sum).",
     );
     expect(v031).not.toContain("Track LeetCode problems");
-    expect(v031).toContain("By default, only the site and the start and end times are saved.");
+    expect(v031).toContain(
+      "By default, only the site name and the start and end times are saved about your browsing.",
+    );
     expect(v030).toContain(
       "if you turn on Track LeetCode problems, it also keeps the problem name from a LeetCode address",
     );
@@ -199,20 +282,148 @@ describe("landing page (LAND)", () => {
     expect(hash).toBe(LANDING_STYLE_HASH);
   });
 
-  it("LAND-03 the engine log and the site belt show real rules, sample times only", async () => {
-    const { ENGINE_LOG } = await import("./content");
-    for (const l of ENGINE_LOG) expect(html).toContain(l.result);
-    expect(html).toContain("no input for 60 s");
-    // TRK-08: no saved interval is longer than MAX_INTERVAL_S (30 min).
-    const closed = ENGINE_LOG.find((l) => l.result.startsWith("session closed"));
-    expect(Number(/(\d+)m/.exec(closed?.result ?? "")?.[1])).toBeLessThanOrEqual(30);
-    expect(html).toContain('"started_at": "09:20:02", "ended_at": "09:46:10"');
-    expect(html).toContain("Examples. Any site you study on works; you choose.");
+  it("RDS-11 hero: badge, two-line h1, sentence, both buttons, sign-in line, horizon arc", () => {
+    expect(html).toContain('<span class="badge">Study time tracker for interview prep</span>');
+    expect(html).toContain(
+      '<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>',
+    );
+    expect(html).toContain("Sign in with Google or GitHub. Chrome on desktop.");
+    expect(html).toContain('<a class="btn btn-light" href="/sign-in">Get started — it\'s free</a>');
+    expect(html).toContain(
+      '<a class="btn btn-line" href="https://chromewebstore.google.com/detail/x">Add to Chrome</a>',
+    );
+    expect(html).toContain('<span class="arc" aria-hidden="true"></span>');
+  });
+
+  it("RDS-11 the live panel: tabs, counting line, CSS-only timer, totals add up, labelled sample data", () => {
+    expect(html).toContain(
+      '<span class="tabs" aria-hidden="true"><span class="on">leetcode.com</span><span>neetcode.io</span><span>youtube.com</span></span>',
+    );
+    expect(html).toContain("Counting on leetcode.com");
+    expect(html).toContain('<span class="timer" aria-hidden="true"></span>');
+    expect(html).toContain("Sample data");
+    expect(html).not.toMatch(/goal/i);
+    const total = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+    expect(SAMPLE_WEEK[6]).toBe(72); // Today 1h 12m
+    expect(total(SAMPLE_WEEK)).toBe(400); // This week 6h 40m
+    expect(total(SAMPLE_TODAY_SPLIT.map((x) => x.min))).toBe(SAMPLE_WEEK[6]);
+    expect(total(SAMPLE_SITES.map((x) => x.min))).toBe(total(SAMPLE_WEEK));
+    expect(html).toContain("<b>1h 12m</b>");
+    expect(html).toContain("<b>6h 40m</b>");
+    expect(html).toContain("Today: LeetCode 48m, NeetCode 16m, YouTube 8m");
+    expect(LANDING_CSS).toContain('@property --tm{syntax:"<integer>"');
+    expect(LANDING_CSS).toContain("counter(tm,decimal-leading-zero)");
+    expect(html.match(/<script\b/g)).toHaveLength(1); // JSON-LD only
+  });
+
+  it("RDS-11 RDS-04 the timer moves only without reduced motion and has a fixed value otherwise", () => {
+    const [base, motion] = LANDING_CSS.split("@media (prefers-reduced-motion:no-preference){");
+    expect(base).toContain(".timer{--tm:26;--ts:8;");
+    expect(motion).toContain(".timer{animation:");
+    expect(base).not.toContain("animation:");
+    expect(LANDING_CSS).toContain(
+      "@media (prefers-reduced-motion:reduce){.pausebtn{display:none}}",
+    );
+  });
+
+  it("RDS-12 the proof strip: text, no third-party logos, a link to the public repository", () => {
+    const strip = /<section class="proof"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    expect(strip).toContain(
+      "Counts time on the sites you add, like LeetCode, NeetCode or YouTube.",
+    );
+    expect(strip).toContain(
+      '<a href="https://github.com/vbenedito/careeros">Public code on GitHub</a>',
+    );
+    expect(html.toLowerCase()).not.toContain("open source");
+    expect(strip).not.toContain("<img");
+  });
+
+  it("RDS-13 no goal, target or week-over-week claim on the page", () => {
+    expect(html).not.toMatch(/\bgoals?\b|week-over-week|vs\.? last week|than last week/i);
+  });
+
+  it("RDS-14 SEO and files unchanged: title, description, one h1, canonical, Open Graph image", () => {
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain(`<title>${TITLE}</title>`);
+    expect(html).toContain(`<meta name="description" content="${DESCRIPTION}">`);
+    expect(html).toContain('<link rel="canonical" href="https://careeros.example/">');
+    expect(html).toContain(
+      '<meta property="og:image" content="https://careeros.example/opengraph-image">',
+    );
+  });
+
+  it("RDS-02 the page uses self-hosted IBM Plex Sans (400, 500, 600) and no Mona Sans", () => {
+    expect(LANDING_CSS).toContain('font-family:"IBM Plex Sans"');
+    for (const w of ["400", "500", "600"]) {
+      expect(LANDING_CSS).toContain(`url(/fonts/ibm-plex-sans-latin-${w}-normal.woff2)`);
+      expect(() =>
+        readFileSync(
+          new URL(`../../public/fonts/ibm-plex-sans-latin-${w}-normal.woff2`, import.meta.url),
+        ),
+      ).not.toThrow();
+    }
+    expect(LANDING_CSS.match(/font-display:swap/g)).toHaveLength(3);
+    expect(html).not.toMatch(/mona/i);
+    expect(html).toContain(
+      '<link rel="preload" href="/fonts/ibm-plex-sans-latin-400-normal.woff2"',
+    );
+    expect(LANDING_CSS).not.toMatch(/https?:\/\//);
+  });
+
+  it("RDS-02 durations and counters use tabular figures", () => {
+    for (const sel of [
+      ".timer{",
+      ".stat b{",
+      ".total{",
+      ".bars .col b{",
+      ".sites .row span:last-child{",
+    ]) {
+      const rule = LANDING_CSS.split("\n").find((l) => l.startsWith(sel)) ?? "";
+      expect(rule, sel).toContain("tabular-nums");
+    }
+  });
+
+  it("RDS-01 the palette repeats the dark tokens of tokens.css; no raw colour or glow elsewhere", () => {
+    const tokens = readFileSync(
+      new URL("../../../../packages/shared/theme/tokens.css", import.meta.url),
+      "utf8",
+    );
+    const dark = /\.dark \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
+    const tokenValue = (name: string) =>
+      new RegExp(`--${name}:\\s*(oklch\\([^)]*\\))`).exec(dark)?.[1];
+    const root = /:root\{([^\n]*)\}/.exec(LANDING_CSS)?.[1] ?? "";
+    for (const name of [
+      "background",
+      "foreground",
+      "card",
+      "muted",
+      "muted-foreground",
+      "border",
+      "input",
+      "ring",
+      "primary",
+      "primary-foreground",
+      "success",
+      "warning",
+    ]) {
+      const mine = new RegExp(`--${name}:(oklch\\([^)]*\\))`).exec(root)?.[1];
+      expect(mine, `--${name}`).toBeDefined();
+      expect(mine, `--${name} equals the dark token`).toBe(tokenValue(name));
+    }
+    const rest = LANDING_CSS.replace(/:root\{[^\n]*\}/, "");
+    expect(rest).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/i);
+    expect(rest).not.toMatch(/box-shadow|text-shadow|gradient\(|blur\(/);
+  });
+
+  it("RDS-03 two levels of shape: sections without border, panels with a 1px token border", () => {
+    expect(LANDING_CSS).toMatch(/\.live\{[^}]*border:1px solid var\(--border\)/);
+    expect(LANDING_CSS).toMatch(/\.dash\{[^}]*border:1px solid var\(--border\)/);
+    expect(LANDING_CSS).not.toMatch(/\.sect\{[^}]*border/);
   });
 
   it("LAND-08 visitors can pause all motion", () => {
-    expect(html).toContain('<label for="pause" class="chip">Pause animations</label>');
-    expect(html).toContain("#pause:checked~main *");
+    expect(html).toContain('<label for="pause" class="chip pausebtn">Pause animations</label>');
+    expect(LANDING_CSS).toContain("#pause:checked~main *");
   });
 
   it("LAND-05 CTAs: sign-in and the configured store link", () => {
@@ -224,27 +435,14 @@ describe("landing page (LAND)", () => {
     for (const f of FAQ) expect(html).toContain(f.q.replaceAll("'", "&#39;"));
     const total = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
     expect(total(SAMPLE_WEEK)).toBe(400); // 6h 40m
-    expect(total(SAMPLE_MONTH)).toBe(1370); // 22h 50m
     expect(html).toContain("6h 40m");
-    expect(html).toContain("22h 50m");
   });
 
   it("LAND-08 interactions are native controls with labels; motion respects reduced motion", () => {
     const ids = [...html.matchAll(/<input type="(?:checkbox|radio)"[^>]*\bid="([^"]+)"/g)].map(
       (m) => m[1],
     );
-    expect(ids).toEqual([
-      "pause",
-      "away",
-      "c-lc",
-      "c-nc",
-      "c-py",
-      "c-yt",
-      "v-week",
-      "v-month",
-      "r-remembered",
-      "r-measured",
-    ]);
+    expect(ids).toEqual(["pause", "r-remembered", "r-measured"]);
     for (const id of ids) expect(html).toContain(`<label for="${id}"`);
     expect(html).toContain('<label for="r-remembered" class="chip">Remembered</label>');
     expect(html).toContain('<label for="r-measured" class="chip">Measured</label>');
@@ -287,9 +485,8 @@ describe("landing limit numbers (ENT-10)", () => {
     expect(code("./page.ts")).not.toMatch(/up to \d+ sites/);
   });
 
-  it("ENT-10 the rules in numbers and the FAQ show the number from ENTITLEMENTS", () => {
-    expect(html).toContain(`<dt>${limit}</dt><dd>study sites per account`);
+  it("ENT-10 the steps and the FAQ show the number from ENTITLEMENTS", () => {
+    expect(html).toContain(`Pick up to ${limit} sites, like LeetCode or NeetCode.`);
     expect(html).toContain(`Any site you add, up to ${limit}.`);
-    expect(html).toContain(`up to ${limit} sites, subdomains included`);
   });
 });

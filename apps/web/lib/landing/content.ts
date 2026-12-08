@@ -11,39 +11,17 @@ export const TITLE = "Study Time Tracker for Coding Interviews | CareerOS";
 export const DESCRIPTION =
   "A free study time tracker for interview prep: logs your study hours on LeetCode, NeetCode and the sites you choose. Automatic, private, no timers.";
 
+/** RDS-10: three numbered steps (a real sequence). */
 export const STEPS = [
-  { t: "Add to Chrome", d: "Install the extension and pick your study sites." },
+  { t: "Add the extension", d: "Install CareerOS in Chrome and sign in with Google or GitHub." },
   {
-    t: "The rules",
-    d: "Active tab, you at the keyboard: it counts. Idle or another site: it stops.",
+    t: "Choose your study sites",
+    d: `Pick up to ${MAX_SITES} sites, like LeetCode or NeetCode. Everything else is ignored.`,
   },
   {
-    t: "On your computer",
-    d: "Each session is saved locally first, so nothing is lost offline.",
+    t: "Study, then check your week",
+    d: "Time counts while you are active on a study site and pauses when you step away. The dashboard adds up every computer you use.",
   },
-  { t: "Sync", d: "Every few minutes, finished sessions upload once, never twice." },
-  { t: "Your week", d: "The dashboard adds up every computer you use." },
-] as const;
-
-/**
- * Example engine log for "How it works" (LAND-03). Each line is a real rule: TRK-01/03 (counts
- * on a study site), TRK-05 (60 s idle closes the session), SYNC-01/02 (saved locally, uploaded
- * on a later sync cycle: every 5 min when online), TRK-03 (other sites ignored). Sample times only.
- */
-export const ENGINE_LOG = [
-  { at: "09:20:02", event: "tab leetcode.com", result: "study site, counting", tone: "okc" },
-  { at: "09:46:10", event: "no input for 60 s", result: "session closed, 26m", tone: "wc" },
-  { at: "09:46:10", event: "saved on this computer", result: "1 waiting to upload", tone: "pc" },
-  { at: "09:50:00", event: "sync", result: "1 session confirmed", tone: "okc" },
-  { at: "09:51:15", event: "tab youtube.com", result: "not a study site, ignored", tone: "" },
-  { at: "09:52:03", event: "tab neetcode.io", result: "study site, counting", tone: "okc" },
-] as const;
-
-export const RULES = [
-  { v: "60 s", d: "without input and tracking pauses" },
-  { v: "15 min", d: "a playing video keeps counting without input" },
-  { v: "5 s", d: "shortest session saved; shorter blips are dropped" },
-  { v: String(MAX_SITES), d: "study sites per account, subdomains included" },
 ] as const;
 
 /**
@@ -62,9 +40,10 @@ export const FAQ_PROBLEM_EXCEPTION_RULES =
   "One exception, which you control: if you turn on Track coding problems, it also keeps the problem name from a LeetCode or NeetCode address (for example two-sum), and the problem id from the problem sites you add.";
 
 /** The hero demo's sentence about what is saved; the first is the pre-#226 text. */
-export const DEMO_SAVED_PLAIN = "Only the site and the start and end times are saved.";
+export const DEMO_SAVED_PLAIN =
+  "Only the site name and the start and end times are saved about your browsing.";
 export const DEMO_SAVED_WITH_PROBLEMS =
-  "By default, only the site and the start and end times are saved.";
+  "By default, only the site name and the start and end times are saved about your browsing.";
 
 const FAQ_BASE = [
   {
@@ -156,10 +135,48 @@ export const STUDY_HOURS = {
  */
 export const REMEMBERED_WEEK = [90, 120, 60, 120, 90, 60, 60] as const;
 
-/** Sample week (minutes per day, Monday first): 6h 40m. Sample data, never a real user's. */
-export const SAMPLE_WEEK = [55, 80, 40, 95, 65, 30, 35] as const;
-/** Sample month (30 days): 22h 50m. */
-export const SAMPLE_MONTH = [
-  40, 55, 0, 70, 35, 60, 25, 50, 65, 0, 45, 80, 30, 55, 20, 60, 75, 40, 0, 50, 65, 35, 45, 70, 55,
-  30, 60, 40, 50, 65,
+/**
+ * Sample week (minutes per day, Monday first): 6h 40m. Sample data, never a real user's. The
+ * last day is "today" in the hero panel and the dashboard preview: 1h 12m.
+ */
+export const SAMPLE_WEEK = [60, 70, 45, 90, 63, 0, 72] as const;
+/** Today's sample time by site (minutes); adds up to the last day of SAMPLE_WEEK. */
+export const SAMPLE_TODAY_SPLIT = [
+  { site: "LeetCode", min: 48 },
+  { site: "NeetCode", min: 16 },
+  { site: "YouTube", min: 8 },
 ] as const;
+/** The sample week by site (minutes); adds up to SAMPLE_WEEK. */
+export const SAMPLE_SITES = [
+  { site: "LeetCode", min: 200 },
+  { site: "NeetCode", min: 110 },
+  { site: "YouTube", min: 90 },
+] as const;
+
+/** RDS-10: the three short callouts under the dashboard preview. New lines for the copy review. */
+export const DASHBOARD = {
+  heading: "Your week, at a glance",
+  callouts: [
+    { t: "Today comes first", d: "Your time today and your total for this week sit at the top." },
+    { t: "One bar per day", d: "See which days you studied and which you did not." },
+    { t: "Time by site", d: "See how the week splits across LeetCode, NeetCode and YouTube." },
+  ],
+} as const;
+
+/** RDS-10: the short privacy section. The lists repeat approved copy (docs/landing/content.md 4.6); no cookie claim. */
+export const PRIVACY = {
+  heading: "Only what it needs",
+  ignoredNote: "The rest of your browsing is ignored.",
+  counted: ["Time on the study sites you choose", "The site name and the start and end times"],
+  ignored: [
+    "Sites you did not choose",
+    "Page titles and page content",
+    "Full web addresses and search terms",
+    "Keystrokes and screenshots",
+    "Incognito windows",
+  ],
+  /** Shown in "Counted" only while the store has problem tracking (same wording as the privacy page). */
+  problemName: (neetCode: boolean) =>
+    `The problem name, only if you turn on ${neetCode ? "Track coding problems" : "Track LeetCode problems"}`,
+  link: "Read the privacy policy",
+} as const;

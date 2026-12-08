@@ -7,7 +7,7 @@ describe("isPublicPath", () => {
     "/auth/callback",
     "/auth/sign-in",
     "/privacy",
-    "/fonts/mona-sans-latin-wght.woff2",
+    "/fonts/ibm-plex-sans-latin-400-normal.woff2",
   ])("AUTH-03 %s is public", (p) => {
     expect(isPublicPath(p)).toBe(true);
   });

@@ -1,6 +1,6 @@
 /**
- * TEST-01 (#142): the landing page's layout at every width, in real Chromium, with no backend.
- * The page is `renderLanding(...)` served from memory (with its own CSP and the real font) by
+ * TEST-01 (#142, RDS-06, RDS-b): the landing page's layout at every width, in real Chromium, with
+ * no backend. The page is `renderLanding(...)` served from memory (with its own CSP and the real fonts) by
  * request interception, so it runs in the CI checks job.
  */
 import { readFileSync } from "node:fs";
@@ -22,23 +22,29 @@ const HTML = renderLanding({
   installUrl: "https://chromewebstore.google.com/search/CareerOS",
   repositoryUrl: "https://github.com/vbenedito/careeros",
 });
-const FONT = readFileSync(
-  new URL("../../../web/public/fonts/mona-sans-latin-wght.woff2", import.meta.url),
+/** RDS-02: the landing's own font files, as served from /fonts. */
+const FONT_FILES = Object.fromEntries(
+  ["400", "500", "600"].map((w) => [
+    `/fonts/ibm-plex-sans-latin-${w}-normal.woff2`,
+    readFileSync(
+      new URL(`../../../web/public/fonts/ibm-plex-sans-latin-${w}-normal.woff2`, import.meta.url),
+    ),
+  ]),
 );
 
 /**
- * Final CTA pair and the privacy badge row under the hero stay centred (#140). The site belt is
- * a marquee: its text scrolls through a clipped band on purpose, so it is skipped while it
- * moves; with reduced motion it wraps and is checked.
+ * The hero CTA pair stays centred at every width (RDS-11, RDS-06). The hero panel and the
+ * dashboard preview are panels: wide content stays inside them. Links outside buttons that are
+ * tap targets (RDS-06) are listed so the checker holds them to 44 px up to 768 px.
  */
-const STATIC_CHECKS: ResponsiveOptions = { centred: [".final .ctas"] };
-const CHECKS: ResponsiveOptions = { ...STATIC_CHECKS, ignore: [".belt"] };
+const STATIC_CHECKS: ResponsiveOptions = {
+  centred: [".hero .ctas"],
+  touchTargets: [".nav a", "summary", ".foot a", ".proof a", ".privacy a"],
+};
+const CHECKS: ResponsiveOptions = { ...STATIC_CHECKS };
 
-/**
- * Both CTA pairs, on phones (#224): the hero pair has no centring rule on desktop, where the hero
- * is left-aligned, but on a phone its buttons must stack at one width, so each row is centred.
- */
-const CTA_GROUPS = [".hero .ctas", ".final .ctas"] as const;
+/** The CTA pair, on phones (#224, RDS-11): its buttons stack at one width and each row is centred. */
+const CTA_GROUPS = [".hero .ctas"] as const;
 /** At or below this width the CTA buttons stack full-width (page CSS, max-width:480px). */
 const STACKED_MAX_WIDTH = 480;
 const PHONE_WIDTHS = [360, 390, 402, 430, 460, 481, 540] as const;
@@ -65,10 +71,6 @@ const widenText = (page: Page, extra: string = WIDE_TEXT) =>
 /** CSS-only toggles: the input id and the label text a visitor taps. */
 const TOGGLES = [
   ["pause", "Pause animations"],
-  ["away", "Step away from the keyboard"],
-  ["c-py", "docs.python.org"],
-  ["c-yt", "youtube.com"],
-  ["v-month", "Month"],
   ["r-measured", "Measured"],
 ] as const;
 
@@ -99,15 +101,20 @@ describe("landing responsive layout (TEST-01)", () => {
           body: HTML,
         });
       }
-      if (url.pathname === "/fonts/mona-sans-latin-wght.woff2") {
-        return route.fulfill({ contentType: "font/woff2", body: FONT });
-      }
+      const font = FONT_FILES[url.pathname];
+      if (font) return route.fulfill({ contentType: "font/woff2", body: font });
       return route.fulfill({ status: 404, body: "" });
     });
     const page = await context.newPage();
     await page.goto(`${ORIGIN}/`);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    expect(await page.evaluate(() => document.fonts.check('16px "Mona Sans"'))).toBe(true);
+    expect(
+      await page.evaluate(
+        () =>
+          document.fonts.check('400 16px "IBM Plex Sans"') &&
+          document.fonts.check('600 16px "IBM Plex Sans"'),
+      ),
+    ).toBe(true);
     return page;
   };
 
@@ -191,17 +198,14 @@ describe("landing responsive layout (TEST-01)", () => {
       await assertResponsive(page, { ...CHECKS, label: `landing, ${id} checked` });
     }
     // Back to the radio defaults.
-    for (const id of ["v-week", "r-remembered"]) {
+    for (const id of ["r-remembered"]) {
       await page.locator(`label[for="${id}"]`).click();
       await assertResponsive(page, { ...CHECKS, label: `landing, ${id} checked` });
     }
   });
 
-  /** Every direct CTA button of each group must have its row centred and no row overflow. */
-  const phoneChecks: ResponsiveOptions = {
-    ...CHECKS,
-    centred: [...(CHECKS.centred ?? []), ...CTA_GROUPS],
-  };
+  /** Every direct CTA button of the group must have its row centred and no row overflow. */
+  const phoneChecks: ResponsiveOptions = { ...CHECKS, centred: [...CTA_GROUPS] };
 
   it("TEST-01 landing on an iPhone 17 (402x874, 3x, touch): centred CTA groups, no overflow", async () => {
     const page = await open(IPHONE_17.width, "no-preference", {
@@ -215,15 +219,12 @@ describe("landing responsive layout (TEST-01)", () => {
   });
 
   for (const width of PHONE_WIDTHS) {
-    it(`TEST-01 landing at ${width}px: both CTA groups centred, also with wide text and reduced motion`, async () => {
+    it(`TEST-01 landing at ${width}px: the CTA pair is centred, also with wide text and reduced motion`, async () => {
       for (const motion of ["no-preference", "reduce"] as const) {
         const page = await open(width, motion);
-        // Up to 480 px the CTA buttons stack at one width. Wider, the hero pair fits one row
-        // beside its left-aligned text, so only the final pair is held to centring.
+        // Up to 480 px the CTA buttons stack at one width; wider, the pair sits on one centred row.
         const stacked = width <= STACKED_MAX_WIDTH;
-        const groups = stacked ? CTA_GROUPS : ([".final .ctas"] as const);
-        const base = { ...phoneChecks, centred: [...(CHECKS.centred ?? []), ...groups] };
-        const checks = motion === "reduce" ? { ...base, ignore: [] } : base;
+        const checks = phoneChecks;
         await assertResponsive(page, { ...checks, label: `landing, ${motion}` });
         await widenText(page);
         await assertResponsive(page, { ...checks, label: `landing, ${motion}, wide text` });
@@ -281,7 +282,7 @@ describe("landing responsive layout (TEST-01)", () => {
             .filter((e) => !e.closest(".track"))
             .map((e) => `${e.offsetTop}/${e.offsetHeight}`)
             .join(",");
-        const times = [0, 3000, 4600, 5200, 7400, 9000, 11900];
+        const times = [0, 3000, 4600, 5200, 7400, 9000, 11900, 59000];
         const clock = document
           .getAnimations()
           .filter((a) => a.timeline instanceof DocumentTimeline);
@@ -302,7 +303,7 @@ describe("landing responsive layout (TEST-01)", () => {
         moved: (window as unknown as { __moved: number[] }).__moved,
         count: (window as unknown as { __count: number }).__count,
       }));
-      expect(count, `clock animations found @ ${width}px`).toBeGreaterThan(5);
+      expect(count, `clock animations found @ ${width}px`).toBeGreaterThanOrEqual(2);
       expect(moved, `layout moved while animating @ ${width}px at ms`).toEqual([]);
       await assertResponsive(page, { ...CHECKS, label: `landing, animations frozen mid-loop` });
     }
@@ -322,7 +323,7 @@ describe("landing responsive layout (TEST-01)", () => {
     }
   });
 
-  it("TEST-01 landing at 360px with reduced motion (static belt, no pause control)", async () => {
+  it("TEST-01 landing at 360px with reduced motion (fixed timer, no pause control)", async () => {
     const page = await open(360, "reduce");
     await saveScreenshot(page, "landing-360-reduced-motion");
     await assertResponsive(page, { ...STATIC_CHECKS, label: "landing, reduced motion" });

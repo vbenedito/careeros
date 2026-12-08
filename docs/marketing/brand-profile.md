@@ -121,7 +121,7 @@ Posts may mention it now, with the exact privacy line above. They do not promise
 
 Full rules live in the [design system](../design-system.md). For marketing:
 
-- **Landing page:** dark only, with its own small palette; headings in Mona Sans.
+- **Landing page:** dark only, with its own small palette; IBM Plex Sans (since RDS-b; the video scripts still use Mona Sans).
 - **Product (popup and dashboard):** shared tokens in `packages/shared/theme/tokens.css`, light and dark. Primary color is a blue (`oklch(0.5 0.17 265)` light, `oklch(0.72 0.14 265)` dark).
 - **Logo:** designed in #195 (direction C, a C with a dot). Files, colours, contrast, minimum size and clear space are in [`brand/README.md`](brand/README.md):
   - Mark: `brand/careeros-mark.svg` (light), `brand/careeros-mark-dark.svg` (dark), `brand/careeros-mark-small.svg` and `brand/careeros-mark-small-dark.svg` (below 32 px).

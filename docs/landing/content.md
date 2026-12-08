@@ -2,6 +2,8 @@
 
 Status: **Decided** (tech lead, by delegation from the product owner, 2026-11-10) · 2026-11-10 · Part of #102.
 
+> **Update 2026-12-08 (#340, RDS-b, [redesign spec](../../specs/redesign/00-redesign.md) §4):** the page was rebuilt. Order: floating pill nav · hero (badge, two-line h1, live study-time panel) · proof strip · how it works (three steps) · dashboard preview with three callouts · study hours · privacy (short) · FAQ · footer. The belt, problem, bento, rules in numbers, engine log and final call to action are gone. The FAQ, the study-hours text and the CTAs are unchanged; new lines (badge, hero sentence, steps, callouts, privacy labels) live in `apps/web/lib/landing/content.ts`. The sections below describe the earlier page.
+>
 > **Status 2026-11-11 (#131):** implemented and live at `/` (#125, #127). The binding content rules are LAND-03; the approved design and the shipped page may word sections differently from this plan.
 >
 > **Update 2026-11-20 (#239, product owner):** from extension 0.3.1 FAQ 1 names Track coding problems and both sites (§4.7); the hero demo label does not name a site and stays as it is.

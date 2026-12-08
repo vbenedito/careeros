@@ -1,21 +1,23 @@
 /**
  * The public landing page (LAND-01..08, ADR-0009): one static HTML document with its CSS inline
  * and no JavaScript of its own; when enabled, the only script is Vercel Web Analytics (SEC-15).
- * Interactions are native checkboxes and radios styled with CSS; motion is CSS only and stops
- * under prefers-reduced-motion.
+ * Interactions are native checkboxes and radios styled with CSS; motion is CSS only (the hero
+ * timer) and stops under prefers-reduced-motion or "Pause animations" (RDS-04, RDS-11).
+ * RDS-01, RDS-02: the palette repeats the dark values of packages/shared/theme/tokens.css (a unit
+ * test compares them); the font is self-hosted IBM Plex Sans.
  */
 
 import { ANALYTICS_SCRIPT_PATH } from "@/lib/analytics/config";
 import {
+  DASHBOARD,
   DEMO_SAVED_PLAIN,
   DEMO_SAVED_WITH_PROBLEMS,
   DESCRIPTION,
-  ENGINE_LOG,
   faqEntries,
-  MAX_SITES,
+  PRIVACY,
   REMEMBERED_WEEK,
-  RULES,
-  SAMPLE_MONTH,
+  SAMPLE_SITES,
+  SAMPLE_TODAY_SPLIT,
   SAMPLE_WEEK,
   STEPS,
   STUDY_HOURS,
@@ -62,166 +64,138 @@ const duration = (min: number) =>
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export const LANDING_CSS = `
-@font-face{font-family:"Mona Sans";src:url(/fonts/mona-sans-latin-wght.woff2) format("woff2");font-weight:200 900;font-display:swap}
-:root{--bg:oklch(0.13 0.004 265);--panel:oklch(0.17 0.012 265);--band:oklch(0.155 0.008 265);--raise:oklch(0.2 0.016 265);--line:oklch(0.27 0.016 265);--display:"Mona Sans",ui-sans-serif,system-ui,sans-serif;--edge:inset 0 1px 0 oklch(1 0 0 / .07);--line2:oklch(0.36 0.02 265);--fg:oklch(0.97 0 0);--muted:oklch(0.72 0 0);--primary:oklch(0.72 0.14 265);--on-primary:oklch(0.17 0 0);--ok:oklch(0.75 0.15 150);--warn:oklch(0.8 0.14 75);--idle:oklch(0.5 0.01 265);--sel:oklch(0.32 0.06 265);color-scheme:dark}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2")}
+:root{--background:oklch(0.17 0.005 265);--foreground:oklch(0.97 0 0);--card:oklch(0.23 0.02 265);--muted:oklch(0.27 0.015 265);--muted-foreground:oklch(0.72 0 0);--border:oklch(0.32 0.02 265);--input:oklch(0.36 0.02 265);--ring:oklch(0.72 0.14 265);--primary:oklch(0.72 0.14 265);--primary-foreground:oklch(0.17 0 0);--success:oklch(0.75 0.15 150);--warning:oklch(0.8 0.14 75);--sel:color-mix(in oklab,var(--primary) 22%,var(--card));--font:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
-a{color:var(--primary)}a:hover{color:oklch(0.82 0.1 265)}
-a:focus-visible,summary:focus-visible,.sr:focus-visible+.chip{outline:2px solid var(--primary);outline-offset:3px;border-radius:8px}
-.wrap{max-width:1152px;margin:0 auto;padding:0 24px}
-.top{border-bottom:1px solid var(--line)}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:16px;padding-bottom:16px}
-.brand{display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.02em;color:var(--fg);text-decoration:none}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font);line-height:1.5}
+a{color:var(--primary)}a:hover{color:var(--foreground)}
+a:focus-visible,summary:focus-visible,.sr:focus-visible+.chip{outline:2px solid var(--ring);outline-offset:3px;border-radius:8px}
+h1,h2,h3{margin:0;font-weight:600}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+[id]{scroll-margin-top:96px}
+.skip{position:absolute;left:16px;top:-80px;z-index:10;display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--foreground);color:var(--background);font-weight:500;text-decoration:none}
+.skip:focus{top:16px;color:var(--background)}
+.sect{padding-top:96px;padding-bottom:96px;display:flex;flex-direction:column;gap:40px}
+.num{font-variant-numeric:tabular-nums}
+.top{position:sticky;top:0;z-index:5;padding:16px 16px 0;pointer-events:none}
+.pill{pointer-events:auto;max-width:1080px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 6px 6px 20px;border:1px solid var(--border);border-radius:999px;background:color-mix(in oklab,var(--card) 94%,transparent)}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:17px;color:var(--foreground);text-decoration:none;white-space:nowrap}
 .brand .mark{flex:none}.brand .os{color:var(--primary)}
-.nav{display:flex;align-items:center;gap:24px;font-size:14px;flex-wrap:wrap}
-.nav a{color:var(--muted);text-decoration:none}
-@media (max-width:640px){.nav{flex-wrap:nowrap}.nav a:not(.btn){display:none}.brand{white-space:nowrap}}
-.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;font-size:16px;font-weight:600;text-decoration:none}
-.btn-primary{background:var(--primary);color:var(--on-primary)}.btn-primary:hover{color:var(--on-primary);background:oklch(0.78 0.12 265)}
-.btn-ghost{border:1px solid var(--line2);color:var(--fg);font-weight:500}.btn-ghost:hover{color:var(--fg);border-color:var(--primary)}
-.btn-sm{min-height:44px;padding:0 16px;font-size:14px}
-.split{display:flex;flex-wrap:wrap;align-items:center;gap:64px;padding-top:128px;padding-bottom:128px}
-.split.rev{flex-wrap:wrap-reverse}
-.copy{flex:1 1 340px;display:flex;flex-direction:column;gap:16px}
-.copy p,.lede{margin:0;font-size:17px;color:var(--muted);max-width:34em}
-.card{flex:1 1 480px;min-width:0;padding:32px;border-radius:18px;border:1px solid var(--line);background:var(--panel);box-shadow:var(--edge);display:flex;flex-direction:column;gap:18px}
-h1,h2{font-family:var(--display);-webkit-background-clip:text;background-clip:text;color:transparent}
-h1{margin:0;font-size:clamp(44px,5.6vw,70px);text-wrap:balance;line-height:1;letter-spacing:-.035em;font-weight:680;background-image:linear-gradient(180deg,oklch(0.99 0 0) 35%,oklch(0.74 0.03 265))}
-h2{margin:0;font-size:clamp(32px,4vw,48px);line-height:1.06;letter-spacing:-.03em;font-weight:650;background-image:linear-gradient(180deg,oklch(0.98 0 0) 40%,oklch(0.78 0.02 265))}
-.brand,.big,.total,.rules dt{font-family:var(--display)}
-@media (forced-colors:active){h1,h2{color:CanvasText;background:none}}
-h3{margin:0}
-.band{background:var(--band);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.hero{padding-top:80px}
-.hero .copy{gap:24px;flex:1.2 1 480px}
-.hero .lede{font-size:18px}
-.ctas{display:flex;gap:12px;flex-wrap:wrap}
-@media (max-width:480px){.ctas .btn{flex:1 1 100%;justify-content:center;text-align:center}}
-.small{margin:0;font-size:13px;color:var(--muted)}
-.demo{flex:1 1 460px;min-width:0;border-radius:16px;border:1px solid var(--line);background:var(--panel);overflow:hidden}
-.tabs{display:flex;gap:4px;padding:10px 10px 0;border-bottom:1px solid var(--line);font-size:13px;overflow:hidden}
-.tabs span{padding:8px 14px;border-radius:8px 8px 0 0;white-space:nowrap;color:var(--muted)}
-@media (max-width:560px){.tabs{font-size:12px}.tabs .lights{display:none}.tabs span{padding:8px 6px}}
-.demo-body{padding:24px;display:flex;flex-direction:column;gap:20px}
-.status{position:relative;height:24px;font-size:15px;font-weight:600}
-.status span{position:absolute;inset:0;display:flex;align-items:center;gap:8px}
-.dot{width:8px;height:8px;border-radius:4px;background:var(--ok);flex:none}.dot.idle{background:var(--idle)}.dot.warn{background:var(--warn)}
-.between{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.label{font-size:14px;color:var(--muted)}
-.big{font-size:44px;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.track{height:8px;border-radius:4px;background:oklch(0.27 0.015 265)}.track div{height:8px;border-radius:4px;width:64%;background:var(--primary)}
-.record{border-radius:10px;background:var(--bg);border:1px solid var(--line);padding:14px 16px;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.7;color:var(--muted)}
-.record b{color:var(--fg);font-weight:400}
-.problem{max-width:820px;margin:0 auto;padding:136px 24px;display:flex;flex-direction:column;gap:20px;text-align:center;align-items:center}
-.problem p{margin:0;font-size:19px;color:var(--muted);max-width:36em}
-.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line2);cursor:pointer;font-size:15px;user-select:none}
+.nav{display:flex;align-items:center;gap:4px;font-size:14px}
+.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;color:var(--muted-foreground);text-decoration:none;border-radius:999px}
+.nav a:hover{color:var(--foreground)}
+.nav a.btn-light{color:var(--background);padding:0 20px;font-weight:500}
+@media (max-width:640px){.nav a:not(.btn){display:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;font-size:15px;font-weight:500;text-decoration:none}
+.btn-light{background:var(--foreground);color:var(--background)}.btn-light:hover{color:var(--background);background:var(--muted-foreground)}
+.btn-line{border:1px solid var(--input);color:var(--foreground)}.btn-line:hover{border-color:var(--foreground)}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--input);cursor:pointer;font-size:14px;user-select:none}
 .sr{position:absolute;opacity:0;width:1px;height:1px}
 .sr:checked+.chip{background:var(--sel);border-color:var(--primary)}
-.chips{display:flex;flex-wrap:wrap;gap:10px}
-.rows{flex-basis:100%;display:flex;flex-direction:column;gap:8px;padding-top:8px;font-size:15px}
-.row{display:flex;justify-content:space-between}
-.row .on{display:none;color:var(--ok)}.row .off{color:var(--muted)}
-#c-lc:checked~.rows .r-lc .on,#c-nc:checked~.rows .r-nc .on,#c-py:checked~.rows .r-py .on,#c-yt:checked~.rows .r-yt .on{display:inline}
-#c-lc:checked~.rows .r-lc .off,#c-nc:checked~.rows .r-nc .off,#c-py:checked~.rows .r-py .off,#c-yt:checked~.rows .r-yt .off{display:none}
-.away .paused{display:none;color:var(--warn)}#away:checked~.away .paused{display:flex}#away:checked~.away .live{display:none}
-.away .live,.away .paused{align-items:center;gap:8px;font-weight:600}.away .live{display:flex}
-.away{display:flex;flex-direction:column;gap:14px}
-.card p{margin:0}
-.chart{display:flex;flex-direction:column;gap:16px}
-.bars{align-items:flex-end;gap:12px;height:180px;display:flex}
-.bars .col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:8px;height:100%;justify-content:flex-end}
-.bars .col i{display:block;width:100%;border-radius:6px 6px 2px 2px;background:oklch(0.72 0.14 265 / .45)}.bars .col.top i{background:var(--primary)}
-.bars .col span{font-size:12px;color:var(--muted)}
-.mbars{display:none;align-items:flex-end;gap:4px;height:180px}.mbars i{display:block;flex:1 1 0;border-radius:3px 3px 1px 1px;background:oklch(0.72 0.14 265 / .6)}
-.total{font-size:26px;font-weight:750;letter-spacing:-.02em}.total .m{display:none}
-#v-month:checked~.chart .mbars{display:flex}#v-month:checked~.chart .bars{display:none}
-#v-month:checked~.chart .total .m{display:inline}#v-month:checked~.chart .total .w{display:none}
-#v-week:focus-visible~.chart label[for=v-week],#v-month:focus-visible~.chart label[for=v-month],#pause:focus-visible+.wrap label[for=pause]{outline:2px solid var(--primary);outline-offset:3px}
-#v-week:checked~.chart label[for=v-week],#v-month:checked~.chart label[for=v-month]{background:var(--sel);border-color:var(--primary)}
-.section{padding-top:128px;padding-bottom:128px;display:flex;flex-direction:column;gap:40px}
-.rules{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.rules div{padding:24px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
-.rules dt{font-size:32px;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.rules dd{margin:0;font-size:15px;color:var(--muted)}
-.faq{max-width:760px;margin:0 auto;padding:0 24px 96px;display:flex;flex-direction:column;gap:16px}
-.faq h2{margin-bottom:8px}
-details{border-bottom:1px solid var(--line);padding-bottom:14px}
-summary{cursor:pointer;font-size:17px;font-weight:600;padding:10px 0}
-details p{margin:6px 0 0;font-size:15px;color:var(--muted)}
-.final{padding:80px 32px;border-radius:24px;border:1px solid oklch(0.32 0.04 265);background:radial-gradient(ellipse 60% 80% at 50% 0%,oklch(0.3 0.08 265),oklch(0.18 0.03 265));box-shadow:var(--edge);display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;margin-bottom:96px}
-.final .ctas{justify-content:center}
-.foot{border-top:1px solid var(--line)}
-.foot .wrap{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-between;font-size:14px;color:var(--muted);padding-top:24px;padding-bottom:24px}
-.foot nav{display:flex;gap:24px;flex-wrap:wrap}.foot a{color:inherit}
-@property --m{syntax:"<integer>";inherits:false;initial-value:0}
-.clock,.tick{counter-reset:m var(--m)}.clock::after,.tick::after{content:counter(m) "m"}
-@media (prefers-reduced-motion:no-preference){
-.clock,.tick{animation:clock 12s linear infinite}
-@keyframes clock{0%{--m:0}38%{--m:26}62%{--m:26}100%{--m:44}}
-#away:checked~.away .tick{animation-play-state:paused}
-.track div{animation:bar 12s linear infinite}
-@keyframes bar{0%{width:0}38%{width:64%}62%{width:64%}100%{width:100%}}
-.t1{animation:t1 12s step-end infinite}.t2{animation:t2 12s step-end infinite}.t3{animation:t3 12s step-end infinite}
-@keyframes t1{0%{background:var(--sel);color:var(--fg)}38%{background:transparent;color:var(--muted)}}
-@keyframes t2{0%{background:transparent;color:var(--muted)}38%{background:var(--sel);color:var(--fg)}62%{background:transparent;color:var(--muted)}}
-@keyframes t3{0%{background:transparent;color:var(--muted)}62%{background:var(--sel);color:var(--fg)}}
-.s1{animation:s1 12s step-end infinite}.s2{animation:s2 12s step-end infinite}.s3{animation:s3 12s step-end infinite}
-@keyframes s1{0%{opacity:1}38%{opacity:0}}
-@keyframes s2{0%{opacity:0}38%{opacity:1}62%{opacity:0}}
-@keyframes s3{0%{opacity:0}62%{opacity:1}}
-.rec{animation:rec 12s ease-out infinite}
-@keyframes rec{0%,38%{opacity:0;transform:translateY(6px)}42%,100%{opacity:1;transform:none}}
-@supports (animation-timeline:view()){.bars .col i{transform-origin:bottom;animation:grow linear both;animation-timeline:view();animation-range:entry 10% cover 40%}}
-@keyframes grow{from{transform:scaleY(.05)}to{transform:scaleY(1)}}
-}
-
-.gridbg{position:relative;overflow:hidden}
-.gridbg::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 40% 55% at 74% -8%,oklch(0.78 0.11 265 / .22),transparent 70%),conic-gradient(from 180deg at 74% -12%,transparent 165deg,oklch(0.82 0.08 265 / .09) 176deg,oklch(0.82 0.08 265 / .12) 180deg,oklch(0.82 0.08 265 / .09) 184deg,transparent 195deg),radial-gradient(ellipse 34% 9% at 74% 92%,oklch(0.72 0.14 265 / .18),transparent 70%)}.gridbg::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(oklch(0.4 0.03 265 / .55) 1px,transparent 1px);background-size:24px 24px;-webkit-mask-image:radial-gradient(ellipse at 70% 40%,#000 20%,transparent 70%);mask-image:radial-gradient(ellipse at 70% 40%,#000 20%,transparent 70%)}.gridbg>section{position:relative}
-.lights{display:flex;gap:6px;align-items:center;padding:0 10px 8px 4px}.lights i{width:10px;height:10px;border-radius:5px;background:var(--line2)}
-.demo{position:relative;box-shadow:var(--edge),0 40px 120px -40px oklch(0.72 0.14 265 / .45)}
-.belt{border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;padding:20px 0;-webkit-mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent)}
-.belt-track{display:flex;gap:40px;width:max-content;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px;color:var(--muted)}
-.belt-track span{white-space:nowrap}
-.beltnote{text-align:center;font-size:13px;color:var(--muted);margin:0;padding:14px 24px 28px}
-.bento{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;padding-top:128px;padding-bottom:128px}
-.bento .card{flex:none}
-.bento .wide{grid-column:1/-1;display:flex;flex-direction:row;flex-wrap:wrap;gap:32px;align-items:center}
-.bento .card.wide .copy{flex:1 1 300px;min-width:0}.bento .wide .chart{flex:2 1 420px;min-width:0}
-.bento h2{font-size:clamp(26px,3vw,32px)}
-.bento .card .copy{gap:10px;flex:none}
-.term{flex:1 1 480px;min-width:0;border-radius:14px;border:1px solid var(--line);background:oklch(0.1 0.004 265);box-shadow:var(--edge);font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.9;overflow:clip}
-.term-head{display:flex;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);color:var(--muted)}.term-head i{width:10px;height:10px;border-radius:5px;background:var(--line2)}.term-head span{margin-left:8px}
-.term ol{list-style:none;margin:0;padding:14px 16px;display:flex;flex-direction:column}
-.term li{display:grid;grid-template-columns:72px 1fr;gap:12px;color:var(--muted)}.term li b{font-weight:400;color:var(--fg)}.term .okc{color:var(--ok)}.term .wc{color:var(--warn)}.term .pc{color:var(--primary)}
-.howgrid{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
-.howgrid ol.steps{flex:1 1 300px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:18px}
-.howgrid .steps li{display:grid;grid-template-columns:36px 1fr;gap:12px}
-.howgrid .steps .n,.tips .n{width:32px;height:32px;border-radius:16px;background:var(--raise);border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
-.howgrid .steps h3{font-size:17px;font-weight:650}.howgrid .steps p{margin:2px 0 0;font-size:14px;color:var(--muted)}
-.hours .copy{gap:20px}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:24px;padding-top:88px;padding-bottom:56px}
+.badge{font-size:13px;color:var(--muted-foreground);border:1px solid var(--border);background:var(--card);border-radius:999px;padding:6px 14px}
+h1{font-size:clamp(40px,6.4vw,72px);line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+h1 span{display:block}h1 .l1{color:var(--muted-foreground)}
+.lede{margin:0;font-size:18px;color:var(--muted-foreground);max-width:34em;text-wrap:pretty}
+.ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+@media (max-width:480px){.ctas{width:100%}.ctas .btn{flex:1 1 100%}}
+.small{margin:0;font-size:13px;color:var(--muted-foreground)}
+.stage{position:relative;overflow:hidden;padding:56px 24px 0}
+.arc{position:absolute;left:50%;top:24px;width:2400px;height:2400px;margin-left:-1200px;border-radius:50%;border-top:1px solid color-mix(in oklab,var(--primary) 50%,transparent);pointer-events:none}
+.live{position:relative;max-width:1080px;margin:0 auto;border:1px solid var(--border);border-radius:20px;background:var(--card);overflow:hidden}
+.live-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+.tabs span{padding:6px 12px;border-radius:8px;color:var(--muted-foreground)}.tabs .on{background:var(--muted);color:var(--foreground)}
+.sample{margin-left:auto;font-size:13px;color:var(--muted-foreground)}
+.live-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:1px;background:var(--border);text-align:left}
+.live-body>div{background:var(--card);padding:32px;display:flex;flex-direction:column;gap:16px}
+.status{display:flex;align-items:center;gap:8px;font-size:14px}
+.dot{width:8px;height:8px;border-radius:4px;background:var(--success);flex:none}
+.timer{font-size:clamp(56px,8vw,96px);line-height:1;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.label{font-size:14px;color:var(--muted-foreground)}
+.stats{display:flex;flex-wrap:wrap;gap:16px 40px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stat.key b{color:var(--primary)}
+.bars{display:flex;align-items:flex-end;gap:10px;height:140px}
+.bars .col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;height:100%}
+.bars .col i{display:block;width:100%;max-width:36px;border-radius:6px 6px 2px 2px;background:var(--muted)}
+.bars .col.today i{background:var(--primary)}
+.bars .col span{font-size:12px;color:var(--muted-foreground)}
+.bars .col b{white-space:nowrap;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.proof{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 32px;padding:56px 24px;color:var(--muted-foreground);font-size:15px}
+.proof a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+.proof a:hover{text-decoration:underline}
+h2{font-size:clamp(28px,3.4vw,40px);line-height:1.12;letter-spacing:-.02em;text-wrap:balance}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+.steps li{border:1px solid var(--border);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:10px}
+.steps .n{font-size:14px;color:var(--primary);font-variant-numeric:tabular-nums}
+.steps h3{font-size:20px}.steps p{margin:0;font-size:15px;color:var(--muted-foreground)}
+.dash{border:1px solid var(--border);border-radius:20px;background:var(--card);overflow:hidden}
+.dash-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 20px;border-bottom:1px solid var(--border);font-size:14px}
+.dash-head b{font-weight:600}.dash-head .sample{margin-left:auto}
+.dash-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1px;background:var(--border)}
+@media (max-width:720px){.dash-grid{grid-template-columns:minmax(0,1fr)}}
+.dash-grid>div{background:var(--card);padding:24px;display:flex;flex-direction:column;gap:16px}
+.dash-grid .wide{grid-column:1/-1}
+.dash h3{font-size:15px;color:var(--muted-foreground);font-weight:500}
+.dash .bars{height:160px}.dash .bars .col i{max-width:48px}
+.sites{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px;font-size:15px}
+.sites li{display:grid;gap:6px}
+.sites .row{display:flex;justify-content:space-between;gap:12px}
+.sites .row span:last-child{font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.track{height:6px;border-radius:3px;background:var(--muted)}.track i{display:block;height:6px;border-radius:3px;background:var(--primary)}
+.today-split{margin:0;font-size:14px;color:var(--muted-foreground)}
+.callouts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:24px}
+.callouts h3{font-size:17px}.callouts p{margin:4px 0 0;font-size:15px;color:var(--muted-foreground)}
+.hours{flex-direction:row;flex-wrap:wrap;align-items:center;gap:48px}
+.hours .copy{flex:1 1 340px;display:flex;flex-direction:column;gap:20px}
+.hours .copy p{margin:0;font-size:17px;color:var(--muted-foreground);max-width:34em}
 .tips{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:18px}
-.tips li{display:grid;grid-template-columns:36px 1fr;gap:12px}
-.tips h3{font-size:17px;font-weight:650}.copy .tips p{margin:2px 0 0;font-size:15px}
-.hours .card h3{font-size:15px;font-weight:600;color:var(--muted)}
-.hchart{display:flex;flex-direction:column;gap:16px}.hchart .between{flex-wrap:wrap}
-.hbars .col i{height:var(--hr);background:oklch(0.72 0.14 265 / .12);border:1px dashed oklch(0.72 0.14 265 / .75)}
-.hchart .hm{display:none}
-#r-measured:checked~.hchart .hbars .col i{height:var(--hm);background:var(--primary);border-style:solid;border-color:var(--primary)}
+.tips li{display:grid;grid-template-columns:28px 1fr;gap:12px}
+.tips .n{font-size:14px;color:var(--primary);font-variant-numeric:tabular-nums;padding-top:3px}
+.tips h3{font-size:17px}.copy .tips p{margin:2px 0 0;font-size:15px}
+.card{flex:1 1 440px;min-width:0;padding:28px;border-radius:16px;border:1px solid var(--border);background:var(--card);display:flex;flex-direction:column;gap:18px}
+.card h3{font-size:15px;font-weight:500;color:var(--muted-foreground)}
+.between{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.total{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.total .hm{display:none}
+.hbars .col i{height:var(--hr);background:color-mix(in oklab,var(--primary) 12%,transparent);border:1px dashed var(--primary)}
+.hchart{display:flex;flex-direction:column;gap:16px}
+#r-measured:checked~.hchart .hbars .col i{height:var(--hm);background:var(--primary);border-style:solid}
 #r-measured:checked~.hchart .hm{display:inline}#r-measured:checked~.hchart .hr{display:none}
 #r-remembered:checked~.hchart label[for=r-remembered],#r-measured:checked~.hchart label[for=r-measured]{background:var(--sel);border-color:var(--primary)}
-#r-remembered:focus-visible~.hchart label[for=r-remembered],#r-measured:focus-visible~.hchart label[for=r-measured]{outline:2px solid var(--primary);outline-offset:3px}
-.rules dt{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:-.02em}
+#r-remembered:focus-visible~.hchart label[for=r-remembered],#r-measured:focus-visible~.hchart label[for=r-measured],#pause:focus-visible~main label[for=pause]{outline:2px solid var(--ring);outline-offset:3px}
+.privacy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+.privacy-grid>div{border:1px solid var(--border);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:12px}
+.privacy-grid h3{font-size:17px}
+.privacy-grid ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:15px;color:var(--muted-foreground)}
+.privacy-grid li{display:flex;gap:10px}
+.privacy-grid li::before{content:"";flex:none;width:6px;height:6px;margin-top:9px;border-radius:3px;background:var(--success)}
+.privacy-grid .no li::before{background:var(--muted-foreground)}
+.privacy p{margin:0;font-size:17px;color:var(--muted-foreground);max-width:36em}
+.privacy a{display:inline-flex;align-items:center;min-height:44px}
+.faq{max-width:760px;margin:0 auto;padding:0 24px 96px;display:flex;flex-direction:column;gap:16px}
+.faq h2{margin-bottom:8px}
+details{border-bottom:1px solid var(--border);padding-bottom:14px}
+summary{cursor:pointer;font-size:17px;font-weight:500;padding:10px 0}
+details p{margin:6px 0 0;font-size:15px;color:var(--muted-foreground)}
+.foot{border-top:1px solid var(--border)}
+.foot .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;justify-content:space-between;font-size:14px;color:var(--muted-foreground);padding-top:16px;padding-bottom:16px}
+.foot nav{display:flex;gap:8px 24px;flex-wrap:wrap}.foot a{display:inline-flex;align-items:center;min-height:44px;color:inherit}
+@property --tm{syntax:"<integer>";inherits:false;initial-value:0}
+@property --ts{syntax:"<integer>";inherits:false;initial-value:0}
+.timer{--tm:26;--ts:8;counter-reset:tm var(--tm) ts var(--ts)}
+.timer::after{content:counter(tm,decimal-leading-zero) ":" counter(ts,decimal-leading-zero)}
 @media (prefers-reduced-motion:no-preference){
-.belt-track{animation:belt 40s linear infinite}
-@keyframes belt{to{transform:translateX(-50%)}}
-@supports (animation-timeline:view()){.term li{animation:appear linear both;animation-timeline:view();animation-range:entry 20% entry 100%}}
-@keyframes appear{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.hbars .col i{transition:height .45s ease,background-color .45s ease,border-color .45s ease}
+.timer{animation:ts 60s steps(60,end) -8s infinite,tm 3600s steps(60,end) -1568s infinite}
+@keyframes ts{from{--ts:0}to{--ts:60}}
+@keyframes tm{from{--tm:0}to{--tm:60}}
 }
 #pause:checked~main *,#pause:checked~main *::after{animation-play-state:paused!important}
-.pausebar{display:flex;justify-content:flex-end;padding-top:12px;margin-bottom:-56px;position:relative;z-index:1}.pausebar .chip{font-size:13px;min-height:36px}
-@media (max-width:768px){.pausebar .chip{min-height:44px}}
-@media (prefers-reduced-motion:reduce){.pausebar{display:none}.belt-track{flex-wrap:wrap;width:auto;justify-content:center;gap:12px 32px;padding:0 24px}}
-@media (prefers-reduced-motion:reduce){.t1{background:var(--sel);color:var(--fg)}.s2,.s3{opacity:0}.clock,.tick{--m:26}}
+@media (prefers-reduced-motion:reduce){.pausebtn{display:none}}
 `;
 
 export function renderLanding({
@@ -235,24 +209,40 @@ export function renderLanding({
   problemRules = false,
 }: LandingOptions): string {
   const site = new URL(siteUrl).origin;
-  const max = Math.max(...SAMPLE_WEEK);
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const week = SAMPLE_WEEK.map(
-    (m, i) =>
-      `<div class="col${m === max ? " top" : ""}"><i style="height:${Math.round((m / max) * 150)}px"></i><span>${days[i]}</span></div>`,
-  ).join("");
-  const mmax = Math.max(...SAMPLE_MONTH);
-  const month = SAMPLE_MONTH.map(
-    (m) => `<i style="height:${Math.max(2, Math.round((m / mmax) * 170))}px"></i>`,
-  ).join("");
+  const todayIndex = SAMPLE_WEEK.length - 1;
+  const max = Math.max(...SAMPLE_WEEK);
+  const weekTotal = duration(sum(SAMPLE_WEEK));
+  const today = duration(SAMPLE_WEEK[todayIndex] ?? 0);
+  const topDay = days[(SAMPLE_WEEK as readonly number[]).indexOf(max)] ?? "";
+  const topDayName =
+    {
+      Mon: "Monday",
+      Tue: "Tuesday",
+      Wed: "Wednesday",
+      Thu: "Thursday",
+      Fri: "Friday",
+      Sat: "Saturday",
+      Sun: "Sunday",
+    }[topDay] ?? topDay;
+  const saved = problemTracking ? DEMO_SAVED_WITH_PROBLEMS : DEMO_SAVED_PLAIN;
+  const bars = (px: number, withTotal: boolean) =>
+    SAMPLE_WEEK.map(
+      (m, i) =>
+        `<div class="col${i === todayIndex ? " today" : ""}">${withTotal && i === todayIndex ? `<b>${today}</b>` : ""}<i style="height:${Math.max(2, Math.round((m / max) * px))}px"></i><span>${days[i]}</span></div>`,
+    ).join("");
   const steps = STEPS.map(
-    (s, i) =>
-      `<li><span class="n">${i + 1}</span><div><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p></div></li>`,
+    (s, i) => `<li><span class="n">${i + 1}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p></li>`,
   ).join("");
-  const log = ENGINE_LOG.map(
-    (l) =>
-      `<li><span>${l.at}</span><span><b>${esc(l.event)}</b> <span class="${l.tone}">${esc(l.result)}</span></span></li>`,
+  const siteMax = Math.max(...SAMPLE_SITES.map((x) => x.min));
+  const sites = SAMPLE_SITES.map(
+    (x) =>
+      `<li><div class="row"><span>${esc(x.site)}</span><span>${duration(x.min)}</span></div><div class="track"><i style="width:${Math.round((x.min / siteMax) * 100)}%"></i></div></li>`,
   ).join("");
+  const split = SAMPLE_TODAY_SPLIT.map((x) => `${x.site} ${x.min}m`).join(", ");
+  const callouts = DASHBOARD.callouts
+    .map((c) => `<li><h3>${esc(c.t)}</h3><p>${esc(c.d)}</p></li>`)
+    .join("");
   const hmax = Math.max(...REMEMBERED_WEEK, ...SAMPLE_WEEK);
   const px = (m: number) => `${Math.round((m / hmax) * 150)}px`;
   const hours = SAMPLE_WEEK.map(
@@ -268,7 +258,10 @@ export function renderLanding({
         `<li><span class="n">${i + 1}</span><div><h3>${esc(p.t)}</h3><p>${esc(p.d)}</p></div></li>`,
     )
     .join("");
-  const rules = RULES.map((r) => `<div><dt>${esc(r.v)}</dt><dd>${esc(r.d)}</dd></div>`).join("");
+  const counted = problemTracking
+    ? [...PRIVACY.counted, PRIVACY.problemName(problemTrackingNeetCode)]
+    : PRIVACY.counted;
+  const list = (xs: readonly string[]) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
   const faq = faqEntries(
     problemTracking,
     problemTracking && problemTrackingNeetCode,
@@ -276,8 +269,6 @@ export function renderLanding({
   )
     .map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`)
     .join("");
-  const siteRow = (cls: string, name: string) =>
-    `<div class="row ${cls}"><span>${name}</span><span class="on">counts</span><span class="off">ignored</span></div>`;
   const jsonLd = JSON.stringify([
     { "@context": "https://schema.org", "@type": "WebSite", name: "CareerOS", url: `${site}/` },
     {
@@ -308,7 +299,8 @@ export function renderLanding({
 <meta name="description" content="${esc(DESCRIPTION)}">
 <link rel="canonical" href="${esc(site)}/">${googleSiteVerification ? `\n<meta name="google-site-verification" content="${esc(googleSiteVerification)}">` : ""}
 <meta name="theme-color" content="#0c0d10">
-<link rel="preload" href="/fonts/mona-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-icon.png">
 <meta property="og:type" content="website">
@@ -324,86 +316,62 @@ export function renderLanding({
 <style>${LANDING_CSS}</style>
 </head>
 <body>
-<header class="top"><div class="wrap">
+<a class="skip" href="#main">Skip to content</a>
+<input type="checkbox" id="pause" class="sr">
+<header class="top"><div class="pill">
 <!-- The mark uses the dark-variant hex values: this page is dark only and static, with no design tokens. -->
 <a class="brand" href="/"><svg class="mark" aria-hidden="true" viewBox="0 0 512 512" width="28" height="28"><rect width="512" height="512" rx="80" fill="#79a1fc"/><path d="M306.9 339.2A112 112 0 1 1 306.9 172.8" fill="none" stroke="#102252" stroke-width="84" stroke-linecap="round"/><circle cx="396" cy="256" r="58" fill="#102252"/></svg><span>Career<span class="os">OS</span></span></a>
-<nav class="nav" aria-label="Main"><a href="#how">How it works</a><a href="/privacy">Privacy</a><a href="#faq">FAQ</a><a class="btn btn-ghost btn-sm" href="/sign-in">Sign in</a></nav>
+<nav class="nav" aria-label="Main"><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a class="btn btn-light" href="/sign-in">Sign in</a></nav>
 </div></header>
-<input type="checkbox" id="pause" class="sr"><div class="wrap pausebar"><label for="pause" class="chip">Pause animations</label></div>
-<main>
-<div class="gridbg"><section class="wrap split hero">
-<div class="copy">
-<h1>See where your study time really goes</h1>
-<p class="lede">A study time tracker for interview prep. It counts automatically on the sites you choose, like LeetCode and NeetCode, pauses when you step away, and ignores everything else.</p>
-<div class="ctas"><a class="btn btn-primary" href="/sign-in">Get started — it's free</a><a class="btn btn-ghost" href="${esc(installUrl)}">Add to Chrome</a></div>
+<main id="main">
+<section class="wrap hero">
+<span class="badge">Study time tracker for interview prep</span>
+<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>
+<p class="lede">CareerOS counts your time on the sites you choose, like LeetCode and NeetCode, pauses when you step away, and ignores everything else.</p>
+<div class="ctas"><a class="btn btn-light" href="/sign-in">Get started — it's free</a><a class="btn btn-line" href="${esc(installUrl)}">Add to Chrome</a></div>
 <p class="small">Sign in with Google or GitHub. Chrome on desktop.</p>
+</section>
+
+<div class="stage">
+<span class="arc" aria-hidden="true"></span>
+<section class="live" aria-label="Live study time panel">
+<div class="live-head">
+<span class="tabs" aria-hidden="true"><span class="on">leetcode.com</span><span>neetcode.io</span><span>youtube.com</span></span>
+<span class="sample">Sample data</span>
+<label for="pause" class="chip pausebtn">Pause animations</label>
 </div>
-<div class="demo" role="img" aria-label="Demo: the timer counts on leetcode.com, stops on youtube.com, and resumes on neetcode.io. ${problemTracking ? DEMO_SAVED_WITH_PROBLEMS : DEMO_SAVED_PLAIN}">
-<div class="tabs" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><span class="t1">leetcode.com</span><span class="t2">youtube.com</span><span class="t3">neetcode.io</span></div>
-<div class="demo-body" aria-hidden="true">
-<div class="status"><span class="s1"><i class="dot"></i>Counting · study site</span><span class="s2"><i class="dot idle"></i>Not a study site · nothing recorded</span><span class="s3"><i class="dot"></i>Counting · study site</span></div>
-<div class="between"><span class="label">Today</span><span class="big clock"></span></div>
-<div class="track"><div></div></div>
-<div class="record"><b>Saved when you leave a study site</b><div class="rec">{ "domain": "leetcode.com",<br>&#160;&#160;"started_at": "09:20:02", "ended_at": "09:46:10" }</div></div>
+<div class="live-body" role="img" aria-label="Sample data: counting on leetcode.com, session 26 minutes. Today ${today}. This week ${weekTotal}, most on ${topDayName}. ${saved}">
+<div>
+<span class="status"><i class="dot"></i>Counting on leetcode.com</span>
+<span class="timer" aria-hidden="true"></span>
+<span class="label">This session</span>
+</div>
+<div>
+<div class="stats"><span class="stat key"><span class="label">Today</span><b>${today}</b></span><span class="stat"><span class="label">This week</span><b>${weekTotal}</b></span></div>
+<div class="bars">${bars(100, false)}</div>
 </div>
 </div>
 </section>
 </div>
 
-<section class="belt" aria-label="Examples of study sites">
-<div class="belt-track"><span>leetcode.com</span><span>neetcode.io</span><span>greatfrontend.com</span><span>docs.python.org</span><span>developer.mozilla.org</span><span>react.dev</span><span>coursera.org</span><span>github.com</span><span aria-hidden="true">leetcode.com</span><span aria-hidden="true">neetcode.io</span><span aria-hidden="true">greatfrontend.com</span><span aria-hidden="true">docs.python.org</span><span aria-hidden="true">developer.mozilla.org</span><span aria-hidden="true">react.dev</span><span aria-hidden="true">coursera.org</span><span aria-hidden="true">github.com</span></div>
-</section>
-<p class="beltnote">Examples. Any site you study on works; you choose.</p>
+<section class="proof" aria-label="Where it counts"><span>Counts time on the sites you add, like LeetCode, NeetCode or YouTube.</span><a href="${esc(repositoryUrl)}">Public code on GitHub</a></section>
 
-<section class="band"><div class="problem">
-<h2>How many hours did you study last week?</h2>
-<p>Interview prep is spread across LeetCode, NeetCode, docs and videos. Timers get forgotten, screen-time apps mix study with everything else, and a guess is all that's left. You can't plan what you can't measure.</p>
-</div></section>
+<section id="how" class="wrap sect"><h2>How the study time tracker works</h2><ol class="steps">${steps}</ol></section>
 
-<section class="wrap bento" aria-label="What CareerOS does">
-<div class="card">
-<div class="copy"><h2>Stop starting timers</h2><p>CareerOS counts only while a study site is the tab in front of you and you're active. Step away and it pauses on its own after 60 seconds, then picks up when you're back.</p></div>
-<input type="checkbox" id="away" class="sr"><label for="away" class="chip">Step away from the keyboard</label>
-<div class="away">
-<div class="live"><i class="dot"></i>Counting on leetcode.com</div>
-<div class="paused"><i class="dot warn"></i>Paused: no input for 60 seconds</div>
-<div class="between"><span class="label">Session</span><span class="big tick"></span></div>
-</div>
-<p class="small">Watching a video? A study tab playing sound keeps counting for up to 15 minutes without input.</p>
-</div>
-<div class="card">
-<div class="copy"><h2>Stop counting the scroll as study</h2><p>You decide what study means: up to ${MAX_SITES} sites, subdomains included. Everything else is ignored.</p></div>
-<div class="chips">
-<input type="checkbox" id="c-lc" class="sr" checked><label for="c-lc" class="chip">leetcode.com</label>
-<input type="checkbox" id="c-nc" class="sr" checked><label for="c-nc" class="chip">neetcode.io</label>
-<input type="checkbox" id="c-py" class="sr"><label for="c-py" class="chip">docs.python.org</label>
-<input type="checkbox" id="c-yt" class="sr"><label for="c-yt" class="chip">youtube.com</label>
-<div class="rows">${siteRow("r-lc", "leetcode.com")}${siteRow("r-nc", "neetcode.io")}${siteRow("r-py", "docs.python.org")}${siteRow("r-yt", "youtube.com")}</div>
+<section id="dashboard" class="wrap sect">
+<h2>${esc(DASHBOARD.heading)}</h2>
+<div class="dash" role="img" aria-label="Sample dashboard: today ${today}, this week ${weekTotal}, one bar per day, and time by site: ${SAMPLE_SITES.map((x) => `${x.site} ${duration(x.min)}`).join(", ")}.">
+<div class="dash-head" aria-hidden="true"><b>Dashboard</b><span>This week</span><span class="sample">Sample data</span></div>
+<div class="dash-grid" aria-hidden="true">
+<div class="wide"><div class="stats"><span class="stat key"><span class="label">Today</span><b>${today}</b></span><span class="stat"><span class="label">This week</span><b>${weekTotal}</b></span></div></div>
+<div><h3>Focus time by day</h3><div class="bars">${bars(110, true)}</div><p class="today-split">Today: ${esc(split)}</p></div>
+<div><h3>Time by site</h3><ul class="sites">${sites}</ul></div>
 </div>
 </div>
-<div class="card wide">
-<div class="copy"><h2>See the week you really had</h2><p>Your study hours per day and per platform, across every computer you use. Look back week by week or month by month and plan the next one on facts.</p></div>
-<input type="radio" name="view" id="v-week" class="sr" checked><input type="radio" name="view" id="v-month" class="sr">
-<div class="chart">
-<div class="between"><div class="chips"><label for="v-week" class="chip">Week</label><label for="v-month" class="chip">Month</label></div><span class="total"><span class="w">${duration(sum(SAMPLE_WEEK))}</span><span class="m">${duration(sum(SAMPLE_MONTH))}</span></span></div>
-<div class="bars" role="img" aria-label="Sample week: ${duration(sum(SAMPLE_WEEK))} of study, most on Thursday">${week}</div>
-<div class="mbars" role="img" aria-label="Sample month: ${duration(sum(SAMPLE_MONTH))} of study">${month}</div>
-</div>
-</div>
+<ul class="callouts">${callouts}</ul>
 </section>
 
-<section id="how" class="band"><div class="wrap section">
-<h2>How the study time tracker works</h2>
-<div class="howgrid">
-<ol class="steps">${steps}</ol>
-<div class="term" role="img" aria-label="Example log of what the extension does: it counts on leetcode.com, closes the session after 60 seconds without input, saves it on your computer, uploads it, ignores youtube.com and counts again on neetcode.io.">
-<div class="term-head" aria-hidden="true"><i></i><i></i><i></i><span>careeros · this computer</span></div>
-<ol aria-hidden="true">${log}</ol>
-</div>
-</div>
-</div></section>
-
-<section id="study-hours" class="wrap split hours">
+<section id="study-hours" class="wrap sect hours">
 <div class="copy"><h2>${esc(STUDY_HOURS.heading)}</h2><p>${esc(STUDY_HOURS.lede)}</p><ol class="tips">${tips}</ol></div>
 <div class="card">
 <h3>An example week, remembered and measured</h3>
@@ -416,14 +384,17 @@ export function renderLanding({
 </div>
 </section>
 
-<section class="wrap section"><h2>The rules, exactly</h2><dl class="rules">${rules}</dl></section>
+<section id="privacy" class="wrap sect privacy">
+<h2>${esc(PRIVACY.heading)}</h2>
+<p>${esc(saved)} ${esc(PRIVACY.ignoredNote)}</p>
+<div class="privacy-grid">
+<div><h3>Counted</h3><ul>${list(counted)}</ul></div>
+<div class="no"><h3>Ignored</h3><ul>${list(PRIVACY.ignored)}</ul></div>
+</div>
+<a href="/privacy">${esc(PRIVACY.link)}</a>
+</section>
 
 <section id="faq" class="faq"><h2>Questions</h2>${faq}</section>
-
-<section class="wrap"><div class="final">
-<h2>Start measuring this week's study</h2>
-<div class="ctas"><a class="btn btn-primary" href="/sign-in">Get started — it's free</a><a class="btn btn-ghost" href="${esc(installUrl)}">Add to Chrome</a></div>
-</div></section>
 </main>
 <footer class="foot"><div class="wrap"><span>© 2026 CareerOS</span><nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="${esc(repositoryUrl)}">GitHub</a><a href="/sign-in">Sign in</a></nav></div></footer>
 </body>
