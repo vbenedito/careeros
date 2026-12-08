@@ -341,6 +341,77 @@ const WORKFLOW_RUNS: Record<string, { latest: unknown | null; success?: unknown 
   "codeql.yml": { latest: completed("cancelled", 120) },
 };
 
+/**
+ * RDS-41: open record PRs in the ops repository, dated in the future so they are Upcoming. 8101:
+ * check passed and approved. 8102: the same with the `hold` label. 8103: check pending, no
+ * approval. 8104: a record that is not valid JSON (named as invalid). 8105: not a post PR.
+ */
+const OPS = "/repos/vbenedito/careeros-ops";
+const REVIEW_MARKER = "<!-- posts-marketing-review: approved -->";
+const prSha = (n: number) => createHash("sha1").update(`stub-pr-${n}`).digest("hex");
+const prRecord = (n: number, offset: number, slug: string, title: string) => {
+  const date = spDay(offset);
+  const record = postRecord(date, slug, title);
+  record.platforms = {
+    ...record.platforms,
+    tiktok: postEntry("draft"),
+  } as typeof record.platforms;
+  return {
+    number: n,
+    date,
+    stem: `${date}-${slug}`,
+    path: `posts/${date.slice(0, 4)}/${date}-${slug}.json`,
+    body: JSON.stringify(record),
+  };
+};
+const openPrs = [
+  {
+    ...prRecord(8101, 3, "fixture-open-pr", "Fixture open PR post"),
+    labels: [],
+    check: "success",
+    approved: true,
+  },
+  {
+    ...prRecord(8102, 4, "fixture-held-pr", "Fixture held PR post"),
+    labels: ["hold"],
+    check: "success",
+    approved: true,
+  },
+  {
+    ...prRecord(8103, 5, "fixture-pending-pr", "Fixture pending PR post"),
+    labels: [],
+    check: "pending",
+    approved: false,
+  },
+  {
+    ...prRecord(8104, 6, "fixture-bad-pr", "Fixture bad PR post"),
+    body: "{ not json",
+    labels: [],
+    check: "pending",
+    approved: false,
+  },
+];
+const prByNumber = new Map(openPrs.map((p) => [p.number, p]));
+const prBySha = new Map(openPrs.map((p) => [prSha(p.number), p]));
+const openPrList = [
+  ...openPrs.map((p) => ({
+    number: p.number,
+    title: `post: ${p.stem}`,
+    html_url: `https://github.com/vbenedito/careeros-ops/pull/${p.number}`,
+    created_at: hoursAgo(5),
+    labels: p.labels.map((name) => ({ name })),
+    head: { sha: prSha(p.number) },
+  })),
+  {
+    number: 8105,
+    title: "chore: not a post",
+    html_url: "https://github.com/vbenedito/careeros-ops/pull/8105",
+    created_at: hoursAgo(6),
+    labels: [],
+    head: { sha: prSha(8105) },
+  },
+];
+
 const json = (res: import("node:http").ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -360,6 +431,48 @@ createServer((req, res) => {
   if (blob !== undefined) {
     res.writeHead(200, { "content-type": "application/vnd.github.raw+json" });
     return res.end(blob);
+  }
+  if (path === `${OPS}/pulls`) return json(res, 200, openPrList);
+  const prFiles = new RegExp(`^${OPS}/pulls/(\\d+)/files$`).exec(path);
+  if (prFiles) {
+    const pr = prByNumber.get(Number(prFiles[1]));
+    return pr
+      ? json(res, 200, [{ filename: pr.path, status: "added" }])
+      : json(res, 200, [{ filename: "README.md", status: "modified" }]);
+  }
+  if (path.startsWith(`${OPS}/contents/`)) {
+    const pr = prBySha.get(url.searchParams.get("ref") ?? "");
+    if (pr && path === `${OPS}/contents/${pr.path}`) {
+      res.writeHead(200, { "content-type": "application/vnd.github.raw+json" });
+      return res.end(pr.body);
+    }
+    return json(res, 404, { message: "Not Found" });
+  }
+  const prStatuses = new RegExp(`^${OPS}/commits/([0-9a-f]{40})/statuses$`).exec(path);
+  if (prStatuses) {
+    const pr = prBySha.get(prStatuses[1] ?? "");
+    return json(
+      res,
+      200,
+      pr ? [{ context: "posts/check", state: pr.check, created_at: hoursAgo(4) }] : [],
+    );
+  }
+  const prComments = new RegExp(`^${OPS}/issues/(\\d+)/comments$`).exec(path);
+  if (prComments) {
+    const pr = prByNumber.get(Number(prComments[1]));
+    return json(
+      res,
+      200,
+      pr?.approved
+        ? [
+            {
+              body: `${REVIEW_MARKER}\nReviewed ${prSha(pr.number)}`,
+              user: { login: "vbenedito" },
+              created_at: hoursAgo(3),
+            },
+          ]
+        : [],
+    );
   }
   if (path === `${PUBLIC}/issues`) return json(res, 200, issues);
   if (path === `${PUBLIC}/pulls`) return json(res, 200, pulls);

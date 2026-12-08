@@ -49,7 +49,7 @@ export function todayInSaoPaulo(now: Date): string {
   }).format(now);
 }
 
-const TONE: Record<PostPlatformCell["status"], StatusTone> = {
+export const TONE: Record<PostPlatformCell["status"], StatusTone> = {
   published: "success",
   failed: "danger",
   queued: "pending",

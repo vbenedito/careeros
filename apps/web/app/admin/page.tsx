@@ -13,6 +13,8 @@ import { requireAdmin } from "@/lib/admin/guard";
 import { buildHealth } from "@/lib/admin/health-view";
 import { buildOverview } from "@/lib/admin/overview-view";
 import { loadPosts } from "@/lib/admin/posts";
+import { mergeEntries } from "@/lib/admin/posts-tab-view";
+import { loadRecordPrs } from "@/lib/admin/record-prs";
 import { loadWorkflows } from "@/lib/admin/workflows";
 
 /**
@@ -22,9 +24,22 @@ import { loadWorkflows } from "@/lib/admin/workflows";
  */
 export default async function AdminOverviewPage() {
   await requireAdmin();
-  const [posts, workflows] = await Promise.all([loadPosts(), loadWorkflows()]);
+  const [posts, workflows, prs] = await Promise.all([
+    loadPosts(),
+    loadWorkflows(),
+    loadRecordPrs(),
+  ]);
   const now = new Date();
-  const view = posts.status === "ok" ? buildOverview(posts.posts, posts.invalid, now) : undefined;
+  // RDS-41: open record PRs are posts whose veto window is still open. If they cannot be read,
+  // the Overview shows the posts on main as before.
+  const merged = mergeEntries(
+    posts.status === "ok" ? posts.posts : [],
+    prs.status === "ok" ? prs.prs : [],
+  );
+  const view =
+    posts.status === "ok"
+      ? buildOverview(merged.entries, posts.invalid, now, merged.unmergedStems)
+      : undefined;
   const note = posts.status === "ok" ? null : unavailableNote(posts);
   return (
     <AdminShell title="Admin overview">

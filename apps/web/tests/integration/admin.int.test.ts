@@ -122,7 +122,53 @@ describe("admin page (integration)", () => {
       for (const down of ["Ledger unavailable", "GitHub unavailable", "Posts unavailable"])
         expect(text, tab).not.toContain(down);
       if (tab === "engineering") expect(text).toContain("Second fixture session");
+      if (tab === "posts") {
+        // RDS-40, RDS-41: the stub's open record PRs are in Upcoming; the bad record is named.
+        for (const title of [
+          "Fixture open PR post",
+          "Fixture held PR post",
+          "Fixture pending PR post",
+        ])
+          expect(text, title).toContain(title);
+        expect(text).toMatch(
+          /Skipped invalid file: PR #8104 posts\/\d{4}\/\d{4}-\d{2}-\d{2}-fixture-bad-pr\.json/,
+        );
+        expect(text).not.toContain("Open pull requests unavailable");
+      }
     }
+
+    // RDS-42, RDS-43: the post view of an open PR (all steps), a held PR, and a merged post.
+    const day = (offset: number) =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Sao_Paulo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(Date.now() + offset * 86_400_000));
+    const view = async (query: string) => {
+      const res = await get(`/admin/posts?${query}`, admin.header);
+      expect(res.status, query).toBe(200);
+      const text = await res.text();
+      const token = process.env.OPS_LEDGER_TOKEN;
+      if (token) expect(text, query).not.toContain(token);
+      expect(text, query).not.toContain("<form");
+      expect(text, query).not.toContain("<input");
+      return text;
+    };
+    const open = await view(`show=upcoming&post=${day(3)}-fixture-open-pr`);
+    for (const word of ["Pipeline steps", "PR opened", "Passed", "Approved", "Open PR on GitHub"])
+      expect(open, word).toContain(word);
+    expect(open).toContain("https://github.com/vbenedito/careeros-ops/pull/8101");
+    expect(open).not.toContain("This post is merged");
+    expect(await view(`show=upcoming&post=${day(4)}-fixture-held-pr`)).toContain("Stopped (hold)");
+    const pending = await view(`show=upcoming&post=${day(5)}-fixture-pending-pr`);
+    expect(pending).toContain("Pending");
+    expect(pending).toContain("Waiting");
+    const merged = await view("show=all&post=2030-01-02-fixture-live");
+    expect(merged).toContain("This post is merged. Change it on GitHub.");
+    expect(merged).not.toContain("Open PR on GitHub");
+    // An unknown stem and unknown parameters select nothing and still answer 200.
+    expect(await view("show=nope&post=2030-01-01-not-here")).toContain("Select a post");
     expect((await get("/admin/anything", plain.header)).status).toBe(404);
     expect((await get("/admin/anything", admin.header)).status).toBe(404);
     expect((await get("/admin", plain.header)).status).toBe(404);

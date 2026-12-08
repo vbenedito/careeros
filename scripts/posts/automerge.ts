@@ -2,10 +2,15 @@
  * PST-35 (P6, T13): the pure decision of the auto-merge workflow. It merges a record PR only when
  * every rule holds; otherwise it returns the reasons. No network, no clock: all inputs are given.
  */
-import { AUTO_MERGE_LEAD_H, VETO_WINDOW_H } from "../../packages/shared/src/posts.ts";
+import {
+  AUTO_MERGE_LEAD_H,
+  CHECK_CONTEXT,
+  isApprovalComment,
+  REVIEW_MARKER,
+  VETO_WINDOW_H,
+} from "../../packages/shared/src/posts.ts";
 
-export const REVIEW_MARKER = "<!-- posts-marketing-review: approved -->";
-export const CHECK_CONTEXT = "posts/check";
+export { CHECK_CONTEXT, isApprovalComment, REVIEW_MARKER };
 
 export type AutoMergeReason =
   | "check-missing"
@@ -53,18 +58,6 @@ function latestCheck(input: AutoMergeInput): { state: string; createdAt: Date } 
   );
   checks.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   return checks[0] ?? null;
-}
-
-/** True for a comment that approves exactly this head SHA (T13). */
-export function isApprovalComment(
-  comment: { body: string; login: string },
-  headSha: string,
-  ownerLogin: string,
-): boolean {
-  const firstLine = comment.body.split(/\r?\n/, 1)[0]?.trim();
-  return (
-    comment.login === ownerLogin && firstLine === REVIEW_MARKER && comment.body.includes(headSha)
-  );
 }
 
 export function autoMergeDecision(input: AutoMergeInput): AutoMergeDecision {

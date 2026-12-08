@@ -1,17 +1,42 @@
 import { AdminShell } from "@/app/admin/admin-shell";
+import { Unavailable } from "@/app/admin/panel-parts";
+import { PostsTab } from "@/app/admin/posts-tab";
+import { unavailableNote } from "@/app/admin/unavailable-note";
 import { requireAdmin } from "@/lib/admin/guard";
+import { loadPosts } from "@/lib/admin/posts";
+import { buildPostsTab, parseTabParams } from "@/lib/admin/posts-tab-view";
+import { loadRecordPrs } from "@/lib/admin/record-prs";
 
-/** RDS-30: the Posts tab. An empty shell until the read view (RDS-40..43, #343); no data is read. */
-export default async function AdminPostsPage() {
+/**
+ * RDS-40..43: the Posts tab, read view. It reads the post files on `main` and the open record PRs
+ * (ADM-16: the same cached requests as the Overview). The guard is awaited here too: a layout does
+ * not hold back its page's data loading. Read only (ADM-04).
+ */
+export default async function AdminPostsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
   await requireAdmin();
+  const params = parseTabParams((await searchParams) ?? {});
+  const [posts, prs] = await Promise.all([loadPosts(), loadRecordPrs()]);
+  if (posts.status !== "ok")
+    return (
+      <AdminShell title="Admin posts">
+        <Unavailable what="Posts" note={unavailableNote(posts)} />
+      </AdminShell>
+    );
+  const prsOk = prs.status === "ok";
+  const view = buildPostsTab({
+    main: posts.posts,
+    prs: prsOk ? prs.prs : [],
+    invalid: [...posts.invalid, ...(prsOk ? prs.invalid : [])],
+    now: new Date(),
+    params,
+  });
   return (
     <AdminShell title="Admin posts">
-      <section className="flex flex-col gap-2 rounded-lg border border-border bg-card p-5 text-card-foreground">
-        <h2 className="text-base font-semibold">Posts</h2>
-        <p className="text-sm text-muted-foreground">
-          The list of posts and their steps will appear here. Today's posts are on the Overview.
-        </p>
-      </section>
+      <PostsTab view={view} prsUnavailable={prsOk ? null : { note: unavailableNote(prs) }} />
     </AdminShell>
   );
 }
