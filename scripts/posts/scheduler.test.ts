@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { PostRecord } from "../../packages/shared/src/posts.ts";
+import {
+  cronLines,
+  POST_DAYS,
+  POST_TIMEZONE,
+  type PostRecord,
+} from "../../packages/shared/src/posts.ts";
+import type { WorkflowRun } from "./github.ts";
 import { ApiError } from "./mask.ts";
 import { runScheduler, type SchedulerDeps, type SchedulerReport } from "./scheduler.ts";
-import { MemoryStateStore } from "./state.ts";
+import { MemoryStateStore, StatePushError } from "./state.ts";
 import {
   at,
   FakeGitHub,
@@ -659,5 +665,213 @@ describe("L1, L2, L4 smaller rules", () => {
     );
     expect((await stateOf())?.instagram).toMatchObject({ platform_id: "container-9", url: null });
     expect(log.join("\n")).toContain("permalink to read by the daily job");
+  });
+});
+
+/** PST-11: the daily steps need no network here: no secret is set, so every token check is skipped. */
+const noNet = async (): Promise<Response> => {
+  throw new Error("no network in this test");
+};
+const dailyDeps = (): NonNullable<SchedulerDeps["daily"]> => ({
+  fetch: noNet,
+  workflowText: [
+    "on:",
+    "  schedule:",
+    ...cronLines("19:00", POST_TIMEZONE, POST_DAYS, at(-60)).map((c) => `    - cron: "${c}"`),
+  ].join("\n"),
+  secrets: {},
+});
+const cancelled = (id: number): WorkflowRun => ({
+  id,
+  status: "completed",
+  conclusion: "cancelled",
+  created_at: at(-600).toISOString(),
+});
+const reminderTitles = (): string[] =>
+  gh.issues
+    .filter((i) => i.labels.includes("post-reminder"))
+    .map((i) => i.title)
+    .sort();
+
+describe("PST-11 every run reconciles (acceptance 10)", () => {
+  it("PST-11 acceptance 10: after a cancelled merge-reminder run and a cancelled daily run, the next run opens the reminders, does the daily steps once and one alert per cancelled run; a second run changes nothing", async () => {
+    gh.workflowRuns.set("posts-auto-merge.yml", [cancelled(31)]);
+    gh.workflowRuns.set("posts-daily.yml", [cancelled(32)]);
+    const record = makeRecord({ ai_label: true });
+    const printed: string[] = [];
+    // The slot is still in the future, so only the reconcile can open the reminders.
+    await run(-60, { daily: dailyDeps(), out: (l) => printed.push(l) }, record);
+    expect(reminderTitles()).toEqual([
+      `Post reminder: ${STEM} (instagram)`,
+      `Post reminder: ${STEM} (youtube)`,
+    ]);
+    expect(gh.alertIssues().map((i) => i.body.split("\n")[0])).toEqual([
+      "Run id: 31",
+      "Run id: 32",
+    ]);
+    expect(store.commits).toEqual(["chore(posts-state): daily steps done"]);
+    expect(await store.read(STEM)).toBeNull(); // PST-07: a reminder is not a state
+    const marks = JSON.parse(store.tokensText ?? "{}").steps_on;
+    expect(marks).toMatchObject({ "missed-slots": "2026-11-26", trust: "2026-11-26" });
+    expect(marks["unmerged-records"]).toBeUndefined(); // the publish job has no statuses: read
+    expect(ig.calls).toEqual([]);
+    expect(yt.calls).toEqual([]);
+
+    const writes = [...gh.writes];
+    const commits = [...store.commits];
+    const tokens = store.tokensText;
+    await run(-45, { daily: dailyDeps(), out: (l) => printed.push(l) }, record);
+    expect(gh.writes).toEqual(writes);
+    expect(store.commits).toEqual(commits);
+    expect(store.tokensText).toBe(tokens);
+
+    // No token, signed URL, session URI or URL in the output, the issues or the state files.
+    const shown = printed.filter((l) => !l.startsWith("::add-mask::")).join("\n"); // masked first
+    expect(shown).not.toMatch(/https?:\/\//);
+    for (const secret of Object.values(SECRETS)) {
+      expect(shown).not.toContain(secret);
+      for (const issue of gh.issues) expect(issue.body).not.toContain(secret);
+      expect(store.tokensText ?? "").not.toContain(secret);
+    }
+  });
+  it("PST-11 repeated scheduler runs the same day refresh the YouTube token once, and the Instagram check without META secrets stays unmarked", async () => {
+    const urls: string[] = [];
+    const fetch = async (url: string): Promise<Response> => {
+      urls.push(url);
+      return url === "https://oauth2.googleapis.com/token"
+        ? Response.json({
+            access_token: "yt-access",
+            scope:
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+          })
+        : new Response("{}", { status: 200 });
+    };
+    const daily = {
+      ...dailyDeps(),
+      fetch,
+      secrets: {
+        igAccessToken: "ig-token",
+        ytClientId: "yt-id",
+        ytClientSecret: "yt-secret",
+        ytRefreshToken: "yt-refresh",
+      },
+    };
+    for (const minutes of [-60, -45, -30, -15]) await run(minutes, { daily });
+    expect(urls.filter((u) => u === "https://oauth2.googleapis.com/token")).toHaveLength(1);
+    expect(urls.some((u) => u.includes("debug_token"))).toBe(false);
+    const marks = JSON.parse(store.tokensText ?? "{}").steps_on;
+    expect(marks["tokens:youtube"]).toBe("2026-11-26");
+    expect(marks["tokens:instagram"]).toBeUndefined();
+    expect(store.commits.filter((c) => c.includes("token expiry"))).toHaveLength(1);
+  });
+  it("PST-11 a reconcile error is logged with status and code only and does not stop publishing", async () => {
+    gh.listWorkflowRuns = async () => {
+      throw new ApiError("GitHub", 500, "boom");
+    };
+    await run(5, { daily: dailyDeps() });
+    expect(log.join("\n")).toContain(
+      "reconcile cancelled-runs: error (http_status=500, code=boom)",
+    );
+    expect(ig.calls).not.toEqual([]);
+  });
+  it("PST-11 a rejected state push in the reconcile stops the run before any publish step and alerts", async () => {
+    store.failPushes = 1;
+    await expect(run(5, { daily: dailyDeps() })).rejects.toBeInstanceOf(StatePushError);
+    expect(ig.calls).toEqual([]);
+    expect(yt.calls).toEqual([]);
+    expect(gh.alertIssues()).toHaveLength(1);
+  });
+  it("PST-11 a dry run reconciles without a single write", async () => {
+    gh.workflowRuns.set("posts-daily.yml", [cancelled(32)]);
+    await run(-60, { daily: dailyDeps(), dryRun: true }, makeRecord({ ai_label: true }));
+    expect(gh.writes).toEqual([]);
+    expect(store.commits).toEqual([]);
+    expect(store.tokensText).toBeNull();
+  });
+});
+
+describe("PST-15 and PST-12 ai_label on a missed slot", () => {
+  it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, keeps the status and never repeats", async () => {
+    const record = makeRecord({ ai_label: true });
+    await run(120, {}, record);
+    expect(reminderTitles()).toEqual([
+      `Post reminder: ${STEM} (instagram)`,
+      `Post reminder: ${STEM} (youtube)`,
+    ]);
+    expect(await store.read(STEM)).toBeNull(); // not skipped, no state: the owner posts by hand
+    expect(gh.alertIssues()).toEqual([]);
+    expect(ig.calls).toEqual([]);
+    const writes = gh.writes.length;
+    await run(135, {}, record);
+    expect(gh.writes).toHaveLength(writes);
+  });
+  it("PST-15 PST-24 a reminder the owner closed is not opened again", async () => {
+    const record = makeRecord({ ai_label: true });
+    await run(5, {}, record);
+    for (const issue of gh.issues) issue.state = "closed";
+    const writes = gh.writes.length;
+    await run(10, {}, record);
+    expect(gh.writes).toHaveLength(writes);
+  });
+});
+
+describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
+  it("PST-17 a due ai_label run searches for each reminder once (the reconcile ensured it, the due path does not)", async () => {
+    let searches = 0;
+    const find = gh.findIssueByTitle.bind(gh);
+    gh.findIssueByTitle = async (...args) => {
+      searches++;
+      return find(...args);
+    };
+    const record = makeRecord({ ai_label: true });
+    await run(5, {}, record);
+    expect(searches).toBe(2); // instagram and youtube, once each
+    expect(await store.read(STEM)).toBeNull();
+  });
+  it("PST-17 a record whose post time is more than 48 hours ago is not searched", async () => {
+    let searches = 0;
+    const find = gh.findIssueByTitle.bind(gh);
+    gh.findIssueByTitle = async (...args) => {
+      searches++;
+      return find(...args);
+    };
+    await run(60 * 49, {}, makeRecord({ ai_label: true }));
+    expect(searches).toBe(0);
+    expect(gh.issues).toEqual([]);
+    await run(60 * 47, {}, makeRecord({ ai_label: true }));
+    expect(searches).toBe(2);
+  });
+  it("PST-17 PST-10 no reminder for a record that fails the approval check", async () => {
+    gh.pulls = [];
+    await run(-60, {}, makeRecord({ ai_label: true }));
+    expect(gh.issues).toEqual([]);
+    expect(await store.read(STEM)).toBeNull();
+  });
+  it("PST-17 PST-10 an open reminder is closed with a comment when the record fails the approval check", async () => {
+    gh.issues.push({
+      number: 7,
+      state: "open",
+      title: `Post reminder: ${STEM} (instagram)`,
+      body: "x",
+      labels: ["post-reminder"],
+    });
+    gh.pulls = [];
+    await run(-60, {}, makeRecord({ ai_label: true }));
+    expect(must(gh.issues.find((i) => i.number === 7)).state).toBe("closed");
+    expect(gh.comments).toHaveLength(1);
+  });
+});
+
+describe("PST-12 the scheduler sweeps a missed slot of any age", () => {
+  it("PST-12 a slot older than 24 hours is set to skipped with an alert by the scheduler", async () => {
+    await run(60 * 24 * 3);
+    const state = await stateOf();
+    expect(state?.instagram?.status).toBe("skipped");
+    expect(state?.youtube?.status).toBe("skipped");
+    expect(gh.alertIssues().map((i) => i.title)).toEqual([
+      `Post alert: ${STEM} (instagram)`,
+      `Post alert: ${STEM} (youtube)`,
+    ]);
+    expect(ig.calls).toEqual([]);
   });
 });

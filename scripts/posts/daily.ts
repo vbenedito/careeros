@@ -40,6 +40,7 @@ import {
   closeTiktokReminder,
   ensureTiktokReminder,
   type RecordFile,
+  reconcileReminders,
 } from "./scheduler.ts";
 import { SecretWriteError } from "./secrets.ts";
 import { emptyState, StatePushError, type StateStore } from "./state.ts";
@@ -89,6 +90,8 @@ export interface DailyDeps {
   tiktok: TiktokApi;
   /** Plain fetch for the token checks (stubbed in tests). */
   fetch: FetchLike;
+  /** For the reminder check (PST-17): the PST-10 approval only, the daily job has no ffprobe. */
+  approverLogin: string | null;
   files: readonly RecordFile[];
   /** Text of `.github/workflows/posts-publish.yml` in the ops checkout, or null. */
   workflowText: string | null;
@@ -97,6 +100,13 @@ export interface DailyDeps {
   secrets: DailySecrets;
   dryRun: boolean;
   out: Out;
+  /**
+   * True for the pass inside a scheduler run (PST-11): the caller already ran the always-on
+   * reconcile steps (cancelled runs, missing reminders), only steps not marked today run, and
+   * the unmerged-records step is left out (the publish job has no `statuses: read`). The daily
+   * job itself runs every step, except a token check that is marked today.
+   */
+  fromScheduler?: boolean;
 }
 
 export interface DailyReport {
@@ -129,22 +139,16 @@ export function extractCronLines(yaml: string): string[] {
 
 type StateEntry = NonNullable<PostState["platforms"][PostPlatform]>;
 
-interface Rec {
+export interface Rec {
   file: RecordFile;
   record: PostRecord;
   stem: string;
 }
 
-export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
-  const report: DailyReport = { lines: [], opened: 0, errors: 0 };
-  const say = (line: string): void => {
-    report.lines.push(line);
-    deps.out(line);
-  };
-  const d = deps;
-
+/** The valid records, sorted by path; `say` hears about an invalid file. */
+export function parseRecords(files: readonly RecordFile[], say: (line: string) => void): Rec[] {
   const records: Rec[] = [];
-  for (const file of [...d.files].sort((a, b) => a.path.localeCompare(b.path))) {
+  for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
     let data: unknown = null;
     try {
       data = JSON.parse(file.text);
@@ -158,28 +162,82 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
     }
     records.push({ file, record: parsed.data, stem: recordStem(parsed.data) });
   }
+  return records;
+}
 
-  /** Opens or finds one issue; counts the new ones. In a dry run nothing is written. */
-  const raise = async (what: string, input: EnsureIssue): Promise<void> => {
+export type Raise = (what: string, input: EnsureIssue) => Promise<void>;
+export type Say = (line: string) => void;
+
+/** Opens or finds one issue; `onNew` hears about each new one. In a dry run nothing is written. */
+export function makeRaise(d: Pick<DailyDeps, "gh" | "dryRun">, say: Say, onNew: () => void): Raise {
+  return async (what, input) => {
     say(`${what}: ${d.dryRun ? "would open" : "alert"} "${input.title}"`);
     if (d.dryRun) return;
     const result = await ensureIssue(d.gh, input);
-    if (result.created) report.opened++;
+    if (result.created) onNew();
   };
+}
 
-  const steps: [string, () => Promise<void>][] = [
-    ["tokens", () => tokenChecks(d, report, say, raise)],
+/** The `POST_TIMEZONE` date of the daily marker (PST-11, PST-23). */
+export const dailyDate = (now: Date): string => localDate(now, POST_TIMEZONE);
+
+export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
+  const report: DailyReport = { lines: [], opened: 0, errors: 0 };
+  const say = (line: string): void => {
+    report.lines.push(line);
+    deps.out(line);
+  };
+  const d = deps;
+
+  const records = parseRecords(d.files, say);
+  const raise = makeRaise(d, say, () => {
+    report.opened++;
+  });
+
+  // PST-11: a step that succeeded is marked with today's date (a step name and a date). The
+  // scheduler's pass runs only unmarked steps; the daily job runs every step, except a token
+  // check that is marked (no second token refresh a day). A step that errors, or is skipped for
+  // a missing secret, stays unmarked.
+  const today = dailyDate(d.now);
+  const marks: Marks = { today, done: new Set(), ran: new Set() };
+  if (!d.dryRun) {
+    const stored = (await d.store.readTokens().catch(() => null))?.steps_on ?? {};
+    for (const [name, date] of Object.entries(stored)) if (date === today) marks.done.add(name);
+  }
+
+  // Always (idempotent, cheap): the reconcile of PST-11. Then the once-a-day steps (PST-23).
+  const steps: [string, () => Promise<void>][] = d.fromScheduler
+    ? []
+    : [
+        [
+          "reminders",
+          async () => {
+            report.opened += (await reconcileReminders({ ...d, probe: null }, records, say)).opened;
+          },
+        ],
+        ["cancelled-runs", () => cancelledRuns(d, say, raise)],
+      ];
+  const once: [string, () => Promise<void>][] = [
     ["missed-slots", () => missedSlots(d, records, report, say)],
     ["cron-coverage", () => cronCoverage(d, say)],
     ["trust", () => trustChecks(d, say, raise)],
-    ["cancelled-runs", () => cancelledRuns(d, say, raise)],
     ["verification", () => verification(d, records, say, raise)],
     ["tiktok-status", () => tiktokStatus(d, records, report, say)],
-    ["unmerged-records", () => unmerged(d, say)],
   ];
+  if (!d.fromScheduler) once.push(["unmerged-records", () => unmerged(d, say)]);
+  if (!TOKEN_STEPS.every((k) => marks.done.has(k))) {
+    steps.push(["tokens", () => tokenChecks(d, report, say, raise, marks)]);
+  }
+  for (const step of once) {
+    if (d.fromScheduler && marks.done.has(step[0])) say(`${step[0]}: already ran today`);
+    else steps.push(step);
+  }
+  if (!d.dryRun) steps.push(["daily-marker", () => markDailyDone(d, marks)]);
   for (const [name, run] of steps) {
+    const errorsBefore = report.errors;
     try {
       await run();
+      if (once.some(([n]) => n === name) && report.errors === errorsBefore) marks.ran.add(name);
     } catch (error) {
       if (error instanceof StatePushError) {
         say(`${name}: state push failed, run stopped`);
@@ -195,18 +253,27 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
   return report;
 }
 
-type Raise = (what: string, input: EnsureIssue) => Promise<void>;
-type Say = (line: string) => void;
-
 const lines = (...parts: (string | null)[]): string => parts.filter((p) => p !== null).join("\n");
 
 // --- a. token checks (PST-22.1, PST-22, PST-23) ----------------------------------------------
+
+/** The token checks that are marked one by one: only a check that had its secrets counts as run. */
+const TOKEN_STEPS = ["tokens:instagram", "tokens:youtube", "tokens:tiktok", "tokens:ops_pat"];
+
+interface Marks {
+  today: string;
+  /** Steps that ran earlier today (read from the tokens file). */
+  done: Set<string>;
+  /** Steps that ran in this pass. */
+  ran: Set<string>;
+}
 
 async function tokenChecks(
   d: DailyDeps,
   report: DailyReport,
   say: Say,
   raise: Raise,
+  marks: Marks,
 ): Promise<void> {
   if (d.dryRun) {
     say("tokens: dry run, the platforms are not called");
@@ -221,6 +288,7 @@ async function tokenChecks(
     ...(previous?.youtube ? { youtube: previous.youtube } : {}),
     ...(previous?.tiktok ? { tiktok: previous.tiktok } : {}),
     ...(previous?.ops_pat ? { ops_pat: previous.ops_pat } : {}),
+    ...(previous?.steps_on ? { steps_on: previous.steps_on } : {}),
   };
   const alertFor = (
     stem: string,
@@ -236,7 +304,9 @@ async function tokenChecks(
     });
 
   // Instagram
-  if (s.igAccessToken && s.metaAppId && s.metaAppSecret) {
+  if (marks.done.has("tokens:instagram")) {
+    say("tokens: Instagram already checked today");
+  } else if (s.igAccessToken && s.metaAppId && s.metaAppSecret) {
     const v = await checkInstagramToken({
       fetch: d.fetch,
       accessToken: s.igAccessToken,
@@ -250,6 +320,7 @@ async function tokenChecks(
       say("tokens: the Instagram token could not be checked now");
       report.errors++;
     } else {
+      marks.ran.add("tokens:instagram");
       tokens.instagram = { ok: v.problems.length === 0, expires_on: v.expiresOn };
       say(`tokens: Instagram ${v.problems.length === 0 ? "ok" : "needs attention"}`);
       if (v.problems.length > 0) {
@@ -270,7 +341,9 @@ async function tokenChecks(
   }
 
   // YouTube
-  if (s.ytClientId && s.ytClientSecret && s.ytRefreshToken) {
+  if (marks.done.has("tokens:youtube")) {
+    say("tokens: YouTube already checked today");
+  } else if (s.ytClientId && s.ytClientSecret && s.ytRefreshToken) {
     const v = await checkYoutubeToken({
       fetch: d.fetch,
       clientId: s.ytClientId,
@@ -282,6 +355,7 @@ async function tokenChecks(
       say("tokens: the YouTube token could not be checked now");
       report.errors++;
     } else {
+      marks.ran.add("tokens:youtube");
       tokens.youtube = { ok: v.problems.length === 0 };
       say(`tokens: YouTube ${v.problems.length === 0 ? "ok" : "needs attention"}`);
       if (v.problems.length > 0) {
@@ -302,7 +376,9 @@ async function tokenChecks(
   }
 
   // TikTok (PST-22.2): the refresh below also writes a rotated refresh token back to the secret.
-  if (s.tiktokClientKey && s.tiktokClientSecret && s.tiktokRefreshToken) {
+  if (marks.done.has("tokens:tiktok")) {
+    say("tokens: TikTok already checked today");
+  } else if (s.tiktokClientKey && s.tiktokClientSecret && s.tiktokRefreshToken) {
     try {
       const session = await d.tiktok.session();
       const problems: string[] = [];
@@ -321,6 +397,7 @@ async function tokenChecks(
           `The TikTok refresh token expires on ${expiry.toISOString().slice(0, 10)}, less than ${TIKTOK_TOKEN_WARN_DAYS} days away.`,
         );
       }
+      marks.ran.add("tokens:tiktok");
       tokens.tiktok = {
         ok: problems.length === 0,
         expires_on: expiry?.toISOString().slice(0, 10) ?? null,
@@ -353,6 +430,7 @@ async function tokenChecks(
         const problems = [
           `The TikTok refresh was refused (http_status=${error.http_status}, code=${error.code ?? "none"}).`,
         ];
+        marks.ran.add("tokens:tiktok"); // a refusal is a verdict
         tokens.tiktok = { ok: false, expires_on: tokens.tiktok?.expires_on ?? null };
         say("tokens: TikTok needs attention");
         await alertFor(
@@ -374,7 +452,9 @@ async function tokenChecks(
   }
 
   // The secret-writing PAT
-  if (s.opsPat) {
+  if (marks.done.has("tokens:ops_pat")) {
+    say("tokens: OPS_SECRETS_PAT already checked today");
+  } else if (s.opsPat) {
     const v = await checkOpsPat({
       fetch: d.fetch,
       token: s.opsPat,
@@ -387,6 +467,7 @@ async function tokenChecks(
       say("tokens: OPS_SECRETS_PAT could not be checked now");
       report.errors++;
     } else {
+      marks.ran.add("tokens:ops_pat");
       tokens.ops_pat = { expires_on: v.expiresOn };
       say(`tokens: OPS_SECRETS_PAT ${v.problems.length === 0 ? "ok" : "needs attention"}`);
       if (v.problems.length > 0) {
@@ -403,6 +484,7 @@ async function tokenChecks(
     say("tokens: OPS_SECRETS_PAT is not set, its expiry check is skipped");
   }
 
+  if (![...marks.ran].some((k) => k.startsWith("tokens:"))) return; // nothing was checked
   await d.store.writeTokens(tokens);
   await d.store.commitAndPush("chore(posts-state): token expiry dates");
 }
@@ -664,7 +746,11 @@ async function trustChecks(d: DailyDeps, say: Say, raise: Raise): Promise<void> 
 
 // --- f. cancelled runs (PST-11) ----------------------------------------------------------------
 
-async function cancelledRuns(d: DailyDeps, say: Say, raise: Raise): Promise<void> {
+export async function cancelledRuns(
+  d: Pick<DailyDeps, "gh" | "now">,
+  say: Say,
+  raise: Raise,
+): Promise<void> {
   const oldest = d.now.getTime() - CANCELLED_LOOKBACK_DAYS * DAY_MS;
   for (const file of WATCHED_WORKFLOWS) {
     for (const run of await d.gh.listWorkflowRuns(file)) {
@@ -685,6 +771,25 @@ async function cancelledRuns(d: DailyDeps, say: Say, raise: Raise): Promise<void
     }
   }
   say("runs: checked");
+}
+
+/** PST-11: records the steps that ran in this pass for today (names and a date, no value). */
+async function markDailyDone(d: DailyDeps, marks: Marks): Promise<void> {
+  if (marks.ran.size === 0) return;
+  let previous: PostTokens | null;
+  try {
+    previous = await d.store.readTokens();
+  } catch {
+    // An unreadable tokens file is left as it is: no marker, no rewrite (the steps run again).
+    throw new Error("tokens.json cannot be read, the daily marker was not written");
+  }
+  const base: PostTokens = previous ?? { schema: 1, checked_on: d.now.toISOString().slice(0, 10) };
+  const steps_on: Record<string, string> = {};
+  for (const name of [...marks.done, ...marks.ran]) steps_on[name] = marks.today;
+  const same = JSON.stringify(previous?.steps_on ?? {}) === JSON.stringify(steps_on);
+  if (same) return;
+  await d.store.writeTokens({ ...base, steps_on });
+  await d.store.commitAndPush("chore(posts-state): daily steps done");
 }
 
 // --- g. verification and Content ID (PST-19, #270 part) ----------------------------------------

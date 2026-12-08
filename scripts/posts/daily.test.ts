@@ -121,6 +121,7 @@ const run = (
     instagram: ig,
     youtube: yt,
     tiktok: tt,
+    approverLogin: "github-actions[bot]",
     fetch: net.fetch,
     files: record ? [recordFile(record)] : [],
     workflowText: goodWorkflow(),
@@ -138,6 +139,20 @@ const run = (
     out: (line) => log.push(line),
     ...over,
   });
+
+const DAILY_STEPS = [
+  "cron-coverage",
+  "missed-slots",
+  "tiktok-status",
+  "tokens:instagram",
+  "tokens:youtube",
+  "trust",
+  "unmerged-records",
+  "verification",
+];
+/** Every step that ran with the secrets of `run()` (no TikTok and no PAT secret there). */
+const ALL_STEPS_ON = Object.fromEntries(DAILY_STEPS.map((k) => [k, "2026-11-27"]));
+const stepsOn = (): Record<string, string> => JSON.parse(store.tokensText ?? "{}").steps_on ?? {};
 
 const titles = (): string[] => gh.issues.map((i) => i.title);
 const published = (iso: string) => ({
@@ -162,6 +177,7 @@ describe("PST-22.1 Instagram token check", () => {
     expect(JSON.parse(store.tokensText ?? "{}")).toEqual({
       schema: 1,
       checked_on: "2026-11-27",
+      steps_on: ALL_STEPS_ON,
       instagram: { ok: true, expires_on: null },
       youtube: { ok: true },
     });
@@ -217,6 +233,7 @@ describe("PST-22 YouTube token check", () => {
     await run();
     expect(must(gh.issues[0]).body).toContain("http_status=400, code=invalid_grant");
     gh.issues = [];
+    store.tokensText = null; // a new day: the once-a-day steps run again (PST-11)
     net.refresh.status = 200;
     net.channelsStatus = 403;
     await run();
@@ -239,6 +256,7 @@ describe("PST-23 the PAT expiry", () => {
     await run({ secrets: { ...secretsAll(), opsPat: KEYS.pat } });
     expect(gh.issues).toEqual([]);
     log = [];
+    store.tokensText = null; // a new day: the once-a-day steps run again (PST-11)
     const report = await run();
     expect(log.join("\n")).toContain("OPS_SECRETS_PAT is not set");
     expect(report.errors).toBe(0);
@@ -566,6 +584,127 @@ describe("PST-11 cancelled runs (acceptance 10)", () => {
     const writes = gh.writes.length;
     await run();
     expect(gh.writes).toHaveLength(writes);
+  });
+});
+
+describe("PST-11 and PST-23 the once-a-day marker", () => {
+  it("PST-11 PST-23 a second daily run on the same day runs every step again but no token check; a new day checks the tokens again", async () => {
+    await run();
+    expect(stepsOn()).toEqual(ALL_STEPS_ON);
+    const commits = [...store.commits];
+    const calls = net.calls.length;
+    log = [];
+    await run(); // the evening run of the same date (H1): not skipped as a whole
+    expect(log.join("\n")).toContain("cron-coverage: ok");
+    expect(log.join("\n")).not.toContain("already ran today");
+    expect(net.calls).toHaveLength(calls);
+    expect(store.commits).toEqual(commits);
+    await run({ now: new Date(NOW.getTime() + DAY) });
+    expect(net.calls.length).toBeGreaterThan(calls);
+    expect(Object.values(stepsOn())).toEqual(DAILY_STEPS.map(() => "2026-11-28"));
+  });
+  it("PST-11 M3 a step that errors stays unmarked and its retry opens no second alert", async () => {
+    await store.write(STEM, {
+      schema: 1,
+      platforms: {
+        youtube: { ...published("2026-11-26T22:05:00Z"), status: "queued", published_at: null },
+      },
+    });
+    const original = yt.videoStatus.bind(yt);
+    yt.videoStatus = async () => {
+      throw new ApiError("YouTube", 503, "backend");
+    };
+    const first = await run({}, makeRecord());
+    expect(first.errors).toBeGreaterThan(0);
+    expect(stepsOn()["missed-slots"]).toBeUndefined();
+    expect(stepsOn()["cron-coverage"]).toBe("2026-11-27");
+    const alerts = gh.issues.map((i) => i.title);
+    expect(alerts).toEqual([`Post alert: ${STEM} (instagram)`]);
+    await run({}, makeRecord());
+    expect(gh.issues.map((i) => i.title)).toEqual(alerts);
+    expect(stepsOn()["missed-slots"]).toBeUndefined();
+    yt.videoStatus = original;
+    await run({}, makeRecord());
+    expect(gh.issues.map((i) => i.title)).toEqual(alerts);
+    expect(stepsOn()["missed-slots"]).toBe("2026-11-27");
+  });
+  it("PST-11 an unreadable tokens file gets no marker and is not rewritten", async () => {
+    store.tokensText = "{not json";
+    await run();
+    expect(store.tokensText).toBe("{not json");
+    expect(store.commits).not.toContain("chore(posts-state): daily steps done");
+  });
+  it("PST-11 a daily pass without META_APP_ID and META_APP_SECRET does not mark the Instagram check; a later pass with them does it, and YouTube is not refreshed twice", async () => {
+    const withoutMeta = { ...secretsAll(), metaAppId: undefined, metaAppSecret: undefined };
+    await run({ secrets: withoutMeta });
+    expect(stepsOn()["tokens:instagram"]).toBeUndefined();
+    expect(stepsOn()["tokens:youtube"]).toBe("2026-11-27");
+    expect(net.calls.some((c) => c.url.includes("debug_token"))).toBe(false);
+    const refreshes = (): number =>
+      net.calls.filter((c) => c.url === "https://oauth2.googleapis.com/token").length;
+    const before = refreshes();
+    await run(); // the real daily job, same day, with the secrets
+    expect(net.calls.some((c) => c.url.includes("debug_token"))).toBe(true);
+    expect(refreshes()).toBe(before);
+    expect(stepsOn()["tokens:instagram"]).toBe("2026-11-27");
+  });
+  it("PST-11 a daily run that is only a dry run leaves no marker", async () => {
+    await run({ dryRun: true });
+    expect(store.tokensText).toBeNull();
+  });
+});
+
+describe("PST-15 and PST-12 ai_label in the daily job", () => {
+  it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, writes no state, and a second run of the same day writes nothing", async () => {
+    const record = makeRecord({ ai_label: true });
+    await run({}, record);
+    expect(gh.issues.map((i) => i.title).sort()).toEqual([
+      `Post reminder: ${STEM} (instagram)`,
+      `Post reminder: ${STEM} (youtube)`,
+    ]);
+    expect(await store.read(STEM)).toBeNull(); // PST-07: a reminder is not a state
+    const writes = gh.writes.length;
+    const commits = store.commits.length;
+    await run({}, record);
+    expect(gh.writes).toHaveLength(writes);
+    expect(store.commits).toHaveLength(commits);
+  });
+  it("PST-17 the daily reminder check uses the approval check only and never calls the probe", async () => {
+    let probed = 0;
+    const probe = async () => {
+      probed++;
+      return { width: 1080, height: 1920, durationS: 30 };
+    };
+    await run({ probe } as unknown as Partial<DailyDeps>, makeRecord({ ai_label: true }));
+    expect(gh.issues).toHaveLength(2);
+    expect(probed).toBe(0);
+  });
+  it("PST-17 PST-10 no reminder for a record that fails the approval check", async () => {
+    gh.pulls = [];
+    await run({}, makeRecord({ ai_label: true }));
+    expect(gh.issues).toEqual([]);
+    expect(await store.read(STEM)).toBeNull();
+  });
+  it("PST-17 PST-10 an open reminder is closed with a comment when the record fails the approval check", async () => {
+    gh.issues.push({
+      number: 7,
+      state: "open",
+      title: `Post reminder: ${STEM} (instagram)`,
+      body: "x",
+      labels: ["post-reminder"],
+    });
+    gh.pulls = [];
+    await run({}, makeRecord({ ai_label: true }));
+    expect(must(gh.issues.find((i) => i.number === 7)).state).toBe("closed");
+    expect(gh.comments).toHaveLength(1);
+  });
+  it("PST-17 PST-15 a published platform needs no reminder", async () => {
+    await store.write(STEM, {
+      schema: 1,
+      platforms: { instagram: published("2026-11-26T22:05:00Z") },
+    });
+    await run({}, makeRecord({ ai_label: true }));
+    expect(gh.issues.map((i) => i.title)).toEqual([`Post reminder: ${STEM} (youtube)`]);
   });
 });
 
