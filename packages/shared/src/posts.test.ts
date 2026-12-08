@@ -4,11 +4,15 @@ import {
   cronCovers,
   cronLines,
   effectiveStatus,
+  isAllowedPostTime,
   isInsideWindow,
   isPostDay,
-  isPostTime,
   isSlotMissed,
   POST_DAYS,
+  POST_TIME,
+  POST_TIME_MAX,
+  POST_TIME_MIN,
+  POST_TIME_STEP_MIN,
   PostRecordSchema,
   PostStateSchema,
   recordStem,
@@ -231,9 +235,18 @@ describe("slot rules (PST-12)", () => {
     for (const date of ["2030-01-01", "2030-01-02", "2030-01-05", "2030-01-06"]) {
       expect(isPostDay(date)).toBe(true);
     }
-    expect(isPostTime("19:00")).toBe(true);
-    expect(isPostTime("19:15")).toBe(false);
-    expect(isPostTime("21:00", "21:00")).toBe(true);
+    expect(POST_TIME).toBe("19:00");
+    expect(isAllowedPostTime(POST_TIME)).toBe(true);
+  });
+
+  it("PST-09 P15 the time grid is 08:00 to 21:00 in 15-minute steps", () => {
+    expect([POST_TIME_MIN, POST_TIME_MAX, POST_TIME_STEP_MIN]).toEqual(["08:00", "21:00", 15]);
+    for (const time of ["08:00", "08:15", "12:00", "19:00", "20:45", "21:00"]) {
+      expect(isAllowedPostTime(time)).toBe(true);
+    }
+    for (const time of ["07:45", "21:15", "12:10", "08:05", "7:45", "12:00:00", "24:00", ""]) {
+      expect(isAllowedPostTime(time)).toBe(false);
+    }
   });
 });
 
@@ -313,13 +326,38 @@ describe("validateRecord (PST-09)", () => {
     expect(codes(youtube)).toEqual(["link"]);
   });
 
-  it("PST-09 accepts any day (P11) and fails when the time is not POST_TIME", () => {
+  it("PST-09 accepts any day (P11) and fails when the time is off the P15 grid", () => {
     const wednesday = onDate("2030-01-02");
     expect(
       codes(wednesday, context({ path: "posts/2030/2030-01-02-restart-after-gap.json" })),
     ).toEqual([]);
-    expect(codes({ ...valid(), time: "20:00" })).toEqual(["post-time"]);
-    expect(codes({ ...valid(), time: "20:00" }, context({ postTime: "20:00" }))).toEqual([]);
+    expect(codes({ ...valid(), time: "20:10" })).toEqual(["time-slot"]);
+    expect(codes({ ...valid(), time: "20:00" })).toEqual([]);
+  });
+
+  it("PST-09 P15 accepts the grid edges 08:00 and 21:00 and a 12:00 record", () => {
+    for (const time of ["08:00", "12:00", "21:00"]) {
+      expect(codes({ ...valid(), time })).toEqual([]);
+    }
+  });
+
+  it("PST-09 P15 fails 07:45, 21:15 and 12:10 with the time-slot code", () => {
+    for (const time of ["07:45", "21:15", "12:10"]) {
+      expect(codes({ ...valid(), time })).toEqual(["time-slot"]);
+    }
+  });
+
+  it("PST-09 P15 a later commit that changes the time fails with time-changed", () => {
+    const moved = { ...valid(), time: "12:00" };
+    expect(codes(moved, context({ baseTime: "19:00" }))).toEqual(["time-changed"]);
+    expect(codes(moved, context({ baseTime: "12:00" }))).toEqual([]);
+    expect(codes(valid(), context({ baseTime: "19:00" }))).toEqual([]);
+    expect(codes(moved)).toEqual([]);
+    expect(validateRecord(moved, context({ baseTime: "19:00" }))[0]?.message).toContain("new PR");
+  });
+
+  it("PST-04 P15 keeps an existing 19:00 record valid", () => {
+    expect(codes(valid())).toEqual([]);
   });
 
   it("PST-09 fails when the time is already past, unless the check is turned off", () => {
@@ -349,11 +387,11 @@ describe("validateRecord (PST-09)", () => {
   });
 
   it("PST-09 returns every failure at once", () => {
-    const record = onDate("2030-01-02", { time: "20:00" });
+    const record = onDate("2030-01-02", { time: "20:10" });
     expect(codes(record, context({ existingSlugs: ["restart-after-gap"] }))).toEqual([
       "stem",
       "duplicate-slug",
-      "post-time",
+      "time-slot",
     ]);
   });
 });

@@ -95,7 +95,6 @@ export interface VerifyInput extends ApprovalInput {
   recordText: string;
   existingSlugs: readonly string[];
   now: Date;
-  postTime: string;
   probe: VideoProbe;
   out: Out;
   mask: (value: string) => string;
@@ -133,7 +132,6 @@ export async function verifyRecordForPublish(
         path: input.recordPath,
         existingSlugs: input.existingSlugs,
         now: input.now,
-        postTime: input.postTime,
         checkPast: false,
         asset: measured,
       });
@@ -153,7 +151,6 @@ export async function verifyRecordForPublish(
     path: input.recordPath,
     existingSlugs: input.existingSlugs,
     now: input.now,
-    postTime: input.postTime,
     checkPast: false,
     ...(measured ? { asset: measured } : {}),
   });

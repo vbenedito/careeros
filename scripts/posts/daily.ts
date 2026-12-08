@@ -909,7 +909,6 @@ async function unmerged(d: DailyDeps, say: Say): Promise<void> {
   await runAutoMerge({
     gh: d.gh,
     now: d.now,
-    postTime: d.postTime,
     dryRun: d.dryRun,
     runId: "0",
     out: say,

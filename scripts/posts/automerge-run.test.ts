@@ -49,7 +49,6 @@ const run = (gh: MergeGitHub, now: string, dryRun = false) =>
   runAutoMerge({
     gh,
     now: new Date(now),
-    postTime: "19:00",
     dryRun,
     runId: "777",
     out: () => undefined,
@@ -203,7 +202,6 @@ describe("PST-35 T18 record not merged at post time", () => {
       runAutoMerge({
         gh,
         now: new Date("2026-11-26T22:30:00Z"),
-        postTime: "19:00",
         dryRun: false,
         runId: "0",
         out: () => undefined,
@@ -219,12 +217,50 @@ describe("PST-35 T18 record not merged at post time", () => {
     await runAutoMerge({
       gh,
       now: new Date("2026-11-26T20:15:00Z"),
-      postTime: "19:00",
       dryRun: false,
       runId: "0",
       out: () => undefined,
       alertOnly: true,
     });
     expect(gh.writes).toEqual([]);
+  });
+});
+
+describe("PST-35 P15 auto-merge run for a 12:00 record", () => {
+  const noonRecord = JSON.stringify(makeRecord({ time: "12:00" }));
+  const noonSetup = () => {
+    const gh = setup();
+    gh.getFileText = async () => noonRecord;
+    return gh;
+  };
+  it("PST-35 P15 a 12:00 record is merged from 10:00 and not before", async () => {
+    const early = noonSetup();
+    expect(await run(early, "2026-11-26T12:59:00Z")).toEqual({ failures: 0, merged: 0 });
+    expect(early.writes).toEqual([]);
+    const gh = noonSetup();
+    expect(await run(gh, "2026-11-26T13:00:00Z")).toEqual({ failures: 0, merged: 1 });
+    expect(gh.writes).toEqual(["merge #30"]);
+  });
+  it("PST-35 P15 T18 alert timing follows the record: none at 19:05, one 15 minutes before 12:00, one at 12:05", async () => {
+    const quiet = () => {
+      const gh = new UnapprovedGitHub();
+      const pull = { ...must(gh.pulls[0]), number: 30, state: "open", merged_at: null };
+      gh.openPulls = [pull];
+      gh.pulls = [pull];
+      gh.pullFiles.set(30, [{ filename: RECORD_PATH, status: "added" }]);
+      gh.getFileText = async () => noonRecord;
+      gh.listStatuses = async () => [];
+      return gh;
+    };
+    const early = quiet();
+    await run(early, "2026-11-26T14:30:00Z"); // 11:30, 30 minutes before
+    expect(early.issues).toEqual([]);
+    await run(early, "2026-11-26T14:45:00Z"); // 11:45
+    expect(must(early.issues[0]).labels).toEqual(["post-alert"]);
+    const passed = quiet();
+    expect((await run(passed, "2026-11-26T15:05:00Z")).failures).toBe(1);
+    expect(must(passed.issues[0]).title).toBe(
+      "2026-11-26-restart-after-gap: record not merged at post time",
+    );
   });
 });

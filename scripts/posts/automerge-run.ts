@@ -16,7 +16,6 @@ const RECORD_PATH = /^posts\/\d{4}\/(\d{4}-\d{2}-\d{2}-[a-z0-9-]+)\.json$/;
 export interface AutoMergeRun {
   gh: GitHubApi;
   now: Date;
-  postTime: string;
   dryRun: boolean;
   runId: string;
   out: Out;

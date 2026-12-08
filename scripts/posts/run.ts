@@ -84,7 +84,6 @@ async function main(
     const report = await runAutoMerge({
       gh,
       now: args.now,
-      postTime: args.postTime,
       dryRun: args.dryRun,
       runId: args.dryRun ? (env.GITHUB_RUN_ID ?? "0") : need(env, "GITHUB_RUN_ID"),
       out,

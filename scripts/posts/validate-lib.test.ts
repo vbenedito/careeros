@@ -33,6 +33,10 @@ describe("posts validate CLI (PST-09)", () => {
     expect(() =>
       parseArgs(["--slugs", "s.json", "--dates", "d.json", "--post-time", "25:00", "a.json"]),
     ).toThrow("HH:MM");
+    const base = ["--slugs", "s.json", "--dates", "d.json"];
+    expect(parseArgs([...base, "--base-time", "12:00", "a.json"]).baseTime).toBe("12:00");
+    expect(parseArgs([...base, "a.json"]).baseTime).toBeNull();
+    expect(() => parseArgs([...base, "--base-time", "noon", "a.json"])).toThrow("--base-time");
     expect(() => parseArgs(["a.json"])).toThrow("--slugs");
     expect(() => parseArgs(["--slugs", "s.json", "--dates", "d.json"])).toThrow("at least one");
     expect(() =>
@@ -43,6 +47,33 @@ describe("posts validate CLI (PST-09)", () => {
     expect(() =>
       parseArgs(["--slugs", "s.json", "--dates", "d.json", "--now", "nope", "a.json"]),
     ).toThrow("ISO");
+  });
+
+  it("PST-09 P15 the check reads --base-time: a changed time fails with time-changed", () => {
+    const text = (time: string) =>
+      JSON.stringify({
+        schema: 1,
+        slug: "same-idea",
+        date: "2030-01-01",
+        time,
+        timezone: "America/Sao_Paulo",
+        pillar: "p",
+        format: "f",
+        video: {
+          release: "post-2030-01-01-same-idea",
+          asset: "2030-01-01-same-idea.mp4",
+          sha256: "a".repeat(64),
+        },
+        music_license: "m",
+        ai_label: false,
+        platforms: {},
+      });
+    const context = { existingSlugs: [], now: new Date("2029-12-01T00:00:00Z"), baseTime: "19:00" };
+    const path = "posts/2030/2030-01-01-same-idea.json";
+    expect(checkFile(path, text("19:00"), context).failures).toEqual([]);
+    expect(checkFile(path, text("12:00"), context).failures.map((f) => f.code)).toEqual([
+      "time-changed",
+    ]);
   });
 
   it("PST-09 reads the slugs file and checks one file's text", () => {

@@ -18,6 +18,7 @@ import {
   goodProbe,
   makeRecord,
   must,
+  RECORD_PATH,
   recordFile,
   SECRETS,
   STEM,
@@ -953,5 +954,39 @@ describe("PST-24 an alert closes by itself after a later success", () => {
     yt.uploadFails = new ApiError("YouTube", 400, "bad");
     await run(5);
     expect(must(gh.issues.find((i) => i.number === 7)).state).toBe("open");
+  });
+});
+
+describe("PST-11 PST-12 P15 a record at 12:00", () => {
+  // 12:00 São Paulo is 15:00 UTC, 7 h before the 19:00 slot of `at(0)`.
+  const noon = () => makeRecord({ time: "12:00" });
+  it("PST-11 P15 publishes a 12:00 record at 12:05 and not at 11:55", async () => {
+    await run(-425, {}, noon());
+    expect(ig.count("publish")).toBe(0);
+    await run(-415, {}, noon());
+    expect(ig.count("publish")).toBe(1);
+    expect(yt.count("upload")).toBe(1);
+  });
+  it("PST-12 P15 a 12:00 record is still published at 13:30 (the window end is inside)", async () => {
+    await run(-330, {}, noon());
+    expect(ig.count("publish")).toBe(1);
+  });
+  it("PST-12 P15 a 12:00 record is skipped after 13:30 and never published late", async () => {
+    const late = await run(-329, {}, noon()); // 13:31
+    expect(ig.count("publish")).toBe(0);
+    expect(yt.count("upload")).toBe(0);
+    expect(late.failures).toBeGreaterThan(0);
+    expect((await stateOf())?.instagram?.status).toBe("skipped");
+  });
+  it("PST-11 P15 the record-not-merged alert uses the time of the record in the PR", async () => {
+    const pr = { ...must(gh.pulls[0]), number: 40, state: "open", merged_at: null };
+    gh.openPulls = [pr];
+    gh.pullFiles.set(40, [{ filename: RECORD_PATH, status: "added" }]);
+    gh.getFileText = async () => JSON.stringify(noon());
+    await run(-415, { files: [] }); // 12:05
+    expect(gh.alertIssues()).toHaveLength(1);
+    gh.issues = [];
+    await run(5, { files: [] }); // 19:05: the 12:00 slot is long over
+    expect(gh.alertIssues()).toEqual([]);
   });
 });

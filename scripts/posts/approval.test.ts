@@ -83,7 +83,6 @@ describe("PST-10 full validation again", () => {
       recordText: recordFile().text,
       existingSlugs: [],
       now: new Date("2026-11-26T22:10:00Z"),
-      postTime: "19:00",
       probe: goodProbe,
       out: () => undefined,
       mask: (v) => v,
