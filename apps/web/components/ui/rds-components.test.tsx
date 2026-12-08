@@ -92,12 +92,14 @@ describe("RDS-05 components", () => {
     expect(screen.getByText("Details")).toBeTruthy();
   });
 
-  it("RDS-24 heatmap: every square can be reached with the keyboard and has a name", () => {
-    render(<Heatmap today="2026-12-08" totals={[]} />);
+  it("RDS-24 heatmap: every square has a name and a hover title, none is a tab stop; Details has the data", () => {
+    render(<Heatmap today="2026-12-08" totals={[{ day: "2026-12-01", seconds: 4320 }]} />);
     for (const square of screen.getAllByRole("img")) {
-      expect(square.getAttribute("tabindex")).toBe("0");
+      expect(square.getAttribute("tabindex")).toBeNull();
+      expect(square.getAttribute("title")).toBe(square.getAttribute("aria-label"));
       expect(square.getAttribute("aria-label")).toMatch(/^\w{3}, \w{3} \d{1,2}: /);
     }
+    expect(screen.getByText("Details")).toBeTruthy();
   });
 
   it("RDS-05 panel: headingLevel keeps the outline (h2 by default, h3 inside a panel)", () => {

@@ -155,6 +155,27 @@ describe("heatmap step contrast (RDS-24)", () => {
     expect(alphas).toEqual([0.35, 0.55, 0.75, 1]);
   });
 
+  const chart = readFileSync(
+    resolve(import.meta.dirname, "../../../apps/web/components/dashboard/activity-chart.tsx"),
+    "utf8",
+  );
+  const otherDays = Number(/var\(--primary\) (\d+)%/.exec(chart)?.[1]) / 100;
+
+  it("the focus chart draws the other days at 50 % --primary (today is full --primary)", () => {
+    expect(otherDays).toBe(0.5);
+    expect(chart).toMatch(/b\.isToday\s*\?\s*"var\(--primary\)"/);
+  });
+
+  for (const [name, tokens] of Object.entries(themes)) {
+    it(`${name}: the focus chart's other-day bars are at least 2:1 against --card, today's bar stronger`, () => {
+      const primary = srgb(tokens.primary as Oklch);
+      const card = srgb(tokens.card as Oklch);
+      const bar = ratio(over(primary, card, otherDays), card);
+      expect(bar).toBeGreaterThanOrEqual(2);
+      expect(ratio(primary, card)).toBeGreaterThan(bar * 1.8);
+    });
+  }
+
   for (const [name, tokens] of Object.entries(themes)) {
     const primary = srgb(tokens.primary as Oklch);
     const card = srgb(tokens.card as Oklch);

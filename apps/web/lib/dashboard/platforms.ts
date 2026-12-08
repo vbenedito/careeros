@@ -5,6 +5,7 @@
 import { formatDuration } from "@careeros/shared";
 import type { DomainTotal } from "./data";
 import { wholePercentages } from "./percent";
+import { siteName } from "./site-name";
 
 export interface PlatformSlice {
   name: string;
@@ -23,7 +24,7 @@ export function platformSlices(domains: readonly DomainTotal[]): PlatformSlice[]
   const top = withTime.slice(0, TOP_PLATFORMS);
   const otherSeconds = withTime.slice(TOP_PLATFORMS).reduce((sum, d) => sum + d.seconds, 0);
   const rows = [
-    ...top.map((d) => ({ name: d.domain, seconds: d.seconds })),
+    ...top.map((d) => ({ name: siteName(d.domain), seconds: d.seconds })),
     ...(otherSeconds > 0 ? [{ name: "Other", seconds: otherSeconds }] : []),
   ];
   const percents = wholePercentages(rows.map((r) => r.seconds));

@@ -91,8 +91,14 @@ Heatmap steps (RDS-24; `packages/shared/src/theme-contrast.test.ts` recomputes t
 and fails on drift): step 1 (35 %) is 1.69:1 against `--card` in light and 1.96:1 in dark, and
 1.59:1 / 1.75:1 against the empty step; each step is darker than the one before; the full step is
 5.70:1 / 6.72:1. The floor for step 1 is 1.5:1 (it must show next to the empty step; the legend,
-the "Details" table and each square's accessible name carry the numbers). Squares can be focused
-with the keyboard.
+the "Details" table and each square's accessible name carry the numbers). Squares are not tab stops.
+
+Why step 1 (35 %, about 1.7:1 in light and 2:1 in dark) is enough: a square never carries data by
+colour alone. Every square has an accessible name ("Tue, Dec 1: 1h 12m") and a hover `title`, and
+the same numbers are in the "Details" table, which is where keyboard and screen reader users read
+them (the squares are not tab stops). The empty step has a 1 px `--border` ring, so it stays
+visible next to step 1. The focus chart's non-today bars use `--primary` at 50 % (2.17:1 light,
+2.68:1 dark, tested) against today's full `--primary`.
 
 Frame (RDS-20): from 1024 px (`RDS_RAIL_MIN`) an icon rail (`SideRail`: logo, Dashboard, Settings,
 user menu); below it a top bar with the menu button that opens the drawer (`Sidebar`, a `Sheet`

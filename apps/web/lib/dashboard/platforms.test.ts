@@ -55,3 +55,14 @@ describe("platform slices (DASH-09)", () => {
     expect(sum(slices.map((s) => s.percent))).toBe(100);
   });
 });
+
+describe("RDS-22 RDS-23 one name per site", () => {
+  it("the list names sites like the split line under the chart", () => {
+    const names = platformSlices([
+      { domain: "leetcode.com", seconds: 3 },
+      { domain: "neetcode.io", seconds: 2 },
+      { domain: "docs.python.org", seconds: 1 },
+    ]).map((s) => s.name);
+    expect(names).toEqual(["LeetCode", "NeetCode", "docs.python.org"]);
+  });
+});

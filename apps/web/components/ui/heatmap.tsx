@@ -34,12 +34,7 @@ export function Heatmap({
                     role="img"
                     aria-label={cell.label}
                     title={cell.label}
-                    // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard user can step over the days and hear each name (RDS-24)
-                    tabIndex={0}
-                    className={cn(
-                      "size-4 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:size-5",
-                      HEAT_CLASS[cell.level],
-                    )}
+                    className={cn("size-4 rounded-sm sm:size-5", HEAT_CLASS[cell.level])}
                   />
                 ) : (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a fixed padding slot has no identity

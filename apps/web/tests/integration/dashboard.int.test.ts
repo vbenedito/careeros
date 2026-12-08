@@ -109,8 +109,8 @@ describe("dashboard data (integration)", () => {
     expect(text(html, "card-period-value")).toBe("40m");
     // DASH-09, RDS-23: the "Time by site" list shows the shares.
     expect(html).toContain('data-testid="platform-legend"');
-    expect(html).toMatch(/data-percent="75"[^>]*>.*?neetcode\.io/s);
-    expect(html).toMatch(/data-percent="25"[^>]*>.*?leetcode\.com/s);
+    expect(html).toMatch(/data-percent="75"[^>]*>.*?NeetCode/s);
+    expect(html).toMatch(/data-percent="25"[^>]*>.*?LeetCode/s);
   }, 90_000);
 
   it("DASH-06 RDS-21 the Today strip shows 0m for a period without data, and DASH-11 the empty state", async () => {

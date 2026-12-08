@@ -4,19 +4,9 @@
  */
 import { formatDuration } from "@careeros/shared";
 import type { DomainTotal } from "./data";
+import { siteName } from "./site-name";
 
 export const TODAY_SPLIT_TOP = 3;
-
-/** Names people know the big study sites by; any other site is shown as its domain. */
-const SITE_NAMES: Record<string, string> = {
-  "leetcode.com": "LeetCode",
-  "neetcode.io": "NeetCode",
-  "youtube.com": "YouTube",
-};
-
-export function siteName(domain: string): string {
-  return SITE_NAMES[domain] ?? domain;
-}
 
 /** `null` when there is no time today (the line is not drawn). */
 export function todaySplit(domains: readonly DomainTotal[]): string | null {

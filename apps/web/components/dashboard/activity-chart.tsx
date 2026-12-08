@@ -19,9 +19,12 @@ import {
   yAxisWidth,
 } from "@/lib/dashboard/activity";
 
+/** Other days: 50 % `--primary` over the card (2.17:1 light, 2.68:1 dark; checked in theme-contrast.test.ts). */
+const BAR_OTHER_DAY = "color-mix(in oklch, var(--primary) 50%, transparent)";
+
 /**
  * DASH-08, RDS-22 "Focus time by day": one bar per day of the period. Today's bar is `--primary`
- * with its total written above it; the other days are a lighter step of `--primary`. The split by
+ * with its total written above it; the other days are a step of `--primary` at 50 %. The split by
  * site for today is written under the chart (`todaySplit`), not drawn per bar.
  */
 export function ActivityChart({
@@ -92,14 +95,7 @@ export function ActivityChart({
               isAnimationActive={false}
             >
               {bars.map((b) => (
-                <Cell
-                  key={b.day}
-                  fill={
-                    b.isToday
-                      ? "var(--primary)"
-                      : "color-mix(in oklch, var(--primary) 35%, transparent)"
-                  }
-                />
+                <Cell key={b.day} fill={b.isToday ? "var(--primary)" : BAR_OTHER_DAY} />
               ))}
               {/* RDS-22: only today's bar carries its total. */}
               <LabelList
