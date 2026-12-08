@@ -38,21 +38,25 @@ describe("dashboard shell (real Chromium)", () => {
       .toBe(1);
     expect(await page.getByRole("link", { name: "Settings" }).count()).toBeGreaterThan(0);
 
-    // A click before hydration does nothing: retry until the menu is really open.
+    // Open the menu and click "Dark" in one retried step: a click before hydration does nothing,
+    // and the page refreshes after the tz cookie is set (DASH-07), which detaches the menu item.
     const dark = page.getByRole("menuitemradio", { name: "Dark" });
     await expect
       .poll(
         async () => {
-          if ((await dark.count()) === 0) await page.getByRole("button", { name: "Theme" }).click();
-          return dark.count();
+          try {
+            if ((await dark.count()) === 0) {
+              await page.getByRole("button", { name: "Theme" }).click({ timeout: 2_000 });
+            }
+            await dark.click({ timeout: 2_000 });
+          } catch {
+            // Menu not open yet or detached by the refresh: try again on the next poll.
+          }
+          return page.evaluate(() => document.documentElement.classList.contains("dark"));
         },
-        { timeout: 15_000, interval: 500 },
+        { timeout: 20_000, interval: 500 },
       )
-      .toBe(1);
-    await dark.click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.className))
-      .toContain("dark");
+      .toBe(true);
 
     // RDS-20: at 1280 px the rail shows, with the current page marked, and there is no menu button.
     const rail = page.getByRole("navigation", { name: "Main navigation" });
