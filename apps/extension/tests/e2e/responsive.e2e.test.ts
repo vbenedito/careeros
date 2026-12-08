@@ -269,7 +269,18 @@ describe("app pages responsive layout (TEST-01)", () => {
             expect(await page.getByRole("button", { name: "Open menu" }).isVisible()).toBe(
               width < RAIL_MIN,
             );
-            expect(await rail.locator("a[aria-current=page]").count()).toBe(1);
+            if (width >= RAIL_MIN) {
+              expect(await rail.locator("a[aria-current=page]").count()).toBe(1);
+            } else {
+              // Below RAIL_MIN the rail is hidden and the drawer is not in the DOM until opened:
+              // the current tab is marked inside the drawer.
+              await page.getByRole("button", { name: "Open menu" }).click();
+              const drawer = page.getByRole("dialog", { name: "Main navigation" });
+              await expect.poll(() => drawer.isVisible()).toBe(true);
+              expect(await drawer.locator("a[aria-current=page]").count()).toBe(1);
+              await page.keyboard.press("Escape");
+              await expect.poll(() => drawer.count()).toBe(0);
+            }
             const total = await page.locator("details").count();
             expect(total).toBeGreaterThanOrEqual(tab.details);
             if (tab.name === "overview") {
