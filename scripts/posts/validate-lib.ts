@@ -16,24 +16,37 @@ export interface CliArgs {
   now: Date | null;
   skipPast: boolean;
   postTime: string | null;
+  /** P15: the record's `time` in the first commit of its PR (see `time-changed`). */
+  baseTime: string | null;
 }
 
-/** `--slugs <file.json> --dates <file.json> [--now <ISO>] [--post-time HH:MM] [--skip-past] <record.json>...`; throws on a bad call. */
+/** `--slugs <file.json> --dates <file.json> [--now <ISO>] [--post-time HH:MM] [--base-time HH:MM] [--skip-past] <record.json>...`; throws on a bad call. */
 export function parseArgs(argv: readonly string[]): CliArgs {
   let slugsFile: string | null = null;
   let datesFile: string | null = null;
   let now: Date | null = null;
   let skipPast = false;
   let postTime: string | null = null;
+  let baseTime: string | null = null;
   const files: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
-    if (arg === "--slugs" || arg === "--dates" || arg === "--now" || arg === "--post-time") {
+    if (
+      arg === "--slugs" ||
+      arg === "--dates" ||
+      arg === "--now" ||
+      arg === "--post-time" ||
+      arg === "--base-time"
+    ) {
       const value = argv[++i];
       if (value === undefined) throw new Error(`${arg} needs a value`);
       if (arg === "--slugs") slugsFile = value;
       else if (arg === "--dates") datesFile = value;
-      else if (arg === "--post-time") {
+      else if (arg === "--base-time") {
+        if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
+          throw new Error("--base-time must be HH:MM");
+        baseTime = value;
+      } else if (arg === "--post-time") {
         if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
           throw new Error("--post-time must be HH:MM");
         postTime = value;
@@ -48,7 +61,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
   if (slugsFile === null) throw new Error("--slugs <file.json> is required");
   if (datesFile === null) throw new Error("--dates <file.json> is required");
   if (files.length === 0) throw new Error("give at least one record file");
-  return { slugsFile, datesFile, files, now, skipPast, postTime };
+  return { slugsFile, datesFile, files, now, skipPast, postTime, baseTime };
 }
 
 /** P13: the dates file is a JSON array of `YYYY-MM-DD` strings. */

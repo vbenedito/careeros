@@ -221,7 +221,7 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
       ];
   const once: [string, () => Promise<void>][] = [
     ["missed-slots", () => missedSlots(d, records, report, say)],
-    ["cron-coverage", () => cronCoverage(d, records, say)],
+    ["cron-coverage", () => cronCoverage(d, say)],
     ["trust", () => trustChecks(d, say, raise)],
     ["verification", () => verification(d, records, say, raise)],
     ["tiktok-status", () => tiktokStatus(d, records, report, say)],
@@ -699,14 +699,7 @@ async function isPublic(
 
 // --- d. cron coverage (PST-23, PST-11) ---------------------------------------------------------
 
-async function cronCoverage(d: DailyDeps, records: readonly Rec[], say: Say): Promise<void> {
-  // P15: the crons are for `POST_TIME` only. When records are still to come and none is at
-  // `POST_TIME`, a slot at another time is started by the scheduled tasks (T17): nothing to cover.
-  const upcoming = records.filter(({ record }) => slotState(record, d.now) !== "missed");
-  if (upcoming.length > 0 && !upcoming.some(({ record }) => record.time === d.postTime)) {
-    say("cron-coverage: not needed, the next records are not at POST_TIME");
-    return;
-  }
+async function cronCoverage(d: DailyDeps, say: Say): Promise<void> {
   const expected = cronLines(d.postTime, POST_TIMEZONE, POST_DAYS, d.now);
   const found = d.workflowText === null ? null : extractCronLines(d.workflowText);
   const norm = (list: readonly string[]): string => [...list].sort().join("\n");

@@ -347,6 +347,15 @@ describe("validateRecord (PST-09)", () => {
     }
   });
 
+  it("PST-09 P15 a later commit that changes the time fails with time-changed", () => {
+    const moved = { ...valid(), time: "12:00" };
+    expect(codes(moved, context({ baseTime: "19:00" }))).toEqual(["time-changed"]);
+    expect(codes(moved, context({ baseTime: "12:00" }))).toEqual([]);
+    expect(codes(valid(), context({ baseTime: "19:00" }))).toEqual([]);
+    expect(codes(moved)).toEqual([]);
+    expect(validateRecord(moved, context({ baseTime: "19:00" }))[0]?.message).toContain("new PR");
+  });
+
   it("PST-04 P15 keeps an existing 19:00 record valid", () => {
     expect(codes(valid())).toEqual([]);
   });

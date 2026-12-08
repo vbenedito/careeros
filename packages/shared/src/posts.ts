@@ -324,6 +324,7 @@ export const POST_FAILURE_CODES = [
   "empty-field",
   "link",
   "time-slot",
+  "time-changed",
   "past",
   "asset-missing",
   "asset-sha256",
@@ -362,6 +363,11 @@ export interface ValidateRecordContext {
   now: Date;
   /** PST-10 repeats the validation without this check. Default true. */
   checkPast?: boolean;
+  /**
+   * P15: the `time` the record had in the first commit of its PR. A later commit that changes
+   * it fails (`time-changed`). Omitted: not checked (a record that is already on `main`).
+   */
+  baseTime?: string;
   /** Omitted: the asset checks are not run (they need the network and `ffprobe`). */
   asset?: MeasuredAsset;
 }
@@ -445,6 +451,12 @@ export function validateRecord(input: unknown, context: ValidateRecordContext): 
     fail(
       "time-slot",
       `time must be ${POST_TIME_MIN} to ${POST_TIME_MAX} in ${POST_TIME_STEP_MIN}-minute steps`,
+    );
+  }
+  if (context.baseTime !== undefined && record.time !== context.baseTime) {
+    fail(
+      "time-changed",
+      `time was ${context.baseTime} in the first commit of the PR; to move a post, open a new PR`,
     );
   }
   if (

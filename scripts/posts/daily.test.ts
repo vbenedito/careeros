@@ -469,31 +469,23 @@ describe("PST-23 cron coverage", () => {
     expect(issue.labels).toEqual(["post-alert"]);
     expect(issue.body).toContain("Expected");
   });
-  it("PST-23 P15 no cron alert while the next record is at 12:00", async () => {
+  it("PST-23 P15 the cron lines are always checked: a 12:00 record changes nothing, good lines are fine", async () => {
     const noon = makeRecord({ date: "2026-11-27", time: "12:00" });
-    await run({ workflowText: 'on:\n  schedule:\n    - cron: "1 1 * * 1"' }, noon);
+    await run({}, noon);
     expect(gh.issues.filter((i) => i.title.includes("ops-cron-lines"))).toEqual([]);
-    expect(log.join("\n")).toContain("cron-coverage: not needed");
+    expect(log.join("\n")).toContain("cron-coverage: ok");
   });
-  it("PST-23 P15 a 19:00 record with cron lines that do not cover it still alerts", async () => {
-    const evening = makeRecord({ date: "2026-11-27" });
-    await run({ workflowText: 'on:\n  schedule:\n    - cron: "1 1 * * 1"' }, evening);
-    expect(gh.issues.filter((i) => i.title.includes("ops-cron-lines"))).toHaveLength(1);
-  });
-  it("PST-23 P15 a 12:00 record next to a 19:00 record still checks the cron lines", async () => {
-    const noon = makeRecord({ date: "2026-11-27", time: "12:00" });
-    const evening = makeRecord({ date: "2026-11-28", slug: "second-idea" });
-    await run(
-      {
-        files: [
-          recordFile(noon),
-          { path: "posts/2026/2026-11-28-second-idea.json", text: JSON.stringify(evening) },
-        ],
-        workflowText: 'on:\n  schedule:\n    - cron: "1 1 * * 1"',
-      },
-      null,
-    );
-    expect(gh.issues.filter((i) => i.title.includes("ops-cron-lines"))).toHaveLength(1);
+  it("PST-23 P15 broken 19:00 cron lines alert, with a 12:00 record, a 19:00 record or no record", async () => {
+    const broken = 'on:\n  schedule:\n    - cron: "1 1 * * 1"';
+    const cronIssues = () => gh.issues.filter((i) => i.title.includes("ops-cron-lines"));
+    await run({ workflowText: broken }, makeRecord({ date: "2026-11-27", time: "12:00" }));
+    expect(cronIssues()).toHaveLength(1);
+    gh.issues = [];
+    await run({ workflowText: broken }, makeRecord({ date: "2026-11-27" }));
+    expect(cronIssues()).toHaveLength(1);
+    gh.issues = [];
+    await run({ workflowText: broken });
+    expect(cronIssues()).toHaveLength(1);
   });
   it("PST-23 a missing scheduler file alerts", async () => {
     await run({ workflowText: null });
