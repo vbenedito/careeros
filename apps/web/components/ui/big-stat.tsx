@@ -14,7 +14,9 @@ export function BigStat({
       <dt className="text-sm text-muted-foreground">{stat.label}</dt>
       <dd
         className={cn(
-          "text-3xl font-semibold tabular-nums",
+          // Words ("Not installed") get a smaller size so a half-width cell fits at 375 px.
+          "min-w-0 break-words font-semibold tabular-nums",
+          /\d/.test(stat.value) ? "text-3xl" : "text-xl",
           primary ? "text-primary" : "text-foreground",
         )}
       >

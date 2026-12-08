@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { Home, Settings } from "lucide-react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -131,6 +131,11 @@ describe("RDS-01 tokens only, RDS-06 tap targets", () => {
       expect(source).not.toMatch(
         /\b(?:bg|text|border|fill|stroke)-(?:white|black|gray|slate|zinc|neutral|red|green|blue|amber|yellow)\b/,
       );
+    }
+  });
+
+  it("RDS-03 the new components use flat shapes: no shadows, blur or gradients", () => {
+    for (const source of files) {
       expect(source).not.toMatch(/\b(?:shadow-|blur-|bg-gradient)/);
     }
   });

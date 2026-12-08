@@ -1,4 +1,5 @@
 import { formatDuration } from "@careeros/shared";
+import { monthDay, weekdayShort } from "@/lib/ui/dates";
 import { buildHeatmap, type HeatLevel, type HeatmapDay } from "@/lib/ui/heatmap";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,9 @@ export function Heatmap({
               <tbody>
                 {view.details.map((d) => (
                   <tr key={d.day} className="border-t border-border">
-                    <td className="py-1 pr-4 tabular-nums">{d.day}</td>
+                    <td className="py-1 pr-4 tabular-nums">
+                      <time dateTime={d.day}>{`${weekdayShort(d.day)}, ${monthDay(d.day)}`}</time>
+                    </td>
                     <td className="py-1 tabular-nums">{formatDuration(d.seconds)}</td>
                   </tr>
                 ))}

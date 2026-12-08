@@ -31,7 +31,7 @@ export function LaneCalendar({
           <thead>
             <tr>
               <th scope="col" className="p-2 text-left font-medium text-muted-foreground">
-                <span className="sr-only">Network</span>
+                <span className="sr-only">{laneHeader(nouns?.lane)}</span>
               </th>
               {view.days.map((d) => (
                 <th
@@ -82,4 +82,9 @@ export function LaneCalendar({
       ) : null}
     </div>
   );
+}
+
+function laneHeader(lane: string | undefined): string {
+  const word = lane ?? "network";
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
