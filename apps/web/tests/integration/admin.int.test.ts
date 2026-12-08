@@ -66,16 +66,27 @@ describe("admin page (integration)", () => {
     expect(allowed.status).toBe(200);
     const html = await allowed.text();
     expect(html).toContain("<h1");
-    expect(html).toContain("Sessions");
-    // The canary token (integration.sh) is accepted by the stub only if the dashboard sent it as a
-    // Bearer token: the ledger is read, and the token stays hidden (ADM-08).
-    expect(html).toContain("Second fixture session");
-    expect(html).not.toContain("Ledger unavailable");
-    // ADM-21: the posts from the same stub, newest first, the live one with its link.
+    // RDS-30, RDS-32: the Overview tab, the freshness line under the title, the rail with the tabs.
+    expect(html).toContain("Admin overview");
+    expect(html).toContain("GitHub data is up to 10 minutes old.");
+    for (const tab of ["/admin/posts", "/admin/engineering", "/admin/cost", "/admin/docs"])
+      expect(html).toContain(`href="${tab}"`);
+    // RDS-31: the zones; the published fixture post from the same stub is a posted video with its
+    // link (ADM-21); the scheduled 2030 post is not.
+    for (const zone of [
+      "Today",
+      "Pipeline, all posts",
+      "Next 7 days",
+      "Posted videos",
+      "Performance",
+    ])
+      expect(html).toContain(`>${zone}</h2>`);
     expect(html).not.toContain("Posts unavailable");
-    expect(html.indexOf("Fixture next post")).toBeGreaterThan(-1);
-    expect(html.indexOf("Fixture next post")).toBeLessThan(html.indexOf("Fixture live post"));
+    expect(html).toContain("Fixture live post");
+    expect(html).not.toContain("Fixture next post");
     expect(html).toContain('href="https://example.test/p/fixture-live"');
+    // The ledger panels moved to their tabs: the Overview does not read the ledger.
+    expect(html).not.toContain("Second fixture session");
     const canary = process.env.OPS_LEDGER_TOKEN;
     if (canary) expect(html).not.toContain(canary);
     expect(html).toContain('name="robots" content="noindex, nofollow"');
@@ -95,8 +106,25 @@ describe("admin page (integration)", () => {
       expect(text).toContain('name="robots" content="noindex, nofollow"');
     }
 
-    // A sub-path is guarded too, and the guard is not cached between visitors.
+    // RDS-30: every tab is guarded, 404 for everyone else and noindex for the admin; a path under
+    // /admin that is no tab is a 404 for the admin too.
+    for (const tab of ["posts", "engineering", "cost", "docs"]) {
+      expect((await get(`/admin/${tab}`)).status, tab).toBe(404);
+      expect((await get(`/admin/${tab}`, plain.header)).status, tab).toBe(404);
+      const page = await get(`/admin/${tab}`, admin.header);
+      expect(page.status, tab).toBe(200);
+      const text = await page.text();
+      expect(text, tab).toContain('name="robots" content="noindex, nofollow"');
+      expect(text, tab).toContain("GitHub data is up to 10 minutes old.");
+      const canaryToken = process.env.OPS_LEDGER_TOKEN;
+      if (canaryToken) expect(text, tab).not.toContain(canaryToken);
+      // The tabs of the ledger show the stub's data (ADM-08): the token reached GitHub as Bearer.
+      for (const down of ["Ledger unavailable", "GitHub unavailable", "Posts unavailable"])
+        expect(text, tab).not.toContain(down);
+      if (tab === "engineering") expect(text).toContain("Second fixture session");
+    }
     expect((await get("/admin/anything", plain.header)).status).toBe(404);
+    expect((await get("/admin/anything", admin.header)).status).toBe(404);
     expect((await get("/admin", plain.header)).status).toBe(404);
     expect((await get("/admin", admin.header)).status).toBe(200);
   });

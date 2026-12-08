@@ -63,7 +63,7 @@ export function AppSidebar({ email }: { email: string }) {
 }
 
 /** #225: the logo mark (direction C, small cut for 28 px); colours come from the brand tokens. */
-function Logo() {
+export function Logo() {
   return (
     <svg aria-hidden="true" viewBox="0 0 512 512" className="size-7 shrink-0">
       <rect width="512" height="512" rx="80" className="fill-brand" />

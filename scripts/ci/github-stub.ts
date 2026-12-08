@@ -216,6 +216,70 @@ const postFiles = [
   file("posts-state/tokens.json", { schema: 1, checked_on: "2030-01-02" }),
 ];
 
+/**
+ * RDS-31: dated relative to the stub's start (São Paulo days), so the Overview has something in
+ * Today, Next 7 days and Failures. Today: Instagram live, TikTok private and published, YouTube
+ * failed with HTTP 400. Yesterday: a failed Instagram post. In two days: a scheduled post.
+ */
+const spDay = (offset: number) => {
+  const d = new Date(Date.now() + offset * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+};
+const stateEntry = (status: string, extra: Record<string, unknown> = {}) => ({
+  status,
+  attempts: 1,
+  platform_id: "fixture-id",
+  url: null,
+  published_at: null,
+  issue: null,
+  error: null,
+  metrics: null,
+  ...extra,
+});
+const rel = (offset: number, slug: string, title: string) => {
+  const date = spDay(offset);
+  const record = postRecord(date, slug, title);
+  record.platforms = {
+    ...record.platforms,
+    tiktok: postEntry("ready"),
+  } as typeof record.platforms;
+  return { date, record };
+};
+const postToday = rel(0, "fixture-postToday", "Fixture postToday post");
+const yesterday = rel(-1, "fixture-yesterday", "Fixture yesterday post");
+const soon = rel(2, "fixture-soon", "Fixture soon post");
+postFiles.push(
+  file(
+    `posts/${postToday.date.slice(0, 4)}/${postToday.date}-fixture-postToday.json`,
+    postToday.record,
+  ),
+  file(`posts-state/${postToday.date.slice(0, 4)}/${postToday.date}-fixture-postToday.json`, {
+    schema: 1,
+    platforms: {
+      instagram: stateEntry("published", {
+        url: "https://example.test/p/fixture-postToday",
+        published_at: new Date().toISOString(),
+      }),
+      tiktok: stateEntry("published", { published_at: new Date().toISOString() }),
+      youtube: stateEntry("failed", { error: { http_status: 400, code: "fixture_error" } }),
+    },
+  }),
+  file(
+    `posts/${yesterday.date.slice(0, 4)}/${yesterday.date}-fixture-yesterday.json`,
+    yesterday.record,
+  ),
+  file(`posts-state/${yesterday.date.slice(0, 4)}/${yesterday.date}-fixture-yesterday.json`, {
+    schema: 1,
+    platforms: { instagram: stateEntry("failed", { error: { http_status: 429, code: "rate" } }) },
+  }),
+  file(`posts/${soon.date.slice(0, 4)}/${soon.date}-fixture-soon.json`, soon.record),
+);
+
 const tree = [...sessions.map((s) => file(`ledger/${s.session}.json`, s)), ...postFiles];
 
 const HEAD = "a".repeat(40);

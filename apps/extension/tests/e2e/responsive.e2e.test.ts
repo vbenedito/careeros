@@ -4,7 +4,7 @@
  * focus chart, time by site, study calendar of 84 squares; rail from 1024 px, top bar below,
  * RDS-20..25) and settings signed in; the mobile drawer closed and open at 390 px; for an account with problem tracking on, the dashboard's
  * coding problems card (PRB-11, DASH-17) and Settings' "Also delete your problem history?" dialog
- * (PRB-16, DASH-16); /admin for an admin account (#232, #252, ADM-09..20), in light and dark, closed
+ * (PRB-16, DASH-16); the five /admin tabs for an admin account (#232, #252, #342, RDS-30..32, ADM-09..20), in light and dark, closed
  * and with every <details> opened in the browser, with the GitHub reads answered by
  * scripts/ci/github-stub.ts (invented sessions, issues, PRs and workflow runs), so the cards,
  * charts, tables and the diagram render. Full-page screenshots go to responsive-screenshots/.
@@ -221,53 +221,102 @@ describe("app pages responsive layout (TEST-01)", () => {
     });
   }
 
+  /**
+   * RDS-30: each admin tab at every width, in both themes. `details` is the least number of Details blocks the tab has.
+   */
+  const ADMIN_TABS = [
+    {
+      name: "overview",
+      path: "/admin",
+      headings: ["Today", "Pipeline, all posts", "Next 7 days", "Production health", "Performance"],
+      details: 2,
+    },
+    { name: "posts", path: "/admin/posts", headings: ["Posts"], details: 0 },
+    {
+      name: "engineering",
+      path: "/admin/engineering",
+      headings: ["v1 progress", "Skills used", "Reviews", "Sessions"],
+      details: 3,
+    },
+    { name: "cost", path: "/admin/cost", headings: ["Agent cost"], details: 1 },
+    {
+      name: "docs",
+      path: "/admin/docs",
+      headings: ["Docs Claude sees", "How it connects"],
+      details: 1,
+    },
+  ] as const;
+
   for (const scheme of ["light", "dark"] as const) {
     for (const width of WIDTHS) {
-      // Closed (the page as it loads) and with every <details> opened in the browser: the page has
-      // no query flag for that (ADM-20.6). The stub (github-stub.ts) fills every chart and gives
-      // the health card a mix of statuses, so the cards render with data, not as errors.
-      for (const details of ["closed", "open"] as const) {
-        it(`TEST-01 ADM-17 ADM-20 /admin ${scheme} at ${width}px, Details ${details}: no overflow, touch targets`, async () => {
-          const page = await open("/admin", width, true, adminCookies, scheme);
-          await page.getByRole("heading", { name: "Agent cost" }).waitFor();
-          await page.getByRole("heading", { name: "How it connects" }).waitFor();
-          expect(await page.getByText("unavailable").count()).toBe(0);
-          expect(await page.locator("table").count()).toBeGreaterThan(0);
-          // ADM-18: the stub's six workflows give every status but Unknown.
-          for (const word of ["Passing", "Stale", "Failing", "Cancelled", "No run yet"])
-            await page.getByText(word, { exact: true }).first().waitFor();
-          await page.getByText("last good backup 3 days ago").waitFor();
-          // ADM-20.4: each chart has an aria-label; ADM-20.5: Details are closed by default and
-          // every summary is at least 44 px high.
-          expect(await page.locator("[role=img][aria-label]").count()).toBeGreaterThanOrEqual(4);
-          const total = await page.locator("details").count();
-          expect(total).toBeGreaterThanOrEqual(7);
-          expect(await page.locator("details[open]").count()).toBe(0);
-          const heights = await page
-            .locator("details > summary")
-            .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-          for (const h of heights) expect(h).toBeGreaterThanOrEqual(43.5);
-          if (details === "open") {
-            await page.evaluate(() => {
-              for (const d of document.querySelectorAll("details")) d.open = true;
+      for (const tab of ADMIN_TABS) {
+        // Closed (the page as it loads) and with every <details> opened in the browser: the page has
+        // no query flag for that (ADM-20.6). The stub (github-stub.ts) fills every chart, gives the
+        // health card a mix of statuses and the Overview a post today, so the zones render with
+        // data, not as errors.
+        for (const details of ["closed", "open"] as const) {
+          it(`TEST-01 RDS-30 ADM-17 ADM-20 /admin ${tab.name} ${scheme} at ${width}px, Details ${details}: no overflow, touch targets`, async () => {
+            const page = await open(tab.path, width, true, adminCookies, scheme);
+            for (const heading of tab.headings)
+              await page.getByRole("heading", { name: heading }).first().waitFor();
+            expect(await page.getByText("unavailable").count()).toBe(0);
+            // RDS-32: the freshness line under the title.
+            await page.getByText("GitHub data is up to 10 minutes old.").waitFor();
+            // RDS-30: the rail from RAIL_MIN lists the tabs with the current one marked; below it the
+            // top bar has the menu button.
+            const rail = page.getByRole("navigation", { name: "Main navigation" });
+            expect(await rail.isVisible()).toBe(width >= RAIL_MIN);
+            expect(await page.getByRole("button", { name: "Open menu" }).isVisible()).toBe(
+              width < RAIL_MIN,
+            );
+            expect(await rail.locator("a[aria-current=page]").count()).toBe(1);
+            const total = await page.locator("details").count();
+            expect(total).toBeGreaterThanOrEqual(tab.details);
+            if (tab.name === "overview") {
+              // RDS-31: the lane calendar is a table with a lane per network; a dated post of the
+              // stub is in Today or Next 7 days; the Performance zone is its empty state.
+              await page.getByRole("table", { name: /^Next 7 days/ }).waitFor();
+              await page.getByText("No numbers yet.").waitFor();
+              // ADM-18: the stub's six workflows give every status but Unknown.
+              for (const word of ["Passing", "Stale", "Failing", "Cancelled", "No run yet"])
+                await page.getByText(word, { exact: true }).first().waitFor();
+              await page.getByText("last good backup 3 days ago").waitFor();
+            }
+            if (tab.name === "cost") {
+              // ADM-20.4: each chart has an aria-label.
+              expect(await page.locator("[role=img][aria-label]").count()).toBeGreaterThanOrEqual(
+                1,
+              );
+            }
+            // ADM-20.5: Details are closed by default and every summary is at least 44 px high.
+            expect(await page.locator("details[open]").count()).toBe(0);
+            const heights = await page
+              .locator("details > summary")
+              .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+            for (const h of heights) expect(h).toBeGreaterThanOrEqual(43.5);
+            if (details === "open") {
+              await page.evaluate(() => {
+                for (const d of document.querySelectorAll("details")) d.open = true;
+              });
+              expect(await page.locator("details[open]").count()).toBe(total);
+              // The tables inside are now rendered, with the stub's sessions.
+              if (tab.name === "engineering")
+                await page.getByText("Second fixture session").first().waitFor();
+            }
+            // ADM-08: the server read the ledger with the token; it must not be in the page.
+            const canary = process.env.OPS_LEDGER_TOKEN;
+            if (canary) expect(await page.content()).not.toContain(canary);
+            // The theme class is applied by next-themes after load: wait for it, then measure.
+            await expect
+              .poll(() => page.evaluate(() => document.documentElement.classList.contains("dark")))
+              .toBe(scheme === "dark");
+            await saveScreenshot(page, `admin-${tab.name}-${scheme}-${width}-details-${details}`);
+            await assertResponsive(page, {
+              label: `admin ${tab.name} (${scheme}, ${details})`,
+              touchTargets: ["summary", "a[target=_blank]"],
             });
-            expect(await page.locator("details[open]").count()).toBe(total);
-            // The tables inside are now rendered, with the stub's sessions.
-            await page.getByText("Second fixture session").first().waitFor();
-          }
-          // ADM-08: the server read the ledger with the token; it must not be in the page.
-          const canary = process.env.OPS_LEDGER_TOKEN;
-          if (canary) expect(await page.content()).not.toContain(canary);
-          // The theme class is applied by next-themes after load: wait for it, then measure.
-          await expect
-            .poll(() => page.evaluate(() => document.documentElement.classList.contains("dark")))
-            .toBe(scheme === "dark");
-          await saveScreenshot(page, `admin-${scheme}-${width}-details-${details}`);
-          await assertResponsive(page, {
-            label: `admin (${scheme}, ${details})`,
-            touchTargets: ["summary"],
           });
-        });
+        }
       }
     }
   }
