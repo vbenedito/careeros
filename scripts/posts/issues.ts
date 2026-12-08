@@ -10,6 +10,7 @@ import {
   slotInstant,
 } from "../../packages/shared/src/posts.ts";
 import type { GitHubApi, IssueInfo } from "./github.ts";
+import { errorInfo } from "./mask.ts";
 
 export type IssueKind =
   | "post-alert"
@@ -177,4 +178,44 @@ export function tiktokSecretAlertBody(): string {
     "- The old refresh token may be invalid now. Nothing was published to TikTok.",
     "Next step: check that OPS_SECRETS_PAT is valid (Secrets read and write on this repository), then authorize TikTok again by hand (scope video.publish) and replace the secret TIKTOK_REFRESH_TOKEN.",
   ].join("\n");
+}
+
+/** PST-24: the one short comment of an alert that closes by itself (no token, URL or body). */
+export const fixedComment = (what: string, now: Date): string =>
+  `Fixed: ${what}. Closed by the pipeline on ${now.toISOString().slice(0, 10)}.`;
+
+/**
+ * PST-24: closes the open issue with exactly this title and label, with a comment first. Only an
+ * open issue is touched: a closed one is never reopened or commented. Returns whether it closed one.
+ */
+export async function closeIssue(
+  gh: GitHubApi,
+  input: { title: string; label: IssueKind; comment: string },
+): Promise<boolean> {
+  const issue = (await gh.listOpenIssues()).find(
+    (i) => i.title === input.title && i.labels.includes(input.label),
+  );
+  if (!issue) return false;
+  await gh.createComment(issue.number, input.comment);
+  await gh.updateIssue(issue.number, { state: "closed" });
+  return true;
+}
+
+/**
+ * The close of a fixed alert is a courtesy: a failure is logged with the HTTP status and code
+ * only, and never stops a step or fails a run.
+ */
+export async function closeIssueSafe(
+  gh: GitHubApi,
+  input: Parameters<typeof closeIssue>[1],
+  say: (line: string) => void,
+): Promise<void> {
+  try {
+    await closeIssue(gh, input);
+  } catch (error) {
+    const info = errorInfo(error);
+    say(
+      `close alert: error (http_status=${info.http_status ?? "none"}, code=${info.code ?? "none"})`,
+    );
+  }
 }

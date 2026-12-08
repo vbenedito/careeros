@@ -609,13 +609,13 @@ describe("L1, L2, L4 smaller rules", () => {
     expect((await stateOf())?.instagram?.status).toBe("failed");
     expect(gh.alertIssues()).toHaveLength(1);
   });
-  it("PST-14 the permalink note is added once, a second one is not appended", async () => {
+  it("PST-14 L2 a published post closes its alert and no permalink note is added to it", async () => {
     gh.issues.push({
       number: 7,
       state: "open",
       title: `Post alert: ${STEM} (instagram)`,
       labels: ["post-alert"],
-      body: "earlier text\nPublished. Permalink to be read by the daily job.",
+      body: "earlier text",
     });
     await store.write(STEM, {
       schema: 1,
@@ -638,8 +638,8 @@ describe("L1, L2, L4 smaller rules", () => {
       {},
       makeRecord({ platforms: { instagram: must(makeRecord().platforms.instagram) } }),
     );
-    expect(must(gh.issues[0]).body.match(/Permalink to be read/g)).toHaveLength(1);
-    expect(gh.writes).not.toContain("update issue #7");
+    expect(must(gh.issues[0]).body).toBe("earlier text"); // no note: the alert closes instead
+    expect(must(gh.issues[0]).state).toBe("closed"); // PST-24 (a): published, so the alert closes
   });
   it("PST-14 a resumed PUBLISHED container keeps its id, has no url, and says the permalink is read later", async () => {
     await store.write(STEM, {
@@ -873,5 +873,85 @@ describe("PST-12 the scheduler sweeps a missed slot of any age", () => {
       `Post alert: ${STEM} (youtube)`,
     ]);
     expect(ig.calls).toEqual([]);
+  });
+});
+
+describe("PST-24 an alert closes by itself after a later success", () => {
+  const alert = (number: number, title: string, label: string, body = "x") => ({
+    number,
+    state: "open",
+    title,
+    body,
+    labels: [label],
+  });
+  const noLeak = (): void => {
+    for (const comment of gh.comments) {
+      expect(comment).not.toMatch(/https?:\/\//);
+      for (const secret of Object.values(SECRETS)) expect(comment).not.toContain(secret);
+    }
+  };
+
+  it("PST-24 (a) the failed-upload alert of a platform closes when it becomes published; the other platform's alert and a human's issue stay", async () => {
+    gh.issues.push(
+      alert(7, `Post alert: ${STEM} (instagram)`, "post-alert"),
+      alert(8, `Post alert: ${STEM} (youtube)`, "post-alert"),
+      alert(9, `Post alert: ${STEM} (instagram)`, "human-label"), // same title, not our label
+    );
+    yt.uploadFails = new ApiError("YouTube", 400, "bad");
+    await run(5);
+    const by = (n: number) => must(gh.issues.find((i) => i.number === n));
+    expect((await stateOf())?.instagram?.status).toBe("published");
+    expect(by(7).state).toBe("closed");
+    expect(by(9).state).toBe("open");
+    expect(gh.comments.filter((c) => c.startsWith("Fixed:"))).toHaveLength(1);
+    expect(gh.comments.join("\n")).toContain("instagram post is published");
+    noLeak();
+    const writes = gh.writes.length;
+    const count = gh.issues.length;
+    await run(10);
+    expect(gh.writes.slice(writes).filter((w) => w.includes("#7"))).toEqual([]);
+    expect(by(7).state).toBe("closed"); // never reopened
+    expect(
+      gh.issues.filter((i) => i.title.includes("(instagram)") && i.state === "open"),
+    ).toHaveLength(1);
+    expect(count).toBeGreaterThan(0);
+  });
+
+  it("PST-24 (d) the record-not-merged alert closes when the record is published; an ops-security and a cancelled-run alert are never closed", async () => {
+    gh.issues.push(
+      alert(7, `${STEM}: record not merged at post time`, "post-alert"),
+      alert(8, "Ops security: workflow-push-abc1234 (all)", "ops-security"),
+      alert(9, "Post alert: run-11 (all)", "post-alert", "Run id: 11"),
+    );
+    await run(5);
+    const by = (n: number) => must(gh.issues.find((i) => i.number === n));
+    expect(by(7).state).toBe("closed");
+    expect(by(8).state).toBe("open");
+    expect(by(9).state).toBe("open");
+    noLeak();
+    const writes = gh.writes.length;
+    await run(10);
+    expect(gh.writes).toHaveLength(writes);
+    expect(by(7).state).toBe("closed");
+  });
+
+  it("PST-24 a failing close (503) is logged with status and code, and the run still publishes and exits clean", async () => {
+    gh.issues.push(alert(7, `Post alert: ${STEM} (instagram)`, "post-alert"));
+    gh.updateIssue = async () => {
+      throw new ApiError("GitHub", 503, "unavailable");
+    };
+    const report = await run(5);
+    expect(log.join("\n")).toContain("close alert: error (http_status=503, code=unavailable)");
+    expect(report.failures).toBe(0);
+    expect(report.errors).toBe(0);
+    expect((await stateOf())?.instagram?.status).toBe("published");
+    expect((await stateOf())?.youtube?.status).toBe("published");
+  });
+  it("PST-24 (d) the record-not-merged alert stays open while nothing is published", async () => {
+    gh.issues.push(alert(7, `${STEM}: record not merged at post time`, "post-alert"));
+    ig.createFails = new ApiError("Instagram", 400, "100");
+    yt.uploadFails = new ApiError("YouTube", 400, "bad");
+    await run(5);
+    expect(must(gh.issues.find((i) => i.number === 7)).state).toBe("open");
   });
 });

@@ -26,8 +26,10 @@ import type { GitHubApi } from "./github.ts";
 import type { InstagramApi } from "./instagram.ts";
 import {
   alertBody,
+  closeIssueSafe,
   type EnsureIssue,
   ensureIssue,
+  fixedComment,
   issueTitle,
   tiktokSecretAlertBody,
   tiktokSecretAlertStem,
@@ -303,6 +305,19 @@ async function tokenChecks(
       body: lines(`Token: ${title}`, ...v.problems.map((p) => `- ${p}`), `Next step: ${next}`),
     });
 
+  // PST-24 (b): the alert of one token closes when that token's check passes again.
+  const fixedFor = async (stem: string, platform: PostPlatform | "all", name: string) => {
+    await closeIssueSafe(
+      d.gh,
+      {
+        title: issueTitle("token-expiry", stem, platform),
+        label: "token-expiry",
+        comment: fixedComment(`the ${name} token check passes`, d.now),
+      },
+      say,
+    );
+  };
+
   // Instagram
   if (marks.done.has("tokens:instagram")) {
     say("tokens: Instagram already checked today");
@@ -331,6 +346,8 @@ async function tokenChecks(
           v,
           "Make a new system-user token with only instagram_basic and instagram_content_publish in Meta Business settings, then replace the secret IG_ACCESS_TOKEN.",
         );
+      } else {
+        await fixedFor("tokens", "instagram", "Instagram");
       }
     }
   } else {
@@ -366,6 +383,8 @@ async function tokenChecks(
           v,
           'Make a new refresh token by hand: open the Google OAuth Playground, tick "Use your own OAuth credentials" and enter YT_CLIENT_ID and YT_CLIENT_SECRET, select the scopes youtube.upload and youtube.readonly, authorize with the consent prompt, exchange the code, then replace the secret YT_REFRESH_TOKEN.',
         );
+      } else {
+        await fixedFor("tokens", "youtube", "YouTube");
       }
     }
   } else {
@@ -411,6 +430,8 @@ async function tokenChecks(
           { problems, expiresOn: tokens.tiktok.expires_on },
           "Authorize the TikTok app again by hand with the scope video.publish (the same steps as the first sign-in), then replace the secret TIKTOK_REFRESH_TOKEN.",
         );
+      } else {
+        await fixedFor("tokens", "tiktok", "TikTok");
       }
     } catch (error) {
       if (error instanceof SecretWriteError) {
@@ -478,6 +499,8 @@ async function tokenChecks(
           v,
           "Make a new fine-grained token with Secrets read and write on the ops repository only, then replace the secret OPS_SECRETS_PAT.",
         );
+      } else {
+        await fixedFor("ops-secrets-pat", "all", "OPS_SECRETS_PAT");
       }
     }
   } else {
@@ -625,11 +648,31 @@ async function missedSlots(
         if ((await d.gh.listOpenIssues()).length > before) report.opened++;
       }
       state = { ...state, platforms: { ...state.platforms, [o.platform]: { ...o.entry, issue } } };
+      if (o.entry.status === "published") await closePublishedAlert(d, stem, o.platform, say);
     }
     await d.store.write(stem, state);
     wrote = true;
   }
   if (wrote) await d.store.commitAndPush("chore(posts-state): missed slots");
+}
+
+/** PST-24 (a): the failed-upload alert of a platform closes when it is published. */
+async function closePublishedAlert(
+  d: DailyDeps,
+  stem: string,
+  platform: PostPlatform,
+  say: Say,
+): Promise<void> {
+  if (d.dryRun) return;
+  await closeIssueSafe(
+    d.gh,
+    {
+      title: issueTitle("post-alert", stem, platform),
+      label: "post-alert",
+      comment: fixedComment(`the ${platform} post is published`, d.now),
+    },
+    say,
+  );
 }
 
 async function isPublic(
@@ -662,6 +705,18 @@ async function cronCoverage(d: DailyDeps, say: Say): Promise<void> {
   const norm = (list: readonly string[]): string => [...list].sort().join("\n");
   if (found !== null && norm(found) === norm(expected)) {
     say("cron-coverage: ok");
+    // PST-24 (c): the alert closes once the cron lines cover the next slot again.
+    if (!d.dryRun) {
+      await closeIssueSafe(
+        d.gh,
+        {
+          title: issueTitle("post-alert", "ops-cron-lines", "all"),
+          label: "post-alert",
+          comment: fixedComment("the cron lines cover the next slot", d.now),
+        },
+        say,
+      );
+    }
     return;
   }
   say("cron-coverage: the cron lines do not match the expected ones");
@@ -957,6 +1012,7 @@ async function tiktokStatus(
           },
           "published (private), reminder to make it public",
         );
+        if (queued) await closePublishedAlert(d, stem, "tiktok", say);
       }
       continue;
     }
@@ -970,6 +1026,7 @@ async function tiktokStatus(
       },
       "public URL recorded",
     );
+    await closePublishedAlert(d, stem, "tiktok", say);
     await closeTiktokReminder(d.gh, record.slug, url);
   }
   if (wrote) await d.store.commitAndPush("chore(posts-state): tiktok status");

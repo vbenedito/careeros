@@ -33,10 +33,12 @@ import { checkHold, HOLD_LABEL } from "./hold.ts";
 import { ContainerFailedError, type InstagramApi, instagramCaption } from "./instagram.ts";
 import {
   alertBody,
+  closeIssueSafe,
   describeSlot,
   type EnsureIssue,
   ensureIssue,
   findOpenIssue,
+  fixedComment,
   issueTitle,
   notMergedTitle,
   tiktokReminderBody,
@@ -66,7 +68,6 @@ export const AUTOMATIC_PLATFORMS = [
   "tiktok",
 ] as const satisfies readonly PostPlatform[];
 export const RETRY_LABEL = "retry";
-const PERMALINK_NOTE = "Published. Permalink to be read by the daily job.";
 
 export interface RecordFile {
   /** Repo-relative path, e.g. `posts/2026/2026-11-26-restart-after-gap.json`. */
@@ -383,6 +384,11 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
     }
   }
   await alertNotMerged(d, report, say);
+  await closePublishedNotMerged(
+    d,
+    parsed.flatMap((p) => (p.record ? [p.record] : [])),
+    say,
+  );
   return report;
 }
 
@@ -455,6 +461,30 @@ async function reconcile(
     }
   }
   return ensured;
+}
+
+/** PST-24 (d): the "record not merged" alert of a record that is published now closes. */
+async function closePublishedNotMerged(
+  d: ResolvedDeps,
+  records: PostRecord[],
+  say: (line: string) => void,
+): Promise<void> {
+  if (d.dryRun) return;
+  const oldest = d.now.getTime() - 7 * 86_400_000;
+  for (const record of records) {
+    if (slotInstant(record.date, record.time, record.timezone).getTime() < oldest) continue;
+    const state = await d.store.read(recordStem(record));
+    if (!Object.values(state?.platforms ?? {}).some((p) => p?.status === "published")) continue;
+    await closeIssueSafe(
+      d.gh,
+      {
+        title: notMergedTitle(recordStem(record)),
+        label: "post-alert",
+        comment: fixedComment("a platform is published", d.now),
+      },
+      say,
+    );
+  }
 }
 
 /** T16: a record PR still open at post time gets one `post-alert` "record not merged". */
@@ -814,6 +844,16 @@ class PlatformRun {
       "published",
     );
     this.#log("published");
+    // PST-24 (a): the failed-upload alert of this platform closes after the success.
+    await closeIssueSafe(
+      this.#d.gh,
+      {
+        title: issueTitle("post-alert", this.#stem, this.#j.platform),
+        label: "post-alert",
+        comment: fixedComment(`the ${this.#j.platform} post is published`, this.#d.clock()),
+      },
+      this.#say,
+    );
     if (tiktok) {
       if (url === null) this.#log("private post, make it public in the app (reminder issue)");
       return;
@@ -821,11 +861,6 @@ class PlatformRun {
     if (url === null) {
       // L2: no permalink yet; the daily job reads it. No extra API call now.
       this.#log("permalink to read by the daily job");
-      const open = await findOpenIssue(this.#d.gh, "post-alert", this.#stem, this.#j.platform);
-      // The note is added once: a rerun must not repeat it.
-      if (open && !this.#d.dryRun && !open.body.includes(PERMALINK_NOTE)) {
-        await this.#d.gh.updateIssue(open.number, { body: `${open.body}\n${PERMALINK_NOTE}` });
-      }
     }
   }
 

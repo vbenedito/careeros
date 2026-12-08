@@ -708,6 +708,126 @@ describe("PST-15 and PST-12 ai_label in the daily job", () => {
   });
 });
 
+describe("PST-24 an alert closes by itself after a later success", () => {
+  const tokenIssue = () =>
+    must(gh.issues.find((i) => i.title === "Token expiry: tokens (instagram)"));
+  const noLeak = (): void => {
+    for (const comment of gh.comments) {
+      expect(comment).not.toMatch(/https?:\/\//);
+      for (const secret of Object.values(KEYS)) expect(comment).not.toContain(secret);
+    }
+  };
+  it("PST-24 (b) the token-expiry alert of one token closes when that token's check passes again; another token's alert stays", async () => {
+    net.ig = { status: 400, body: { error: { code: 190 } } };
+    net.refresh.status = 400;
+    await run();
+    const yt = must(gh.issues.find((i) => i.title === "Token expiry: tokens (youtube)"));
+    expect(tokenIssue().state).toBe("open");
+    // The next day the Instagram token is fine again, YouTube is not.
+    net.ig = {
+      status: 200,
+      body: { data: { is_valid: true, expires_at: 0, scopes: ["instagram_content_publish"] } },
+    };
+    store.tokensText = null;
+    await run({ now: new Date(NOW.getTime() + DAY) });
+    expect(tokenIssue().state).toBe("closed");
+    expect(yt.state).toBe("open");
+    expect(gh.comments.filter((c) => c.startsWith("Fixed:"))).toHaveLength(1);
+    noLeak();
+    const writes = gh.writes.length;
+    await run({ now: new Date(NOW.getTime() + DAY) });
+    expect(gh.writes).toHaveLength(writes);
+    expect(tokenIssue().state).toBe("closed"); // never reopened
+  });
+  it("PST-24 (a) a missed slot whose post turns out to be public closes the platform's alert", async () => {
+    await store.write(STEM, {
+      schema: 1,
+      platforms: {
+        instagram: {
+          ...published("2026-11-26T22:05:00Z"),
+          status: "queued",
+          published_at: null,
+          platform_id: "container-9",
+        },
+      },
+    });
+    gh.issues.push({
+      number: 60,
+      state: "open",
+      title: `Post alert: ${STEM} (instagram)`,
+      labels: ["post-alert"],
+      body: "x",
+    });
+    ig.statuses.set("container-9", "PUBLISHED");
+    await run({}, makeRecord({ platforms: { instagram: must(makeRecord().platforms.instagram) } }));
+    expect(must(gh.issues.find((i) => i.number === 60)).state).toBe("closed");
+    noLeak();
+    const writes = gh.writes.length;
+    await run({}, makeRecord({ platforms: { instagram: must(makeRecord().platforms.instagram) } }));
+    expect(gh.writes).toHaveLength(writes);
+  });
+  it("PST-24 a failing close (503) is logged with status and code, fails nothing, and the other token checks still run", async () => {
+    net.ig = { status: 400, body: { error: { code: 190 } } };
+    await run();
+    net.ig = {
+      status: 200,
+      body: { data: { is_valid: true, expires_at: 0, scopes: ["instagram_content_publish"] } },
+    };
+    store.tokensText = null;
+    gh.updateIssue = async () => {
+      throw new ApiError("GitHub", 503, "unavailable");
+    };
+    const report = await run({ now: new Date(NOW.getTime() + DAY) });
+    expect(log.join("\n")).toContain("close alert: error (http_status=503, code=unavailable)");
+    expect(report.errors).toBe(0);
+    expect(stepsOn()["tokens:youtube"]).toBe("2026-11-28");
+    expect(stepsOn()["tokens:instagram"]).toBe("2026-11-28");
+  });
+  it("PST-24 (b) a token alert in dry run is not closed", async () => {
+    net.ig = { status: 400, body: { error: { code: 190 } } };
+    await run();
+    net.ig = {
+      status: 200,
+      body: { data: { is_valid: true, expires_at: 0, scopes: ["instagram_content_publish"] } },
+    };
+    store.tokensText = null;
+    await run({ dryRun: true });
+    expect(tokenIssue().state).toBe("open");
+  });
+  it("PST-24 (c) the cron-coverage alert closes when the cron lines match again; ops-security and cancelled-run alerts stay", async () => {
+    gh.issues.push(
+      {
+        number: 70,
+        state: "open",
+        title: "Ops security: workflow-push-abc1234 (all)",
+        body: "x",
+        labels: ["ops-security"],
+      },
+      {
+        number: 71,
+        state: "open",
+        title: "Post alert: run-11 (all)",
+        body: "Run id: 11",
+        labels: ["post-alert"],
+      },
+    );
+    await run({ workflowText: 'on:\n  schedule:\n    - cron: "1 1 * * 1"' });
+    const cron = () => must(gh.issues.find((i) => i.title === "Post alert: ops-cron-lines (all)"));
+    expect(cron().state).toBe("open");
+    await run();
+    expect(cron().state).toBe("closed");
+    expect(
+      gh.issues.filter((i) => i.number === 70 || i.number === 71).every((i) => i.state === "open"),
+    ).toBe(true);
+    expect(gh.comments.filter((c) => c.startsWith("Fixed:"))).toHaveLength(1);
+    noLeak();
+    const writes = gh.writes.length;
+    await run();
+    expect(gh.writes).toHaveLength(writes);
+    expect(cron().state).toBe("closed");
+  });
+});
+
 describe("PST-19 verification and Content ID", () => {
   it("PST-19 a YouTube post published yesterday gets one short Content ID issue", async () => {
     await store.write(STEM, {
@@ -1019,6 +1139,25 @@ describe("PST-19 TikTok status polling (daily)", () => {
     );
     expect(must(gh.issues.find((i) => i.number === 100)).state).toBe("closed");
     expect(gh.comments.some((c) => c.includes("/video/7300000000000000000"))).toBe(true);
+  });
+
+  it("PST-24 (a) a queued TikTok post that reaches PUBLISH_COMPLETE closes its failed-upload alert, once", async () => {
+    await seedTiktok();
+    gh.issues.push({
+      number: 60,
+      state: "open",
+      title: `Post alert: ${STEM} (tiktok)`,
+      labels: ["post-alert"],
+      body: "x",
+    });
+    tt.status = { status: "PUBLISH_COMPLETE", failReason: null, publicPostId: null };
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    expect(must(gh.issues.find((i) => i.number === 60)).state).toBe("closed");
+    expect(gh.comments.filter((c) => c.startsWith("Fixed:"))).toHaveLength(1);
+    expect(gh.comments.join("\n")).not.toMatch(/https?:\/\//);
+    const writes = gh.writes.length;
+    await run({ now: new Date("2026-11-26T22:30:00Z") }, record());
+    expect(gh.writes).toHaveLength(writes);
   });
 
   it("PST-19 while TikTok reports no public id the URL stays empty, the reminder stays open, and a rerun writes nothing", async () => {
