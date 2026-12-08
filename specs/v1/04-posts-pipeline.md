@@ -22,7 +22,7 @@ Amended 2026-11-22 (#267, tech lead): fields required for a `ready` platform and
 
 ## 1. Objective
 
-The product owner publishes the first post (Tue 2026-11-24) by hand. From the next post on, a pipeline takes an approved video and its texts to the platforms with **minimum human interaction**, at no cost. ~~A person still approves every post: the product owner's **merge** of the post record is the approval.~~ *(Superseded 2026-11-25 by P6.)* Every post is approved by a marketing review agent and merged by a reviewed auto-merge workflow at post time − 2 h; the product owner has a veto (`hold`) but no required step. Nothing publishes without that merge.
+The product owner publishes the first post (Tue 2026-11-24) by hand. *(2026-12-08, product owner: video 1 was never posted; the first post is video 2, published by the pipeline on 2026-11-27.)* From the next post on, a pipeline takes an approved video and its texts to the platforms with **minimum human interaction**, at no cost. ~~A person still approves every post: the product owner's **merge** of the post record is the approval.~~ *(Superseded 2026-11-25 by P6.)* Every post is approved by a marketing review agent and merged by a reviewed auto-merge workflow at post time − 2 h; the product owner has a veto (`hold`) but no required step. Nothing publishes without that merge.
 
 The decisions below are numbered P (product owner) and T (tech lead) so they do not clash with the discovery decisions D1–D26 in [00-discovery](00-discovery.md).
 
@@ -228,7 +228,7 @@ Plan -> Make -> Prepare -> Queue -> Approve -> Publish -> Verify -> Record
 
 - **PST-29** The ops repo has a `README.md` (written in phase b) with: layout, how to add a release asset, the secrets list (names only, with `OPS_SECRETS_PAT`), the ops variables (`IG_USER_ID`), *(2026-11-25)* the veto (`hold`) and the render job, how to make each token by hand (including the YouTube consent screen in "In production" and the YouTube scopes `youtube.upload` and `youtube.readonly`), how the product owner uploads a release asset in the GitHub web page (Releases, new release, attach the file), the issue labels, and how to pause the pipeline (disable the scheduler workflow). The product owner's steps are written for a phone where possible.
 - **PST-30** **Pause and manual override.** Disabling the scheduler workflow stops every automatic publish. Setting a platform to `skipped` in a merged record stops that one platform. Publishing by hand in the app is always allowed; the product owner then pastes the URL in the issue so the record stays complete.
-- **PST-31** **Every post has a record.** A post published outside the pipeline (like the first post of 2026-11-24) gets a record and a state file afterwards (status `published`, URL), so #260 and the 8-week review see every post.
+- **PST-31** **Every post has a record.** A post published outside the pipeline gets a record and a state file afterwards (status `published`, URL), so #260 and the 8-week review see every post. *(2026-12-08: no such post exists yet; video 1 of 2026-11-24 was never posted, so it has no record.)*
 
 **Trust boundary (T3, ADR-0014)**
 
