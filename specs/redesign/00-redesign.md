@@ -123,6 +123,7 @@ These lines are added to the specs named, in this PR:
 | Dashboard "Tracking: On, leetcode.com" | Extension status in this browser (DASH-13 words) | The dashboard cannot see the live site |
 | Dashboard "Space kept for v2.0" box | Nothing drawn | v2.0 adds its own panel |
 | Posts editor: date and time fields | Shown read-only | RDS-50 |
+| Admin Overview "Workflow health" of the posts workflows (RDS-31 (4)) | The six ADM-18 rows of `PUBLIC_REPO` | The posts workflows are in `careeros-ops`; reading their runs needs **Actions: read** on `careeros-ops` for `OPS_LEDGER_TOKEN`, a product-owner step (tech lead, 2026-12-08, #342). Rows for `posts-daily`, `posts-publish`, `posts-auto-merge` follow in a later issue |
 
 ## 9. Out of scope
 
