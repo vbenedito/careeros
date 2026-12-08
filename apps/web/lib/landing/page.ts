@@ -74,6 +74,9 @@ a{color:var(--primary)}a:hover{color:var(--foreground)}
 a:focus-visible,summary:focus-visible,.sr:focus-visible+.chip{outline:2px solid var(--ring);outline-offset:3px;border-radius:8px}
 h1,h2,h3{margin:0;font-weight:600}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+[id]{scroll-margin-top:96px}
+.skip{position:absolute;left:16px;top:-80px;z-index:10;display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--foreground);color:var(--background);font-weight:500;text-decoration:none}
+.skip:focus{top:16px;color:var(--background)}
 .sect{padding-top:96px;padding-bottom:96px;display:flex;flex-direction:column;gap:40px}
 .num{font-variant-numeric:tabular-nums}
 .top{position:sticky;top:0;z-index:5;padding:16px 16px 0;pointer-events:none}
@@ -123,7 +126,6 @@ h1 span{display:block}h1 .l1{color:var(--muted-foreground)}
 .bars .col span{font-size:12px;color:var(--muted-foreground)}
 .bars .col b{white-space:nowrap;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
 .proof{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 32px;padding:56px 24px;color:var(--muted-foreground);font-size:15px}
-.proof b{color:var(--foreground);font-weight:500}
 .proof a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 .proof a:hover{text-decoration:underline}
 h2{font-size:clamp(28px,3.4vw,40px);line-height:1.12;letter-spacing:-.02em;text-wrap:balance}
@@ -256,6 +258,9 @@ export function renderLanding({
         `<li><span class="n">${i + 1}</span><div><h3>${esc(p.t)}</h3><p>${esc(p.d)}</p></div></li>`,
     )
     .join("");
+  const counted = problemTracking
+    ? [...PRIVACY.counted, PRIVACY.problemName(problemTrackingNeetCode)]
+    : PRIVACY.counted;
   const list = (xs: readonly string[]) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
   const faq = faqEntries(
     problemTracking,
@@ -311,13 +316,14 @@ export function renderLanding({
 <style>${LANDING_CSS}</style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <input type="checkbox" id="pause" class="sr">
 <header class="top"><div class="pill">
 <!-- The mark uses the dark-variant hex values: this page is dark only and static, with no design tokens. -->
 <a class="brand" href="/"><svg class="mark" aria-hidden="true" viewBox="0 0 512 512" width="28" height="28"><rect width="512" height="512" rx="80" fill="#79a1fc"/><path d="M306.9 339.2A112 112 0 1 1 306.9 172.8" fill="none" stroke="#102252" stroke-width="84" stroke-linecap="round"/><circle cx="396" cy="256" r="58" fill="#102252"/></svg><span>Career<span class="os">OS</span></span></a>
 <nav class="nav" aria-label="Main"><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a class="btn btn-light" href="/sign-in">Sign in</a></nav>
 </div></header>
-<main>
+<main id="main">
 <section class="wrap hero">
 <span class="badge">Study time tracker for interview prep</span>
 <h1><span class="l1">See where your study</span> <span>time really goes</span></h1>
@@ -332,7 +338,7 @@ export function renderLanding({
 <div class="live-head">
 <span class="tabs" aria-hidden="true"><span class="on">leetcode.com</span><span>neetcode.io</span><span>youtube.com</span></span>
 <span class="sample">Sample data</span>
-<label for="pause" class="chip">Pause animations</label>
+<label for="pause" class="chip pausebtn">Pause animations</label>
 </div>
 <div class="live-body" role="img" aria-label="Sample data: counting on leetcode.com, session 26 minutes. Today ${today}. This week ${weekTotal}, most on ${topDayName}. ${saved}">
 <div>
@@ -348,7 +354,7 @@ export function renderLanding({
 </section>
 </div>
 
-<section class="proof" aria-label="Where it counts"><span>Counts time on</span><b>LeetCode</b><b>NeetCode</b><b>YouTube</b><b>Any site you add</b><a href="${esc(repositoryUrl)}">Open source on GitHub</a></section>
+<section class="proof" aria-label="Where it counts"><span>Counts time on the sites you add, like LeetCode, NeetCode or YouTube.</span><a href="${esc(repositoryUrl)}">Public code on GitHub</a></section>
 
 <section id="how" class="wrap sect"><h2>How the study time tracker works</h2><ol class="steps">${steps}</ol></section>
 
@@ -382,7 +388,7 @@ export function renderLanding({
 <h2>${esc(PRIVACY.heading)}</h2>
 <p>${esc(saved)} ${esc(PRIVACY.ignoredNote)}</p>
 <div class="privacy-grid">
-<div><h3>Counted</h3><ul>${list(PRIVACY.counted)}</ul></div>
+<div><h3>Counted</h3><ul>${list(counted)}</ul></div>
 <div class="no"><h3>Ignored</h3><ul>${list(PRIVACY.ignored)}</ul></div>
 </div>
 <a href="/privacy">${esc(PRIVACY.link)}</a>

@@ -40,9 +40,10 @@ export const FAQ_PROBLEM_EXCEPTION_RULES =
   "One exception, which you control: if you turn on Track coding problems, it also keeps the problem name from a LeetCode or NeetCode address (for example two-sum), and the problem id from the problem sites you add.";
 
 /** The hero demo's sentence about what is saved; the first is the pre-#226 text. */
-export const DEMO_SAVED_PLAIN = "Only the site and the start and end times are saved.";
+export const DEMO_SAVED_PLAIN =
+  "Only the site name and the start and end times are saved about your browsing.";
 export const DEMO_SAVED_WITH_PROBLEMS =
-  "By default, only the site and the start and end times are saved.";
+  "By default, only the site name and the start and end times are saved about your browsing.";
 
 const FAQ_BASE = [
   {
@@ -156,8 +157,8 @@ export const SAMPLE_SITES = [
 export const DASHBOARD = {
   heading: "Your week, at a glance",
   callouts: [
-    { t: "Today comes first", d: "Your time today and your total for the period sit at the top." },
-    { t: "One bar per day", d: "See which days you studied and which you skipped." },
+    { t: "Today comes first", d: "Your time today and your total for this week sit at the top." },
+    { t: "One bar per day", d: "See which days you studied and which you did not." },
     { t: "Time by site", d: "See how the week splits across LeetCode, NeetCode and YouTube." },
   ],
 } as const;
@@ -174,5 +175,8 @@ export const PRIVACY = {
     "Keystrokes and screenshots",
     "Incognito windows",
   ],
+  /** Shown in "Counted" only while the store has problem tracking (same wording as the privacy page). */
+  problemName: (neetCode: boolean) =>
+    `The problem name, only if you turn on ${neetCode ? "Track coding problems" : "Track LeetCode problems"}`,
   link: "Read the privacy policy",
 } as const;

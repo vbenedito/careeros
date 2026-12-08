@@ -151,6 +151,31 @@ describe("landing page (LAND)", () => {
     expect(html.toLowerCase()).not.toContain("cookie");
   });
 
+  it("RDS-10 RDS-07 a skip link comes first, anchors clear the sticky pill, the pause control hides under reduced motion", () => {
+    expect(html).toContain('<body>\n<a class="skip" href="#main">Skip to content</a>');
+    expect(html).toContain('<main id="main">');
+    expect(LANDING_CSS).toContain("[id]{scroll-margin-top:96px}");
+    expect(html).toContain('<label for="pause" class="chip pausebtn">');
+  });
+
+  it("RDS-10 the privacy section adds the problem name to Counted only while problem tracking is live", () => {
+    expect(html).toContain("The problem name, only if you turn on Track LeetCode problems");
+    const neet = renderLanding({
+      siteUrl: "https://careeros.example/",
+      installUrl: "https://chromewebstore.google.com/detail/x",
+      repositoryUrl: "https://github.com/vbenedito/careeros",
+      problemTracking: true,
+      problemTrackingNeetCode: true,
+    });
+    expect(neet).toContain("The problem name, only if you turn on Track coding problems");
+    const none = renderLanding({
+      siteUrl: "https://careeros.example/",
+      installUrl: "https://chromewebstore.google.com/detail/x",
+      repositoryUrl: "https://github.com/vbenedito/careeros",
+    });
+    expect(none).not.toContain("The problem name");
+  });
+
   it("RDS-10 the header Privacy link goes to the section, the footer one to /privacy", () => {
     expect(html).toContain('<a href="#privacy">Privacy</a>');
     expect(html.match(/<a href="\/privacy">Privacy<\/a>/g)).toHaveLength(1); // footer
@@ -162,7 +187,9 @@ describe("landing page (LAND)", () => {
     expect(html).toContain(
       "if you turn on Track LeetCode problems, it also keeps the problem name",
     );
-    expect(html).toContain("By default, only the site and the start and end times are saved.");
+    expect(html).toContain(
+      "By default, only the site name and the start and end times are saved about your browsing.",
+    );
     expect(html.toLowerCase()).not.toContain("cookie");
   });
 
@@ -175,7 +202,9 @@ describe("landing page (LAND)", () => {
     expect(before).not.toContain("Track LeetCode problems");
     expect(before).not.toContain("One exception");
     expect(before).not.toContain("By default, only");
-    expect(before).toContain("Only the site and the start and end times are saved.");
+    expect(before).toContain(
+      "Only the site name and the start and end times are saved about your browsing.",
+    );
     expect(before).toContain("never reads page titles or content. Because of this, Chrome");
   });
 
@@ -192,7 +221,9 @@ describe("landing page (LAND)", () => {
       "if you turn on Track coding problems, it also keeps the problem name from a LeetCode or NeetCode address (for example two-sum).",
     );
     expect(v031).not.toContain("Track LeetCode problems");
-    expect(v031).toContain("By default, only the site and the start and end times are saved.");
+    expect(v031).toContain(
+      "By default, only the site name and the start and end times are saved about your browsing.",
+    );
     expect(v030).toContain(
       "if you turn on Track LeetCode problems, it also keeps the problem name from a LeetCode address",
     );
@@ -295,15 +326,15 @@ describe("landing page (LAND)", () => {
     );
   });
 
-  it("RDS-12 the proof strip: text, no third-party logos, a link to the repository", () => {
+  it("RDS-12 the proof strip: text, no third-party logos, a link to the public repository", () => {
     const strip = /<section class="proof"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
-    expect(strip).toContain("Counts time on");
-    for (const t of ["LeetCode", "NeetCode", "YouTube", "Any site you add"]) {
-      expect(strip).toContain(`<b>${t}</b>`);
-    }
     expect(strip).toContain(
-      '<a href="https://github.com/vbenedito/careeros">Open source on GitHub</a>',
+      "Counts time on the sites you add, like LeetCode, NeetCode or YouTube.",
     );
+    expect(strip).toContain(
+      '<a href="https://github.com/vbenedito/careeros">Public code on GitHub</a>',
+    );
+    expect(html.toLowerCase()).not.toContain("open source");
     expect(strip).not.toContain("<img");
   });
 
@@ -391,7 +422,7 @@ describe("landing page (LAND)", () => {
   });
 
   it("LAND-08 visitors can pause all motion", () => {
-    expect(html).toContain('<label for="pause" class="chip">Pause animations</label>');
+    expect(html).toContain('<label for="pause" class="chip pausebtn">Pause animations</label>');
     expect(LANDING_CSS).toContain("#pause:checked~main *");
   });
 
