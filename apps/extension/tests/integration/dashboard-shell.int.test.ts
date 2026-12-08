@@ -1,5 +1,5 @@
 /**
- * Dashboard shell in real Chromium (DASH-01..03, AUTH-04): signed-in navigation, theme toggle
+ * Dashboard shell in real Chromium (RDS-20, DASH-02, DASH-03, AUTH-04): signed-in navigation, theme toggle
  * and sign-out through the account menu. Lives with the browser tests (Playwright).
  */
 import { type Browser, type BrowserContext, chromium } from "playwright";
@@ -26,7 +26,7 @@ describe("dashboard shell (real Chromium)", () => {
     await browser?.close();
   });
 
-  it("DASH-01 DASH-03 sidebar, header and theme toggle render without CSP errors", async () => {
+  it("RDS-20 DASH-03 rail, top bar and theme toggle render without CSP errors", async () => {
     const page = await context.newPage();
     page.on("console", (m) => {
       if (m.type() === "error" && /Content Security Policy|CSP/i.test(m.text()))
@@ -54,8 +54,13 @@ describe("dashboard shell (real Chromium)", () => {
       .poll(() => page.evaluate(() => document.documentElement.className))
       .toContain("dark");
 
-    await page.getByRole("button", { name: "Collapse sidebar" }).click();
-    expect((await context.cookies()).find((c) => c.name === "sidebar_state")?.value).toBe("false");
+    // RDS-20: at 1280 px the rail shows, with the current page marked, and there is no menu button.
+    const rail = page.getByRole("navigation", { name: "Main navigation" });
+    expect(await rail.isVisible()).toBe(true);
+    expect(await rail.getByRole("link", { name: "Dashboard" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(await page.getByRole("button", { name: "Open menu" }).isVisible()).toBe(false);
     expect(cspErrors).toEqual([]);
     await page.close();
   });

@@ -1,5 +1,5 @@
 /**
- * "Time by platform" donut (DASH-09): top 5 domains + "Other", with durations and whole
+ * "Time by site" list (DASH-09, RDS-23): top 5 domains + "Other", with durations and whole
  * percentages that sum to 100. Pure.
  */
 import { formatDuration } from "@careeros/shared";
