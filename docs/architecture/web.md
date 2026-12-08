@@ -11,7 +11,7 @@ The browser never calls Supabase. Every Supabase call runs on the server with th
 | Route | Kind | Access | What it does | Specs |
 |---|---|---|---|---|
 | `/` | Route handler `app/route.ts` (static) | Public; signed-in visitors are redirected to `/dashboard` | Landing page HTML with its own CSP | LAND-01, 02, 06 |
-| `/dashboard` | Server Component `app/(app)/dashboard` | Session | Cards, daily bar chart, platform donut for `?view=week|month&date=` | DASH-04..11, 15 |
+| `/dashboard` | Server Component `app/(app)/dashboard` | Session | Today strip, daily bar chart, time-by-site list, study calendar for `?view=week|month&date=` | DASH-04..11, 15 |
 | `/settings` | Server Component `app/(app)/settings` | Session | Tracked sites, extension status, account | DASH-12..14 |
 | `/connect` | Server Component + client `connect-extension.tsx` | Session | Connects the extension (PING → link → CONNECT) | AUTH-06..09 |
 | `/sign-in` | Page | Public; signed-in → `/dashboard` | Google and GitHub buttons | AUTH-01 |

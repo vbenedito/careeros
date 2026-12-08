@@ -1,6 +1,6 @@
 /**
- * Whole percentages that always add up to 100 (largest-remainder method), so the donut legend
- * and the "Top platform" card agree (DASH-06, DASH-09). Values must be ≥ 0.
+ * Whole percentages that always add up to 100 (largest-remainder method), so the "Time by site"
+ * list always adds up (DASH-09, RDS-23). Values must be ≥ 0.
  */
 export function wholePercentages(values: readonly number[]): number[] {
   const total = values.reduce((a, b) => a + b, 0);

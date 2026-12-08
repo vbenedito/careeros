@@ -1,7 +1,8 @@
 /**
  * TEST-01 (#142): layout of the dashboard's pages at every width in real Chromium — privacy and
- * sign-in signed out; dashboard (week and month, with sample data) and settings signed in; the
- * mobile drawer closed and open at 390 px; for an account with problem tracking on, the dashboard's
+ * sign-in signed out; dashboard (week and month, light and dark, with sample data: Today strip,
+ * focus chart, time by site, study calendar of 84 squares; rail from 1024 px, top bar below,
+ * RDS-20..25) and settings signed in; the mobile drawer closed and open at 390 px; for an account with problem tracking on, the dashboard's
  * coding problems card (PRB-11, DASH-17) and Settings' "Also delete your problem history?" dialog
  * (PRB-16, DASH-16); /admin for an admin account (#232, #252, ADM-09..20), in light and dark, closed
  * and with every <details> opened in the browser, with the GitHub reads answered by
@@ -45,10 +46,16 @@ const PROBLEMS: ReadonlyArray<readonly [string, number]> = [
 const PAGES = [
   { name: "privacy", path: "/privacy", signedIn: false },
   { name: "sign-in", path: "/sign-in", signedIn: false },
-  { name: "dashboard-week", path: "/dashboard?view=week", signedIn: true },
-  { name: "dashboard-month", path: "/dashboard?view=month", signedIn: true },
   { name: "settings", path: "/settings", signedIn: true },
 ] as const;
+
+/** RDS-20..25: the redesigned dashboard, week and month, in both themes. */
+const DASHBOARDS = [
+  { name: "dashboard-week", path: "/dashboard?view=week" },
+  { name: "dashboard-month", path: "/dashboard?view=month" },
+] as const;
+/** RDS_RAIL_MIN (spec redesign §2): the rail from this width, the top bar with the drawer below. */
+const RAIL_MIN = 1024;
 
 describe("app pages responsive layout (TEST-01)", () => {
   let browser: Browser;
@@ -145,6 +152,39 @@ describe("app pages responsive layout (TEST-01)", () => {
     }
   }
 
+  for (const { name, path } of DASHBOARDS) {
+    for (const scheme of ["light", "dark"] as const) {
+      for (const width of WIDTHS) {
+        it(`TEST-01 RDS-20..24 ${name} ${scheme} at ${width}px: new layout, no overflow, touch targets`, async () => {
+          const page = await open(path, width, true, cookies, scheme);
+          // RDS-21: the Today strip with the numbers; RDS-22: the large chart.
+          await page.getByTestId("card-today-value").waitFor();
+          await page.getByTestId("card-period-value").waitFor();
+          await page.getByTestId("focus-panel").waitFor();
+          await page.getByTestId("site-time").waitFor();
+          // RDS-24: 84 named squares, today's last.
+          const squares = page.getByRole("img", {
+            name: /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}: /,
+          });
+          expect(await squares.count()).toBe(84);
+          // RDS-20: the rail from RAIL_MIN, the menu button and drawer below it.
+          const rail = page.getByRole("navigation", { name: "Main navigation" });
+          const menu = page.getByRole("button", { name: "Open menu" });
+          expect(await rail.isVisible()).toBe(width >= RAIL_MIN);
+          expect(await menu.isVisible()).toBe(width < RAIL_MIN);
+          await expect
+            .poll(() => page.evaluate(() => document.documentElement.classList.contains("dark")))
+            .toBe(scheme === "dark");
+          await saveScreenshot(page, `${name}-${scheme}-${width}`);
+          await assertResponsive(page, {
+            label: `${name} (${scheme})`,
+            touchTargets: ["summary", "nav[aria-label=Period] a"],
+          });
+        });
+      }
+    }
+  }
+
   for (const width of WIDTHS) {
     it(`TEST-01 PRB-11 DASH-17 problems card at ${width}px: no overflow, touch targets`, async () => {
       const page = await open("/dashboard?view=week", width, true, problemCookies);
@@ -232,25 +272,27 @@ describe("app pages responsive layout (TEST-01)", () => {
     }
   }
 
-  it("TEST-01 DASH-02 the mobile drawer at 390px, closed and open", async () => {
-    const page = await open("/dashboard?view=week", 390, true);
-    const trigger = page.getByRole("button", { name: "Open menu" });
-    await expect.poll(() => trigger.getAttribute("aria-expanded")).toBe("false");
-    await assertResponsive(page, { label: "dashboard, drawer closed" });
+  for (const scheme of ["light", "dark"] as const) {
+    it(`TEST-01 DASH-02 RDS-20 the mobile drawer at 390px, ${scheme}, closed and open`, async () => {
+      const page = await open("/dashboard?view=week", 390, true, cookies, scheme);
+      const trigger = page.getByRole("button", { name: "Open menu" });
+      await expect.poll(() => trigger.getAttribute("aria-expanded")).toBe("false");
+      await assertResponsive(page, { label: `dashboard, drawer closed (${scheme})` });
 
-    await trigger.click();
-    const drawer = page.getByRole("dialog", { name: "Main navigation" });
-    await expect.poll(() => drawer.isVisible()).toBe(true);
-    // Let the slide-in finish before measuring.
-    await page.waitForFunction(() =>
-      (document.getElementById("mobile-sidebar")?.getAnimations({ subtree: true }) ?? []).every(
-        (a) => a.playState !== "running",
-      ),
-    );
-    await saveScreenshot(page, "dashboard-390-drawer-open");
-    await assertResponsive(page, { label: "dashboard, drawer open" });
+      await trigger.click();
+      const drawer = page.getByRole("dialog", { name: "Main navigation" });
+      await expect.poll(() => drawer.isVisible()).toBe(true);
+      // Let the slide-in finish before measuring.
+      await page.waitForFunction(() =>
+        (document.getElementById("mobile-sidebar")?.getAnimations({ subtree: true }) ?? []).every(
+          (a) => a.playState !== "running",
+        ),
+      );
+      await saveScreenshot(page, `dashboard-390-drawer-open-${scheme}`);
+      await assertResponsive(page, { label: `dashboard, drawer open (${scheme})` });
 
-    await page.keyboard.press("Escape");
-    await expect.poll(() => drawer.count()).toBe(0);
-  });
+      await page.keyboard.press("Escape");
+      await expect.poll(() => drawer.count()).toBe(0);
+    });
+  }
 });

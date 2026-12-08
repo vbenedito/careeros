@@ -1,16 +1,7 @@
 import { formatDuration } from "@careeros/shared";
 import { monthDay, weekdayShort } from "@/lib/ui/dates";
-import { buildHeatmap, type HeatLevel, type HeatmapDay } from "@/lib/ui/heatmap";
+import { buildHeatmap, HEAT_CLASS, type HeatmapDay } from "@/lib/ui/heatmap";
 import { cn } from "@/lib/utils";
-
-/** Five steps of `--primary`; step 0 (no study time) is the muted surface. */
-const LEVEL_CLASS: Record<HeatLevel, string> = {
-  0: "bg-muted",
-  1: "bg-primary/25",
-  2: "bg-primary/50",
-  3: "bg-primary/75",
-  4: "bg-primary",
-};
 
 /**
  * RDS-05, RDS-24 heatmap: days as squares (weeks as columns, Monday first, today last), a
@@ -43,11 +34,11 @@ export function Heatmap({
                     role="img"
                     aria-label={cell.label}
                     title={cell.label}
-                    className={cn("size-4 rounded-sm", LEVEL_CLASS[cell.level])}
+                    className={cn("size-4 rounded-sm sm:size-5", HEAT_CLASS[cell.level])}
                   />
                 ) : (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a fixed padding slot has no identity
-                  <span key={`pad-${i}`} aria-hidden="true" className="size-4" />
+                  <span key={`pad-${i}`} aria-hidden="true" className="size-4 sm:size-5" />
                 ),
               )}
             </li>
@@ -59,7 +50,7 @@ export function Heatmap({
         <span className="flex items-center gap-1.5" aria-hidden="true">
           <span>{view.legend.less}</span>
           {([0, 1, 2, 3, 4] as const).map((level) => (
-            <span key={level} className={cn("size-3 rounded-sm", LEVEL_CLASS[level])} />
+            <span key={level} className={cn("size-3 rounded-sm", HEAT_CLASS[level])} />
           ))}
           <span>{view.legend.more}</span>
         </span>

@@ -6,13 +6,15 @@ import { cn } from "@/lib/utils";
 export function BigStat({
   stat,
   primary = false,
+  valueTestId,
   className,
   ...props
-}: { stat: StatView; primary?: boolean } & ComponentProps<"div">) {
+}: { stat: StatView; primary?: boolean; valueTestId?: string } & ComponentProps<"div">) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)} {...props}>
       <dt className="text-sm text-muted-foreground">{stat.label}</dt>
       <dd
+        data-testid={valueTestId}
         className={cn(
           // Words ("Not installed") get a smaller size so a half-width cell fits at 375 px.
           "min-w-0 break-words font-semibold tabular-nums",
@@ -23,7 +25,7 @@ export function BigStat({
         {stat.value}
       </dd>
       {stat.subline ? (
-        <dd className="text-xs tabular-nums text-muted-foreground">{stat.subline}</dd>
+        <dd className="break-words text-xs tabular-nums text-muted-foreground">{stat.subline}</dd>
       ) : null}
     </div>
   );

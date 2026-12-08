@@ -15,6 +15,8 @@ export interface ActivityBar {
   isToday: boolean;
   /** Tooltip: "Tue, Nov 3 · 1h 05m". */
   tooltip: string;
+  /** The day's total, written above today's bar (RDS-22): "1h 12m". */
+  total: string;
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -42,6 +44,7 @@ export function activityBars(daily: DayTotal[], period: Period, today: string): 
       minutes: seconds / 60,
       isToday: day === today,
       tooltip: `${weekday}, ${month} ${dayOfMonth} · ${formatDuration(seconds)}`,
+      total: formatDuration(seconds),
     };
   });
 }

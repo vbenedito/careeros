@@ -1,21 +1,21 @@
 import { cookies } from "next/headers";
-import { ExtensionStatus } from "@/components/app/extension-status";
 import { PageHeader } from "@/components/app/page-header";
 import { ActivityChart } from "@/components/dashboard/activity-chart";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { LoadError } from "@/components/dashboard/load-error";
 import { PeriodSelector } from "@/components/dashboard/period-selector";
-import { PlatformChart } from "@/components/dashboard/platform-chart";
 import { ProblemsAnnouncement } from "@/components/dashboard/problems-announcement";
 import { ProblemsCard } from "@/components/dashboard/problems-card";
-import { SummaryCards } from "@/components/dashboard/summary-cards";
+import { SiteTime } from "@/components/dashboard/site-time";
 import { TimeZoneGate, type TimeZoneStatus, UtcHint } from "@/components/dashboard/time-zone-sync";
+import { TodayStripLive } from "@/components/dashboard/today-strip-live";
+import { Heatmap } from "@/components/ui/heatmap";
+import { Panel } from "@/components/ui/panel";
 import { activityBars } from "@/lib/dashboard/activity";
 import { loadDashboard } from "@/lib/dashboard/data";
 import { periodHref, resolvePeriod } from "@/lib/dashboard/period";
 import { platformSlices } from "@/lib/dashboard/platforms";
-import { summarize } from "@/lib/dashboard/summary";
 import {
   FALLBACK_TZ,
   isValidTimeZone,
@@ -23,6 +23,7 @@ import {
   TZ_COOKIE,
   todayIn,
 } from "@/lib/dashboard/time-zone";
+import { todaySplit } from "@/lib/dashboard/today-split";
 import { extensionFeatureLive, extensionId } from "@/lib/env";
 import { loadProblemRuleLabels, loadProblemSetting, loadProblems } from "@/lib/problems/data";
 import { showProblemsCard } from "@/lib/problems/settings";
@@ -88,29 +89,43 @@ export default async function DashboardPage({
     />
   ) : null;
 
+  // RDS-21: problems studied = the rows of DASH-17; the cell is hidden while tracking is off or the list failed.
+  const problemsStudied = problems?.ok ? problems.rows.length : null;
+  // RDS-24: shown when there is any time in the 84 days (or in this period), not as an empty grid.
+  const hasCalendarTime = result.ok && result.data.calendar.some((d) => d.seconds > 0);
+
   return (
     // DASH-07 (#70): a first visit shows the skeleton, not UTC days, until the zone is known.
     <TimeZoneGate status={tzStatus} skeleton={<DashboardSkeleton />}>
       <PageHeader title="Dashboard" actions={<PeriodSelector period={period} today={today} />} />
       <main className="flex flex-col gap-4 p-4 md:p-6">
-        {/* DASH-18: only while the setting is off (not when it is on or could not be read). */}
+        {/* DASH-18, RDS-25: only while the setting is off (not when it is on or could not be read). */}
         {released && problemSetting === "off" ? <ProblemsAnnouncement neetCode={neetCode} /> : null}
         <UtcHint />
         {result.ok ? (
           <>
-            <SummaryCards cards={summarize(result.data, period)} />
+            <TodayStripLive
+              extensionId={extensionId()}
+              userEmail={user?.email ?? null}
+              todaySeconds={result.data.todaySeconds}
+              periodLabel={period.label}
+              periodSeconds={result.data.periodSeconds}
+              problemsStudied={problemsStudied}
+            />
             {result.data.periodSeconds > 0 ? (
               <>
-                {/* DASH-10: ≥ xl bar chart col-span-2 and the donut beside it; stacked below. */}
-                <div className="grid gap-4 xl:grid-cols-3">
-                  <ActivityChart
-                    className="xl:col-span-2"
-                    bars={activityBars(result.data.daily, period, today)}
+                <ActivityChart
+                  bars={activityBars(result.data.daily, period, today)}
+                  todaySplit={todaySplit(result.data.todayDomains)}
+                />
+                {/* RDS-23: Time by site and Problems side by side from 1024 px, stacked below. */}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <SiteTime
+                    slices={platformSlices(result.data.domains)}
+                    className={problemsCard ? undefined : "lg:col-span-2"}
                   />
-                  <PlatformChart slices={platformSlices(result.data.domains)} />
+                  {problemsCard}
                 </div>
-                {problemsCard}
-                <ExtensionStatus extensionId={extensionId()} userEmail={user?.email ?? null} />
               </>
             ) : (
               <>
@@ -118,6 +133,11 @@ export default async function DashboardPage({
                 {problemsCard}
               </>
             )}
+            {hasCalendarTime ? (
+              <Panel title="Study calendar, last 12 weeks">
+                <Heatmap today={today} totals={result.data.calendar} />
+              </Panel>
+            ) : null}
           </>
         ) : (
           <LoadError

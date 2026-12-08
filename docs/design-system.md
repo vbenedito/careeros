@@ -67,7 +67,7 @@ as CSS variables inside its inline stylesheet (`apps/web/lib/landing/page.ts`), 
 | App | Where | What |
 |---|---|---|
 | Popup | `apps/extension/src/popup/ui/` | `Button` (primary · outline · ghost · subtle · link · link-xs · destructive · destructive-ghost; sm · md · icon), `Card`, `Meter`, `Switch`, `Input`, `cn` |
-| Dashboard | `apps/web/components/ui/` | shadcn/ui-style components on Radix (`button`, `card`, `input`, `dialog`, `skeleton`, `tooltip`, `sheet`, `dropdown-menu`, `sidebar`), written into the repo, using the same tokens; app-level pieces (sidebar content, page header, theme toggle) in `components/app/`; one folder per page for its blocks (`components/dashboard/`, `components/settings/`) |
+| Dashboard | `apps/web/components/ui/` | shadcn/ui-style components on Radix (`button`, `card`, `input`, `dialog`, `skeleton`, `tooltip`, `sheet`, `dropdown-menu`, `sidebar` (the drawer below 1024 px)), written into the repo, using the same tokens; app-level pieces (rail and drawer content, top bar, theme toggle) in `components/app/`; one folder per page for its blocks (`components/dashboard/`, `components/settings/`) |
 
 Interaction defaults live in `packages/shared/theme/interaction.css`, imported by both apps after the tokens: every clickable control (buttons, `role="button"`/`switch`/`menuitem…`/`tab`, `summary`) shows the **pointer** cursor and disabled ones show **not-allowed** (#94; Tailwind v4 no longer gives buttons the pointer). Links get the pointer from the browser.
 
@@ -76,7 +76,7 @@ Interaction defaults live in `packages/shared/theme/interaction.css`, imported b
 ### Redesign components (RDS-05, #339)
 
 Built in `apps/web/components/ui/`, each with a pure view-model in `apps/web/lib/ui/` and a unit
-test named after its RDS ID. Pages adopt them in RDS-c..e; until then nothing renders them.
+test named after its RDS ID. The dashboard, Settings and Connect adopt them in RDS-c (#341): `SideRail` and the drawer, `TodayStrip`, `Panel` (focus chart, time by site, problems, study calendar) and `Heatmap`; the admin adopts the rest in RDS-d..f.
 
 | Component | View-model | What it is |
 |---|---|---|
@@ -84,8 +84,26 @@ test named after its RDS ID. Pages adopt them in RDS-c..e; until then nothing re
 | `TodayStrip`, `BigStat` | `today-strip.ts`, `stat.ts` | A bordered strip of big numbers (label, value, optional sub-line). Today, the period total, problems studied (hidden while tracking is off), extension status. `--primary` only on the one figure that matters |
 | `StatusWord` | `status-word.ts` | An icon and a word; tones `success`, `warning`, `danger`, `pending`, `neutral`. Colour supports the word, never replaces it |
 | `LaneCalendar` | `lane-calendar.ts` | One row per lane (network), one column per day, as a table that scrolls inside its own box. A day with no entry on any lane is said in words under it |
-| `Heatmap` | `heatmap.ts` | 12 weeks (84 days, today last, weeks start Monday). Five steps of `--primary` (`bg-muted` for none), legend "Less … More", each square named "Tue, Dec 1: 1h 12m", and the numbers in words and a table under "Details" |
-| `Panel` | `panel.ts` | Title, body, empty state, and error state that shows the HTTP status only. 1 px `--border`, no shadow. Two levels of shape only: sections without border, panels with one (RDS-03) |
+| `Heatmap` | `heatmap.ts` | 12 weeks (84 days, today last, weeks start Monday). Four steps of `--primary` at 35, 55, 75 and 100 % over the card, and an outlined `bg-muted` square for none (see below), legend "Less … More", each square named "Tue, Dec 1: 1h 12m", and the numbers in words and a table under "Details" |
+| `Panel` | `panel.ts` | Title (an `h2`, or `h3` with `headingLevel={3}`), body, empty state, and error state that shows the HTTP status only. 1 px `--border`, no shadow. Two levels of shape only: sections without border, panels with one (RDS-03) |
+
+Heatmap steps (RDS-24; `packages/shared/src/theme-contrast.test.ts` recomputes them from `tokens.css`
+and fails on drift): step 1 (35 %) is 1.69:1 against `--card` in light and 1.96:1 in dark, and
+1.59:1 / 1.75:1 against the empty step; each step is darker than the one before; the full step is
+5.70:1 / 6.72:1. The floor for step 1 is 1.5:1 (it must show next to the empty step; the legend,
+the "Details" table and each square's accessible name carry the numbers). Squares are not tab stops.
+
+Why step 1 (35 %, about 1.7:1 in light and 2:1 in dark) is enough: a square never carries data by
+colour alone. Every square has an accessible name ("Tue, Dec 1: 1h 12m") and a hover `title`, and
+the same numbers are in the "Details" table, which is where keyboard and screen reader users read
+them (the squares are not tab stops). The empty step has a 1 px `--border` ring, so it stays
+visible next to step 1. The focus chart's non-today bars use `--primary` at 50 % (2.17:1 light,
+2.68:1 dark, tested) against today's full `--primary`.
+
+Frame (RDS-20): from 1024 px (`RDS_RAIL_MIN`) an icon rail (`SideRail`: logo, Dashboard, Settings,
+user menu); below it a top bar with the menu button that opens the drawer (`Sidebar`, a `Sheet`
+with the same links, at least 44 px each). The top bar holds the page title (`h1`), the page's
+actions (the period selector) and the theme toggle.
 
 All use token utilities only (the unit test `RDS-01` scans them for raw colours and effects).
 Controls are at least 44 px tall up to 768 px; wide content scrolls inside its own box (RDS-06).

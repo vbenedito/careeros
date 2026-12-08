@@ -92,6 +92,37 @@ describe("RDS-05 components", () => {
     expect(screen.getByText("Details")).toBeTruthy();
   });
 
+  it("RDS-24 heatmap: every square has a name and a hover title, none is a tab stop; Details has the data", () => {
+    render(<Heatmap today="2026-12-08" totals={[{ day: "2026-12-01", seconds: 4320 }]} />);
+    for (const square of screen.getAllByRole("img")) {
+      expect(square.getAttribute("tabindex")).toBeNull();
+      expect(square.getAttribute("title")).toBe(square.getAttribute("aria-label"));
+      expect(square.getAttribute("aria-label")).toMatch(/^\w{3}, \w{3} \d{1,2}: /);
+    }
+    expect(screen.getByText("Details")).toBeTruthy();
+  });
+
+  it("RDS-05 panel: headingLevel keeps the outline (h2 by default, h3 inside a panel)", () => {
+    const { rerender } = render(<Panel title="Problems">body</Panel>);
+    expect(screen.getByRole("heading", { level: 2, name: "Problems" })).toBeTruthy();
+    rerender(
+      <Panel title="Problems" headingLevel={3}>
+        body
+      </Panel>,
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "Problems" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  });
+
+  it("RDS-05 panel passes layout props through (testid)", () => {
+    render(
+      <Panel title="Problems" data-testid="p">
+        body
+      </Panel>,
+    );
+    expect(screen.getByTestId("p").tagName).toBe("SECTION");
+  });
+
   it("RDS-05 panel: body, empty state and error state with the HTTP status only", () => {
     const { rerender } = render(<Panel title="Time by site">body</Panel>);
     expect(screen.getByRole("heading", { name: "Time by site" })).toBeTruthy();

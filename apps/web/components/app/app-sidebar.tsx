@@ -10,39 +10,55 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SideRail } from "@/components/ui/side-rail";
 import { Sidebar, SidebarItem, SidebarSection } from "@/components/ui/sidebar";
 
-/** DASH-01: logo + Dashboard; bottom: Settings and the user menu. */
+const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard /> },
+  { href: "/settings", label: "Settings", icon: <Settings /> },
+] as const;
+
+/**
+ * RDS-20 (DASH-01, DASH-02): from 1024 px the icon rail with Dashboard, Settings and the user
+ * menu; below it the same links in the drawer that the top bar's menu button opens.
+ */
 export function AppSidebar({ email }: { email: string }) {
   const pathname = usePathname();
   return (
-    <Sidebar label="Main navigation">
-      <SidebarSection className="h-14 flex-row items-center px-3">
-        <Logo />
-        <span className="font-semibold tracking-tight group-data-[state=collapsed]/sidebar:sr-only">
-          Career<span className="text-primary">OS</span>
-        </span>
-      </SidebarSection>
-      <nav aria-label="Pages" className="flex-1">
-        <SidebarSection>
-          <SidebarItem
-            href="/dashboard"
-            label="Dashboard"
-            icon={<LayoutDashboard />}
-            active={pathname === "/dashboard"}
-          />
+    <>
+      <SideRail
+        label="Main navigation"
+        pathname={pathname}
+        items={NAV}
+        header={<Logo />}
+        footer={<UserMenu email={email} variant="rail" />}
+        className="sticky top-0 h-svh"
+      />
+      <Sidebar label="Main navigation">
+        <SidebarSection className="h-14 flex-row items-center px-3">
+          <Logo />
+          <span className="font-semibold tracking-tight">
+            Career<span className="text-primary">OS</span>
+          </span>
         </SidebarSection>
-      </nav>
-      <SidebarSection className="border-t border-border">
-        <SidebarItem
-          href="/settings"
-          label="Settings"
-          icon={<Settings />}
-          active={pathname.startsWith("/settings")}
-        />
-        <UserMenu email={email} />
-      </SidebarSection>
-    </Sidebar>
+        <nav aria-label="Pages" className="flex-1">
+          <SidebarSection>
+            {NAV.map((item) => (
+              <SidebarItem
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={item.icon}
+                active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+              />
+            ))}
+          </SidebarSection>
+        </nav>
+        <SidebarSection className="border-t border-border">
+          <UserMenu email={email} variant="drawer" />
+        </SidebarSection>
+      </Sidebar>
+    </>
   );
 }
 
@@ -63,29 +79,42 @@ function Logo() {
   );
 }
 
-function UserMenu({ email }: { email: string }) {
+function UserMenu({ email, variant }: { email: string; variant: "rail" | "drawer" }) {
   const initial = email.charAt(0).toUpperCase() || "?";
+  const avatar = (
+    <span
+      aria-hidden="true"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
+    >
+      {initial}
+    </span>
+  );
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         aria-label="Account menu"
-        className="flex h-10 w-full touch:min-h-11 items-center gap-3 rounded-md px-1.5 text-left text-sm hover:bg-muted"
+        title="Account"
+        className={
+          variant === "rail"
+            ? "flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-muted"
+            : "flex min-h-11 w-full items-center gap-3 rounded-md px-1.5 text-left text-sm hover:bg-muted"
+        }
       >
-        <span
-          aria-hidden="true"
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
-        >
-          {initial}
-        </span>
-        <span
-          className="flex-1 truncate group-data-[state=collapsed]/sidebar:sr-only"
-          data-testid="user-email"
-        >
-          {email}
-        </span>
-        <ChevronsUpDown className="size-4 text-muted-foreground group-data-[state=collapsed]/sidebar:hidden" />
+        {avatar}
+        {variant === "drawer" ? (
+          <>
+            <span className="flex-1 truncate" data-testid="user-email">
+              {email}
+            </span>
+            <ChevronsUpDown className="size-4 text-muted-foreground" />
+          </>
+        ) : null}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-56">
+      <DropdownMenuContent
+        side={variant === "rail" ? "right" : "top"}
+        align={variant === "rail" ? "end" : "start"}
+        className="w-56"
+      >
         <DropdownMenuLabel className="truncate">{email}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <form method="post" action="/auth/sign-out">

@@ -19,7 +19,7 @@ describe("CSP nonce for runtime styles (SEC-09, #68)", () => {
     })) as unknown as typeof window.matchMedia;
     render(
       <ThemeProvider nonce="test-nonce-123">
-        <SidebarProvider defaultOpen>
+        <SidebarProvider>
           <Sidebar label="Main navigation">
             <a href="/dashboard">Dashboard</a>
           </Sidebar>

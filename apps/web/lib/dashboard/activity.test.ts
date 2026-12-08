@@ -20,6 +20,19 @@ describe("study activity chart data (DASH-08)", () => {
     expect(bars[6]).toMatchObject({ minutes: 0, tooltip: "Sun, Nov 8 · 0m" });
   });
 
+  it("RDS-22 every bar carries its total in words; today's is written above its bar", () => {
+    const bars = activityBars(
+      [
+        { day: "2026-11-03", seconds: 3900 },
+        { day: "2026-11-07", seconds: 4320 },
+      ],
+      resolvePeriod({}, TODAY),
+      TODAY,
+    );
+    expect(bars.find((b) => b.isToday)?.total).toBe("1h 12m");
+    expect(bars[6]?.total).toBe("0m");
+  });
+
   it("DASH-08 month: one bar per day labelled by day number", () => {
     const bars = activityBars(
       [],

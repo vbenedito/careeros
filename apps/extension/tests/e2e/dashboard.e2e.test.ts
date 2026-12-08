@@ -81,7 +81,7 @@ describe("dashboard journey (E2E)", () => {
     await expect.poll(() => page.getByTestId("card-period-value").textContent()).toBe("20m");
     await expect
       .poll(() => page.getByTestId("platform-legend").textContent())
-      .toContain("neetcode.io");
+      .toContain("NeetCode");
 
     await page.getByRole("link", { name: "Today" }).click();
     await expect.poll(() => label.textContent()).toBe("This week");

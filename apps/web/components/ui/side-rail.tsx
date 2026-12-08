@@ -15,12 +15,15 @@ export function SideRail({
   label,
   items,
   pathname,
+  header,
   footer,
   className,
 }: {
   label: string;
   items: readonly SideRailItem[];
   pathname: string;
+  /** Above the links (the logo). */
+  header?: ReactNode;
   footer?: ReactNode;
   className?: string;
 }) {
@@ -33,11 +36,13 @@ export function SideRail({
         className,
       )}
     >
+      {header ? <div className="flex justify-center py-2">{header}</div> : null}
       <ul className="flex flex-col gap-1">
         {rail.map((item, i) => (
           <li key={item.href}>
             <a
               href={item.href}
+              title={item.label}
               aria-current={item.ariaCurrent}
               className={cn(
                 "relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-2 text-xs",

@@ -1,23 +1,31 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LayoutDashboard } from "lucide-react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Sidebar, SidebarItem, SidebarProvider, SidebarTrigger } from "./sidebar";
 
-function mockViewport(mobile: boolean) {
-  window.matchMedia = (query: string) =>
-    ({
-      matches: mobile,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }) as unknown as MediaQueryList;
-}
+let onChange: (() => void) | undefined;
+let matches = false;
 
-function renderShell(defaultOpen = true) {
+beforeEach(() => {
+  matches = false;
+  window.matchMedia = ((query: string) => ({
+    get matches() {
+      return matches;
+    },
+    media: query,
+    addEventListener: (_: string, fn: () => void) => {
+      onChange = fn;
+    },
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+});
+afterEach(cleanup);
+
+function shell() {
   return render(
-    <SidebarProvider defaultOpen={defaultOpen}>
+    <SidebarProvider>
       <Sidebar label="Main navigation">
         <SidebarItem href="/dashboard" label="Dashboard" icon={<LayoutDashboard />} active />
       </Sidebar>
@@ -26,51 +34,36 @@ function renderShell(defaultOpen = true) {
   );
 }
 
-beforeEach(() => {
-  // biome-ignore lint/suspicious/noDocumentCookie: resetting the test document
-  document.cookie = "sidebar_state=; max-age=0; path=/";
-});
-afterEach(cleanup);
-
-describe("app sidebar (DASH-01, DASH-02)", () => {
-  it("DASH-01 collapses to icons and persists the state in a cookie", () => {
-    mockViewport(false);
-    renderShell();
-    const aside = screen.getByRole("complementary", { name: "Main navigation" });
-    expect(aside.dataset.state).toBe("expanded");
-    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(aside.dataset.state).toBe("collapsed");
-    expect(document.cookie).toContain("sidebar_state=false");
-    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(aside.dataset.state).toBe("expanded");
-    expect(document.cookie).toContain("sidebar_state=true");
-  });
-
-  it("DASH-01 starts collapsed when the cookie says so; the label stays available to screen readers", () => {
-    mockViewport(false);
-    renderShell(false);
-    const aside = screen.getByRole("complementary", { name: "Main navigation" });
-    expect(aside.dataset.state).toBe("collapsed");
-    const link = screen.getByRole("link", { name: "Dashboard" });
-    expect(link.getAttribute("aria-current")).toBe("page");
-  });
-
-  it("DASH-02 below md the trigger opens a drawer", async () => {
-    mockViewport(true);
-    renderShell();
-    fireEvent.click(await screen.findByRole("button", { name: "Open menu" }));
+describe("navigation drawer below the rail (RDS-20, DASH-02)", () => {
+  it("DASH-02 the trigger opens a drawer named 'Main navigation' and Escape closes it", async () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     expect(await screen.findByRole("dialog", { name: "Main navigation" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("DASH-02 before hydration the trigger's label follows the breakpoint, never 'Collapse sidebar' on a phone (#68)", () => {
+  it("DASH-02 the label is 'Open menu' also before hydration (the button is hidden from 1024 px by CSS)", () => {
     const html = renderToString(
-      <SidebarProvider defaultOpen>
+      <SidebarProvider>
         <SidebarTrigger />
       </SidebarProvider>,
     );
-    expect(html).not.toContain("aria-label=");
-    expect(html).not.toContain("aria-expanded");
-    expect(html).toMatch(/<span class="sr-only md:hidden">Open menu<\/span>/);
-    expect(html).toMatch(/<span class="sr-only max-md:hidden">Collapse sidebar<\/span>/);
+    expect(html).toContain('aria-label="Open menu"');
+    expect(html).not.toContain("Collapse sidebar");
+    expect(html).toContain("lg:hidden");
+  });
+
+  it("RDS-20 the drawer closes by itself when the window grows to the rail's width", async () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    await screen.findByRole("dialog");
+    matches = true;
+    fireEvent(window, new Event("resize"));
+    act(() => onChange?.());
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

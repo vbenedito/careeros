@@ -125,7 +125,7 @@ flowchart LR
 | ① | Sign-in | Sign-in form → `/auth/sign-in` → Supabase `/authorize` (PKCE) → Google/GitHub → `/auth/callback` exchanges the code → session cookies. `/auth/sign-out` ends this session or, with "all devices", every session | AUTH-01..05, AUTH-12a |
 | ② | Extension connection | `/connect` sends `PING` → `POST /api/extension/link` (same origin, `getUser()`, 5/min quota) mints a single-use token hash with the secret key → page sends `CONNECT` to the extension → extension `verifyOtp` → its own session. `DISCONNECT` signs it out | AUTH-06..12 |
 | ③ | Tracking → sync | Chrome events → pure engine → closed intervals into the outbox (one storage write with the state) → every 5 min, on worker start and after (re)connecting: `ingest_study_sessions_v2` with the extension's JWT → confirmed ids leave the outbox, rejected ones are handled by reason (future deferred, overlap dropped and counted, invalid quarantined) | TRK-*, SYNC-01..08, ADR-0004 |
-| ④ | Dashboard totals | `tz` cookie (viewer's IANA zone) → Server Components call `get_daily_totals` / `get_domain_totals` with the user's JWT → cards, bar chart, donut | DASH-04..10, DATA-10/11 |
+| ④ | Dashboard totals | `tz` cookie (viewer's IANA zone) → Server Components call `get_daily_totals` / `get_domain_totals` with the user's JWT → Today strip, bar chart, site list, calendar | DASH-04..10, DATA-10/11 |
 
 **Public routes** (AUTH-03): `/` (landing, served by `app/route.ts` to signed-out visitors), `/robots.txt`, `/sitemap.xml`, `/opengraph-image`, `/icon.svg`, `/apple-icon.png`, `/fonts/*`, `/sign-in`, `/auth/sign-in`, `/auth/callback`, `/privacy`. Everything else needs a session; a signed-in visitor at `/` or `/sign-in` is redirected to `/dashboard`.
 
@@ -199,7 +199,7 @@ sequenceDiagram
   X->>S: request + nonce
   S->>DB: get_daily_totals, get_domain_totals (user JWT)
   DB-->>S: rows for auth.uid() only
-  S-->>B: HTML (cards, bar chart, donut)
+  S-->>B: HTML (Today strip, bar chart, site list, calendar)
 ```
 
 Rules: DASH-04..10, DASH-15, DATA-10/11. Details: [web.md](web.md#data-access).
