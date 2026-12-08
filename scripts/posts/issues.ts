@@ -10,6 +10,7 @@ import {
   slotInstant,
 } from "../../packages/shared/src/posts.ts";
 import type { GitHubApi, IssueInfo } from "./github.ts";
+import { errorInfo } from "./mask.ts";
 
 export type IssueKind =
   | "post-alert"
@@ -198,4 +199,23 @@ export async function closeIssue(
   await gh.createComment(issue.number, input.comment);
   await gh.updateIssue(issue.number, { state: "closed" });
   return true;
+}
+
+/**
+ * The close of a fixed alert is a courtesy: a failure is logged with the HTTP status and code
+ * only, and never stops a step or fails a run.
+ */
+export async function closeIssueSafe(
+  gh: GitHubApi,
+  input: Parameters<typeof closeIssue>[1],
+  say: (line: string) => void,
+): Promise<void> {
+  try {
+    await closeIssue(gh, input);
+  } catch (error) {
+    const info = errorInfo(error);
+    say(
+      `close alert: error (http_status=${info.http_status ?? "none"}, code=${info.code ?? "none"})`,
+    );
+  }
 }

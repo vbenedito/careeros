@@ -26,7 +26,7 @@ import type { GitHubApi } from "./github.ts";
 import type { InstagramApi } from "./instagram.ts";
 import {
   alertBody,
-  closeIssue,
+  closeIssueSafe,
   type EnsureIssue,
   ensureIssue,
   fixedComment,
@@ -307,11 +307,15 @@ async function tokenChecks(
 
   // PST-24 (b): the alert of one token closes when that token's check passes again.
   const fixedFor = async (stem: string, platform: PostPlatform | "all", name: string) => {
-    await closeIssue(d.gh, {
-      title: issueTitle("token-expiry", stem, platform),
-      label: "token-expiry",
-      comment: fixedComment(`the ${name} token check passes`, d.now),
-    });
+    await closeIssueSafe(
+      d.gh,
+      {
+        title: issueTitle("token-expiry", stem, platform),
+        label: "token-expiry",
+        comment: fixedComment(`the ${name} token check passes`, d.now),
+      },
+      say,
+    );
   };
 
   // Instagram
@@ -644,11 +648,31 @@ async function missedSlots(
         if ((await d.gh.listOpenIssues()).length > before) report.opened++;
       }
       state = { ...state, platforms: { ...state.platforms, [o.platform]: { ...o.entry, issue } } };
+      if (o.entry.status === "published") await closePublishedAlert(d, stem, o.platform, say);
     }
     await d.store.write(stem, state);
     wrote = true;
   }
   if (wrote) await d.store.commitAndPush("chore(posts-state): missed slots");
+}
+
+/** PST-24 (a): the failed-upload alert of a platform closes when it is published. */
+async function closePublishedAlert(
+  d: DailyDeps,
+  stem: string,
+  platform: PostPlatform,
+  say: Say,
+): Promise<void> {
+  if (d.dryRun) return;
+  await closeIssueSafe(
+    d.gh,
+    {
+      title: issueTitle("post-alert", stem, platform),
+      label: "post-alert",
+      comment: fixedComment(`the ${platform} post is published`, d.now),
+    },
+    say,
+  );
 }
 
 async function isPublic(
@@ -683,11 +707,15 @@ async function cronCoverage(d: DailyDeps, say: Say): Promise<void> {
     say("cron-coverage: ok");
     // PST-24 (c): the alert closes once the cron lines cover the next slot again.
     if (!d.dryRun) {
-      await closeIssue(d.gh, {
-        title: issueTitle("post-alert", "ops-cron-lines", "all"),
-        label: "post-alert",
-        comment: fixedComment("the cron lines cover the next slot", d.now),
-      });
+      await closeIssueSafe(
+        d.gh,
+        {
+          title: issueTitle("post-alert", "ops-cron-lines", "all"),
+          label: "post-alert",
+          comment: fixedComment("the cron lines cover the next slot", d.now),
+        },
+        say,
+      );
     }
     return;
   }
@@ -984,6 +1012,7 @@ async function tiktokStatus(
           },
           "published (private), reminder to make it public",
         );
+        if (queued) await closePublishedAlert(d, stem, "tiktok", say);
       }
       continue;
     }
@@ -997,6 +1026,7 @@ async function tiktokStatus(
       },
       "public URL recorded",
     );
+    await closePublishedAlert(d, stem, "tiktok", say);
     await closeTiktokReminder(d.gh, record.slug, url);
   }
   if (wrote) await d.store.commitAndPush("chore(posts-state): tiktok status");

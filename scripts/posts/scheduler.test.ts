@@ -609,13 +609,13 @@ describe("L1, L2, L4 smaller rules", () => {
     expect((await stateOf())?.instagram?.status).toBe("failed");
     expect(gh.alertIssues()).toHaveLength(1);
   });
-  it("PST-14 the permalink note is added once, a second one is not appended", async () => {
+  it("PST-14 L2 a published post closes its alert and no permalink note is added to it", async () => {
     gh.issues.push({
       number: 7,
       state: "open",
       title: `Post alert: ${STEM} (instagram)`,
       labels: ["post-alert"],
-      body: "earlier text\nPublished. Permalink to be read by the daily job.",
+      body: "earlier text",
     });
     await store.write(STEM, {
       schema: 1,
@@ -638,7 +638,7 @@ describe("L1, L2, L4 smaller rules", () => {
       {},
       makeRecord({ platforms: { instagram: must(makeRecord().platforms.instagram) } }),
     );
-    expect(must(gh.issues[0]).body.match(/Permalink to be read/g)).toHaveLength(1);
+    expect(must(gh.issues[0]).body).toBe("earlier text"); // no note: the alert closes instead
     expect(must(gh.issues[0]).state).toBe("closed"); // PST-24 (a): published, so the alert closes
   });
   it("PST-14 a resumed PUBLISHED container keeps its id, has no url, and says the permalink is read later", async () => {
@@ -935,6 +935,18 @@ describe("PST-24 an alert closes by itself after a later success", () => {
     expect(by(7).state).toBe("closed");
   });
 
+  it("PST-24 a failing close (503) is logged with status and code, and the run still publishes and exits clean", async () => {
+    gh.issues.push(alert(7, `Post alert: ${STEM} (instagram)`, "post-alert"));
+    gh.updateIssue = async () => {
+      throw new ApiError("GitHub", 503, "unavailable");
+    };
+    const report = await run(5);
+    expect(log.join("\n")).toContain("close alert: error (http_status=503, code=unavailable)");
+    expect(report.failures).toBe(0);
+    expect(report.errors).toBe(0);
+    expect((await stateOf())?.instagram?.status).toBe("published");
+    expect((await stateOf())?.youtube?.status).toBe("published");
+  });
   it("PST-24 (d) the record-not-merged alert stays open while nothing is published", async () => {
     gh.issues.push(alert(7, `${STEM}: record not merged at post time`, "post-alert"));
     ig.createFails = new ApiError("Instagram", 400, "100");
