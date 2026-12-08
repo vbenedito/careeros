@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildHeatmap, HEATMAP_DAYS, heatLevel, heatmapLabel } from "./heatmap";
+import { addDays, isValidDay, parseDay } from "./dates";
+import { buildHeatmap, HEAT_CLASS, HEATMAP_DAYS, heatLevel, heatmapLabel } from "./heatmap";
 import { buildLaneCalendar, dayLabel } from "./lane-calendar";
 import { buildPanelState } from "./panel";
 import { buildRailItems } from "./rail";
@@ -197,5 +198,59 @@ describe("RDS-05 panel", () => {
       kind: "error",
       message: "Couldn't load this panel.",
     });
+  });
+});
+
+describe("RDS-24 heatmap input is validated", () => {
+  it("RDS-24 isValidDay accepts real YYYY-MM-DD dates only", () => {
+    for (const ok of ["2026-12-08", "2028-02-29", "1000-01-01"]) expect(isValidDay(ok)).toBe(true);
+    for (const bad of [
+      "2026-02-30",
+      "2026-13-01",
+      "2026-1-5",
+      "26-12-08",
+      "",
+      "0099-01-01",
+      "2026-12-08T00:00",
+    ])
+      expect(isValidDay(bad)).toBe(false);
+    expect(isValidDay(20261208)).toBe(false);
+  });
+
+  it("RDS-24 parseDay and addDays throw a RangeError for a bad day, never an Invalid Date", () => {
+    expect(() => parseDay("2026-02-30")).toThrow(RangeError);
+    expect(() => addDays("nope", 1)).toThrow(RangeError);
+    expect(() => buildHeatmap("2026-02-30", [])).toThrow(RangeError);
+    expect(() => buildLaneCalendar("not-a-day", 2, [], [])).toThrow(RangeError);
+  });
+
+  it("RDS-24 ignores NaN, infinite and badly dated entries instead of poisoning the scale", () => {
+    const view = buildHeatmap("2026-12-08", [
+      { day: "2026-12-01", seconds: 3600 },
+      { day: "2026-12-02", seconds: Number.NaN },
+      { day: "2026-12-03", seconds: Number.POSITIVE_INFINITY },
+      { day: "2026-13-40", seconds: 9999 },
+    ]);
+    const cells = view.weeks.flat().filter((c) => c !== null);
+    expect(cells.find((c) => c.day === "2026-12-01")?.level).toBe(4);
+    expect(cells.find((c) => c.day === "2026-12-02")?.level).toBe(0);
+    expect(cells.find((c) => c.day === "2026-12-03")?.level).toBe(0);
+    expect(view.details.map((d) => d.day)).toEqual(["2026-12-01"]);
+    expect(view.summary).toBe("1 of the last 84 days have study time, 1h 00m in total.");
+  });
+
+  it("RDS-24 adds up several entries for the same day", () => {
+    const view = buildHeatmap("2026-12-08", [
+      { day: "2026-12-01", seconds: 1800 },
+      { day: "2026-12-01", seconds: 1800 },
+    ]);
+    const cell = view.weeks.flat().find((c) => c?.day === "2026-12-01");
+    expect(cell?.seconds).toBe(3600);
+    expect(cell?.label).toBe("Tue, Dec 1: 1h 00m");
+  });
+
+  it("RDS-24 every step has its own class, the empty one is outlined", () => {
+    expect(new Set(Object.values(HEAT_CLASS)).size).toBe(5);
+    expect(HEAT_CLASS[0]).toContain("ring-border");
   });
 });

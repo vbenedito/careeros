@@ -20,6 +20,8 @@ Amended 2026-11-28 (#287, PS-c): implemented in `apps/web`: DASH-16 gets the **P
 
 Amended 2026-12-07 (#318): v2.0 navigation and Diagnosis screen ([DGN-45..48](../v2/01-diagnosis.md), [01-design](../v2/01-design.md) S1, S3, S4), proposed until v2.0 gate 5. DASH-01 sidebar adds **Diagnosis**; new routes `/diagnosis` and the LeetCode and summary API routes; new DASH-19 (Diagnosis page) and DASH-20 (LeetCode username card). After sign-in the user still lands on `/dashboard` (Q2). v2.0 needs no extension version gate (no extension change, D11).
 
+Amended 2026-12-08 (#341, RDS-c, [redesign](../redesign/00-redesign.md) §5): the dashboard frame and layout change as RDS-20..25 say. **DASH-01** (collapsible sidebar) becomes the icon rail from 1024 px with the same items and the user menu (no collapsing); **DASH-02** moves the drawer's breakpoint from `md` to 1024 px; **DASH-03** the top bar is the same; **DASH-06** the three cards become the Today strip (Today, selected period, problems studied while tracking is on, extension status; the "Top platform" card is dropped); **DASH-08** the bar chart is "Focus time by day" with today's total above its bar and today's split by site under it; **DASH-09** the donut becomes the "Time by site" list with bars (same data, same percentages); **DASH-10** is replaced by RDS-23 (Time by site and Problems side by side from 1024 px); a new study calendar (RDS-24) reads `get_daily_totals` over 84 days. No new RPC, migration or setting. DASH-04, 05, 07, 11, 15, 17 and 18 are unchanged.
+
 ## 1. Direction
 
 Answers three questions: *how much did I study, how was it spread across days, on which platforms?* Visual language inspired by shadcn/ui dashboard blocks; product-oriented, minimal, light and dark.

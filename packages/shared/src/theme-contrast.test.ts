@@ -102,3 +102,79 @@ describe("chart colour contrast (#76)", () => {
     }
   });
 });
+
+/**
+ * RDS-24 heatmap (#341): the steps are `--primary` at an alpha over `--card`, read from the
+ * component's class names. Step 1, the lightest with study time, must stay visible against the
+ * card and next to the empty step (`--muted`), in both themes; each step must be darker than the
+ * one before. 1.5:1 is the floor for "visible next to its neighbour"; the legend, the numbers and
+ * the accessible names carry the meaning, so colour is not the only signal.
+ */
+describe("heatmap step contrast (RDS-24)", () => {
+  const source = readFileSync(
+    resolve(import.meta.dirname, "../../../apps/web/lib/ui/heatmap.ts"),
+    "utf8",
+  );
+  const alphas = [...source.matchAll(/\bbg-primary(?:\/(\d+))?(?=["\s])/g)].map((m) =>
+    m[1] ? Number(m[1]) / 100 : 1,
+  );
+
+  /** OKLCH to gamma-encoded sRGB, gamut-clipped (how a browser composites an alpha colour). */
+  function srgb([L, c, h]: Oklch): [number, number, number] {
+    const [, a, b] = toLab([L, c, h]);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const lin = [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ].map((x) => Math.min(1, Math.max(0, x)));
+    return lin.map((x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)) as [
+      number,
+      number,
+      number,
+    ];
+  }
+  function lum(rgb: [number, number, number]): number {
+    const [r, g, b] = rgb.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [
+      number,
+      number,
+      number,
+    ];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const ratio = (a: [number, number, number], b: [number, number, number]) => {
+    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
+    return (x + 0.05) / (y + 0.05);
+  };
+  const over = (fg: [number, number, number], bg: [number, number, number], alpha: number) =>
+    fg.map((v, i) => v * alpha + (bg[i] as number) * (1 - alpha)) as [number, number, number];
+
+  it("the component has four steps with study time, from light to full --primary", () => {
+    expect(alphas).toEqual([0.35, 0.55, 0.75, 1]);
+  });
+
+  for (const [name, tokens] of Object.entries(themes)) {
+    const primary = srgb(tokens.primary as Oklch);
+    const card = srgb(tokens.card as Oklch);
+    const muted = srgb(tokens.muted as Oklch);
+    const steps = alphas.map((a) => over(primary, card, a));
+
+    it(`${name}: step 1 is at least 1.5:1 against --card and against the empty step`, () => {
+      expect(ratio(steps[0] as [number, number, number], card)).toBeGreaterThanOrEqual(1.5);
+      expect(ratio(steps[0] as [number, number, number], muted)).toBeGreaterThanOrEqual(1.5);
+    });
+
+    it(`${name}: each step is more visible than the one before`, () => {
+      const against = steps.map((s) => ratio(s, card));
+      for (let i = 1; i < against.length; i++) {
+        expect(against[i] as number).toBeGreaterThan(against[i - 1] as number);
+      }
+    });
+
+    it(`${name}: the full step keeps 3:1 against --card`, () => {
+      expect(ratio(steps[3] as [number, number, number], card)).toBeGreaterThanOrEqual(3);
+    });
+  }
+});

@@ -19,7 +19,12 @@ export function TodayStrip({
     >
       <dl className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
         {cells.map((cell) => (
-          <BigStat key={cell.id} stat={cell} primary={cell.id === "today"} />
+          <BigStat
+            key={cell.id}
+            stat={cell}
+            primary={cell.id === "today"}
+            valueTestId={`card-${cell.id}-value`}
+          />
         ))}
       </dl>
     </section>

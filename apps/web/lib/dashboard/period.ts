@@ -29,7 +29,8 @@ const DAY_MS = 86_400_000;
 const toUtc = (d: string) =>
   Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
 const fromUtc = (t: number) => new Date(t).toISOString().slice(0, 10);
-const addDays = (d: string, n: number) => fromUtc(toUtc(d) + n * DAY_MS);
+/** `d` plus `n` calendar days (UTC arithmetic on plain dates, so DST never shifts a day). */
+export const addDays = (d: string, n: number) => fromUtc(toUtc(d) + n * DAY_MS);
 
 /**
  * A real calendar date in YYYY-MM-DD form (rejects 2026-02-30), from year 1000: Date.UTC maps

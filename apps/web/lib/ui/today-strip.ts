@@ -2,7 +2,7 @@ import type { StatView } from "./stat";
 import { buildDurationStat, buildStat } from "./stat";
 
 /** The extension status words of DASH-13. */
-export type ExtensionStatus = "Connected" | "Not installed" | "Not connected";
+export type ExtensionStatus = "Connected" | "Not installed" | "Not connected" | "Checking…";
 
 export interface TodayStripInput {
   todaySeconds: number;
@@ -11,6 +11,8 @@ export interface TodayStripInput {
   /** Problems studied this period; `null` while problem tracking is off (the cell is hidden). */
   problemsStudied: number | null;
   extension: ExtensionStatus;
+  /** Optional line under the extension status (the account, or what to do). */
+  extensionNote?: string | undefined;
 }
 
 export interface TodayStripCell extends StatView {
@@ -29,6 +31,9 @@ export function buildTodayStrip(input: TodayStripInput): TodayStripCell[] {
       ...buildStat({ label: "Problems studied", value: input.problemsStudied }),
     });
   }
-  cells.push({ id: "extension", ...buildStat({ label: "Extension", value: input.extension }) });
+  cells.push({
+    id: "extension",
+    ...buildStat({ label: "Extension", value: input.extension, subline: input.extensionNote }),
+  });
   return cells;
 }

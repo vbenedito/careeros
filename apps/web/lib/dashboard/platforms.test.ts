@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { wholePercentages } from "./percent";
-import { resolvePeriod } from "./period";
 import { platformSlices } from "./platforms";
-import { summarize } from "./summary";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -48,28 +46,12 @@ describe("platform slices (DASH-09)", () => {
     expect(platformSlices([{ domain: "a.com", seconds: 0 }])).toEqual([]);
   });
 
-  it("the Top platform card shows the same share as the legend", () => {
-    const d = [
-      { domain: "a.com", seconds: 1 },
-      { domain: "b.com", seconds: 1 },
-      { domain: "c.com", seconds: 1 },
-    ];
-    const cards = summarize(
-      { todaySeconds: 0, daily: [], domains: d, periodSeconds: 3 },
-      resolvePeriod({}, "2026-11-07"),
-    );
-    const top = cards[2];
-    expect(top && "share" in top ? top.share : null).toBe(platformSlices(d)[0]?.percent);
-  });
-
-  it("card and legend agree with more than 5 domains (Other changes the rounding)", () => {
+  it("RDS-23 the list keeps whole percentages that sum to 100 with more than 5 domains (Other changes the rounding)", () => {
     const seconds = [2647, 2272, 1625, 987, 468, 206, 201];
     const d = seconds.map((s, i) => ({ domain: `d${i}.com`, seconds: s }));
-    const cards = summarize(
-      { todaySeconds: 0, daily: [], domains: d, periodSeconds: sum(seconds) },
-      resolvePeriod({}, "2026-11-07"),
-    );
-    const top = cards[2];
-    expect(top && "share" in top ? top.share : null).toBe(platformSlices(d)[0]?.percent);
+    const slices = platformSlices(d);
+    expect(slices).toHaveLength(6);
+    expect(slices[5]?.name).toBe("Other");
+    expect(sum(slices.map((s) => s.percent))).toBe(100);
   });
 });

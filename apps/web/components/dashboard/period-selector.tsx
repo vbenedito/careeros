@@ -11,8 +11,8 @@ export function PeriodSelector({ period, today }: { period: Period; today: strin
       href={periodHref(view, period.isCurrent ? today : period.anchor)}
       aria-current={view === period.view ? "page" : undefined}
       className={cn(
-        "rounded-sm px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-        view === period.view && "bg-background text-foreground shadow-sm",
+        "inline-flex items-center rounded-sm px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground touch:min-h-11 touch:px-4 touch:text-sm",
+        view === period.view && "bg-background font-semibold text-foreground",
       )}
     >
       {label}

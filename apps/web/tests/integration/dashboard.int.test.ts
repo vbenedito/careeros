@@ -96,7 +96,7 @@ describe("dashboard data (integration)", () => {
     expect(text(html, "card-period-value")).toBe("30m");
   });
 
-  it("DASH-06 cards: today stays today; the period card and the top platform follow the period", async () => {
+  it("DASH-06 RDS-21 Today strip: today stays today; the period cell and the site list follow the period", async () => {
     await clearOfMidnight(60_000); // #82: "today" is seeded, then read back from the server
     const { id, cookie } = await seededUser();
     const now = Date.now();
@@ -107,18 +107,16 @@ describe("dashboard data (integration)", () => {
     const { html } = await page("/dashboard?view=week&date=2026-10-28", cookie, "UTC");
     expect(text(html, "card-today-value")).toBe("12m");
     expect(text(html, "card-period-value")).toBe("40m");
-    expect(text(html, "card-top-value")).toBe("30m");
-    expect(html).toContain('data-value="neetcode.io · 75%"');
-    // DASH-09: the donut legend agrees with the card.
+    // DASH-09, RDS-23: the "Time by site" list shows the shares.
     expect(html).toContain('data-testid="platform-legend"');
     expect(html).toMatch(/data-percent="75"[^>]*>.*?neetcode\.io/s);
     expect(html).toMatch(/data-percent="25"[^>]*>.*?leetcode\.com/s);
   }, 90_000);
 
-  it("DASH-06 top platform is — when the period has no data", async () => {
+  it("DASH-06 RDS-21 the Today strip shows 0m for a period without data, and DASH-11 the empty state", async () => {
     const { cookie } = await seededUser();
     const { html } = await page("/dashboard?view=week&date=2026-10-28", cookie, "UTC");
-    expect(text(html, "card-top-value")).toBe("—");
+    expect(text(html, "card-period-value")).toBe("0m");
     // DASH-11: no charts, the empty state instead (its Connect CTA is checked in real Chromium).
     expect(html).toContain('data-testid="empty-state"');
     expect(html).not.toContain('data-testid="activity-chart"');

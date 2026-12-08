@@ -1,5 +1,5 @@
 import { formatDuration } from "@careeros/shared";
-import { addDays, mondayIndex, monthDay, weekdayShort } from "./dates";
+import { addDays, isValidDay, mondayIndex, monthDay, weekdayShort } from "./dates";
 
 /** RDS-24, RDS-05 heatmap. 12 weeks = 84 days, today last. */
 export const HEATMAP_WEEKS = 12;
@@ -33,6 +33,19 @@ export interface HeatmapView {
   details: HeatmapCell[];
 }
 
+/**
+ * Tailwind classes of the five steps (RDS-24): `--primary` at 35, 55, 75 and 100 % over the card,
+ * `--muted` for no study time. The alphas are checked against the tokens in both themes by
+ * `packages/shared/src/theme-contrast.test.ts` (step 1 stays visible next to the empty step).
+ */
+export const HEAT_CLASS: Record<HeatLevel, string> = {
+  0: "bg-muted ring-1 ring-inset ring-border",
+  1: "bg-primary/35",
+  2: "bg-primary/55",
+  3: "bg-primary/75",
+  4: "bg-primary",
+};
+
 export function heatLevel(seconds: number, maxSeconds: number): HeatLevel {
   if (!(seconds > 0) || !(maxSeconds > 0)) return 0;
   const step = Math.ceil((seconds / maxSeconds) * 4);
@@ -44,9 +57,18 @@ export function heatmapLabel(day: string, seconds: number): string {
   return `${weekdayShort(day)}, ${monthDay(day)}: ${time}`;
 }
 
-/** `today` is the last day; days missing from `totals` count as no time. */
+/**
+ * `today` is the last day and must be a real `YYYY-MM-DD` date (throws a `RangeError` otherwise).
+ * Days missing from `totals` count as no time; entries with a bad day string or a non-finite
+ * number are ignored, and several entries for one day are added up.
+ */
 export function buildHeatmap(today: string, totals: readonly HeatmapDay[]): HeatmapView {
-  const byDay = new Map(totals.map((t) => [t.day, t.seconds]));
+  addDays(today, 0); // validates `today`
+  const byDay = new Map<string, number>();
+  for (const { day, seconds } of totals) {
+    if (!isValidDay(day) || !Number.isFinite(seconds)) continue;
+    byDay.set(day, (byDay.get(day) ?? 0) + seconds);
+  }
   const start = addDays(today, -(HEATMAP_DAYS - 1));
   const days = Array.from({ length: HEATMAP_DAYS }, (_, i) => addDays(start, i));
   const max = Math.max(0, ...days.map((d) => byDay.get(d) ?? 0));
