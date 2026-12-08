@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COUNT_UP_MS, countUpValue, easeOutCubic, formatCount, shouldCountUp } from "./count-up";
 import { addDays, isValidDay, parseDay } from "./dates";
 import { buildHeatmap, HEAT_CLASS, HEATMAP_DAYS, heatLevel, heatmapLabel } from "./heatmap";
 import { buildLaneCalendar, dayLabel } from "./lane-calendar";
@@ -34,6 +35,7 @@ describe("RDS-05 big-number stat", () => {
       label: "Problems",
       value: "7",
       subline: "this week",
+      count: { kind: "integer", target: 7 },
     });
     expect(buildStat({ label: "Today", value: "1h 12m" }).subline).toBeNull();
   });
@@ -252,5 +254,34 @@ describe("RDS-24 heatmap input is validated", () => {
   it("RDS-24 every step has its own class, the empty one is outlined", () => {
     expect(new Set(Object.values(HEAT_CLASS)).size).toBe(5);
     expect(HEAT_CLASS[0]).toContain("ring-border");
+  });
+});
+
+describe("RDS-04 count-up", () => {
+  it("RDS-04 eases out from the old number and ends exactly on the new one", () => {
+    expect(easeOutCubic(0)).toBe(0);
+    expect(easeOutCubic(1)).toBe(1);
+    expect(easeOutCubic(0.5)).toBeGreaterThan(0.5);
+    expect(countUpValue(100, 400, 0)).toBe(100);
+    expect(countUpValue(100, 400, COUNT_UP_MS)).toBe(400);
+    expect(countUpValue(100, 400, COUNT_UP_MS * 5)).toBe(400);
+    expect(countUpValue(400, 100, COUNT_UP_MS / 2)).toBeLessThan(400);
+  });
+
+  it("RDS-04 reuses the stat formatters on the underlying number", () => {
+    expect(formatCount({ kind: "duration", target: 0 }, 4320)).toBe("1h 12m");
+    expect(formatCount({ kind: "integer", target: 0 }, 7.9)).toBe("7");
+    expect(buildDurationStat("Today", 4320).count).toEqual({ kind: "duration", target: 4320 });
+    expect(buildStat({ label: "Extension", value: "Connected" }).count).toBeUndefined();
+  });
+
+  it("RDS-04 counts only when a shown number changes, and never under reduced motion", () => {
+    const a = { kind: "duration", target: 60 } as const;
+    const b = { kind: "duration", target: 600 } as const;
+    expect(shouldCountUp(a, b, false)).toBe(true);
+    expect(shouldCountUp(a, b, true)).toBe(false);
+    expect(shouldCountUp(a, a, false)).toBe(false);
+    expect(shouldCountUp(null, b, false)).toBe(false);
+    expect(shouldCountUp(a, null, false)).toBe(false);
   });
 });
