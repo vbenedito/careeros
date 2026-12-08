@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   COUNT_UP_MS,
   type CountSpec,
@@ -20,7 +20,8 @@ export function useCountUp(count: CountSpec | undefined, finalText: string) {
   const kind = count?.kind;
   const target = count?.target;
 
-  useEffect(() => {
+  // A layout effect runs before paint, so the new final value is never shown for one frame.
+  useLayoutEffect(() => {
     const next = kind !== undefined && target !== undefined ? { kind, target } : null;
     const previous = shown.current;
     shown.current = next;
@@ -32,6 +33,7 @@ export function useCountUp(count: CountSpec | undefined, finalText: string) {
       return;
     }
     const start = performance.now();
+    setFrame(formatCount(next, from));
     let raf = 0;
     const tick = (now: number) => {
       const value = countUpValue(from, next.target, now - start);

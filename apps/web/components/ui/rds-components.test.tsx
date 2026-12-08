@@ -14,7 +14,20 @@ import { SideRail } from "./side-rail";
 import { StatusWord } from "./status-word";
 import { TodayStrip } from "./today-strip";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function stubReducedMotion(reduce: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduce,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
 
 describe("RDS-05 components", () => {
   it("RDS-05 side rail: icon and label, active item has aria-current", () => {
@@ -48,17 +61,14 @@ describe("RDS-05 components", () => {
 
   it("RDS-04 big-number stat counts up when its number changes and keeps the final value for screen readers", () => {
     vi.useFakeTimers();
-    window.matchMedia = ((query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    })) as unknown as typeof window.matchMedia;
+    stubReducedMotion(false);
     const stat = (seconds: number) => buildDurationStat("Today", seconds);
     const { rerender, container } = render(<BigStat stat={stat(600)} valueTestId="v" />);
     expect(screen.getByTestId("v").textContent).toBe("10m");
     expect(container.querySelector("[aria-hidden='true']")).toBeNull();
     rerender(<BigStat stat={stat(4320)} valueTestId="v" />);
+    // Before any frame runs, the old value is still shown: the new one never flashes first.
+    expect(screen.getByTestId("v").querySelector("[aria-hidden='true']")?.textContent).toBe("10m");
     act(() => {
       vi.advanceTimersByTime(100);
     });
@@ -70,16 +80,10 @@ describe("RDS-05 components", () => {
     });
     expect(screen.getByTestId("v").textContent).toBe("1h 12m");
     expect(container.querySelector("[aria-hidden='true']")).toBeNull();
-    vi.useRealTimers();
   });
 
   it("RDS-04 big-number stat shows the final value at once under reduced motion", () => {
-    window.matchMedia = ((query: string) => ({
-      matches: true,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    })) as unknown as typeof window.matchMedia;
+    stubReducedMotion(true);
     const { rerender, container } = render(
       <BigStat stat={buildDurationStat("Today", 600)} valueTestId="v" />,
     );

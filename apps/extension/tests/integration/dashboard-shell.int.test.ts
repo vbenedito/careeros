@@ -41,6 +41,7 @@ describe("dashboard shell (real Chromium)", () => {
     // Open the menu and click "Dark" in one retried step: a click before hydration does nothing,
     // and the page refreshes after the tz cookie is set (DASH-07), which detaches the menu item.
     const dark = page.getByRole("menuitemradio", { name: "Dark" });
+    let lastError = "no click error";
     await expect
       .poll(
         async () => {
@@ -49,14 +50,19 @@ describe("dashboard shell (real Chromium)", () => {
               await page.getByRole("button", { name: "Theme" }).click({ timeout: 2_000 });
             }
             await dark.click({ timeout: 2_000 });
-          } catch {
+          } catch (error) {
             // Menu not open yet or detached by the refresh: try again on the next poll.
+            lastError = error instanceof Error ? error.message : String(error);
           }
-          return page.evaluate(() => document.documentElement.classList.contains("dark"));
+          const isDark = await page.evaluate(() =>
+            document.documentElement.classList.contains("dark"),
+          );
+          // The received value in a timeout explains why: it carries the last click error.
+          return isDark ? "dark" : `not dark (last click error: ${lastError})`;
         },
         { timeout: 20_000, interval: 500 },
       )
-      .toBe(true);
+      .toBe("dark");
 
     // RDS-20: at 1280 px the rail shows, with the current page marked, and there is no menu button.
     const rail = page.getByRole("navigation", { name: "Main navigation" });
