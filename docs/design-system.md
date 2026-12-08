@@ -42,12 +42,22 @@ Smallest OKLab distance to a status colour: light `chart-3`↔`warning` 0.100, `
 0.082; dark `chart-2`↔`success` 0.086, `chart-3`↔`destructive` 0.089, `chart-3`↔`warning` 0.129.
 The legend repeats every slice as text, so colour is never the only signal.
 
+### Type (RDS-02, #339)
+
+The web app uses **IBM Plex Sans** (SIL OFL 1.1), self-hosted: Latin subset, weights 400, 500 and
+600 as woff2 in `apps/web/public/fonts/` with its licence (`IBM-PLEX-SANS-LICENSE.txt`), declared
+with `@font-face` and `font-display: swap` in `apps/web/app/globals.css`. The CSP stays
+`font-src 'self'`; there is no font CDN. `globals.css` sets `--font-sans` for the web app to Plex
+Sans followed by the system stack; `tokens.css` keeps the system stack for the extension popup.
+Every number that can change (durations, counts, timers, dates in tables) uses `tabular-nums`.
+Sentence case, no all-caps labels. The landing page still uses Mona Sans until RDS-b (#340).
+
 Light and dark values live side by side. The dashboard switches with a `.dark` / `.light` class
 (next-themes); the popup follows the OS.
 
 The landing page (`/`, LAND) is the exception: it is dark only and defines its own small palette
 as CSS variables inside its inline stylesheet (`apps/web/lib/landing/page.ts`), not from
-`tokens.css`; headings use self-hosted Mona Sans (#131).
+`tokens.css`; headings use self-hosted Mona Sans (#131; replaced by IBM Plex Sans in RDS-b).
 
 **Rule:** components use token utilities (`bg-card`, `text-muted-foreground`, `border-border`)
 — never raw colors (`#fff`, `text-gray-500`, `oklch(...)`).
@@ -62,6 +72,23 @@ as CSS variables inside its inline stylesheet (`apps/web/lib/landing/page.ts`), 
 Interaction defaults live in `packages/shared/theme/interaction.css`, imported by both apps after the tokens: every clickable control (buttons, `role="button"`/`switch`/`menuitem…`/`tab`, `summary`) shows the **pointer** cursor and disabled ones show **not-allowed** (#94; Tailwind v4 no longer gives buttons the pointer). Links get the pointer from the browser.
 
 **Dangerous actions are red** (#95): every control that deletes or discards data uses `destructive` (filled, for the final confirmation and for "Delete account") or `destructive-ghost` (red text/icon, for inline actions such as removing a site). Disconnecting or signing out is not deletion and stays neutral; when disconnecting would discard unsynced time, the confirming button is `destructive`. The label always says what happens ("Remove leetcode.com"); colour is never the only signal.
+
+### Redesign components (RDS-05, #339)
+
+Built in `apps/web/components/ui/`, each with a pure view-model in `apps/web/lib/ui/` and a unit
+test named after its RDS ID. Pages adopt them in RDS-c..e; until then nothing renders them.
+
+| Component | View-model | What it is |
+|---|---|---|
+| `SideRail` | `rail.ts` | Icon + label links, shown from 1024 px (`lg`). The active item has `aria-current="page"`, a bar and heavier text, so colour is not the only mark. Links are at least 44 px (`min-h-11`) |
+| `TodayStrip`, `BigStat` | `today-strip.ts`, `stat.ts` | A bordered strip of big numbers (label, value, optional sub-line). Today, the period total, problems studied (hidden while tracking is off), extension status. `--primary` only on the one figure that matters |
+| `StatusWord` | `status-word.ts` | An icon and a word; tones `success`, `warning`, `danger`, `pending`, `neutral`. Colour supports the word, never replaces it |
+| `LaneCalendar` | `lane-calendar.ts` | One row per lane (network), one column per day, as a table that scrolls inside its own box. A day with no entry on any lane is said in words under it |
+| `Heatmap` | `heatmap.ts` | 12 weeks (84 days, today last, weeks start Monday). Five steps of `--primary` (`bg-muted` for none), legend "Less … More", each square named "Tue, Dec 1: 1h 12m", and the numbers in words and a table under "Details" |
+| `Panel` | `panel.ts` | Title, body, empty state, and error state that shows the HTTP status only. 1 px `--border`, no shadow. Two levels of shape only: sections without border, panels with one (RDS-03) |
+
+All use token utilities only (the unit test `RDS-01` scans them for raw colours and effects).
+Controls are at least 44 px tall up to 768 px; wide content scrolls inside its own box (RDS-06).
 
 A primitive owns its look (variants, sizes, focus, disabled state). Screens never restyle a
 primitive beyond layout classes (margin, width, alignment).
