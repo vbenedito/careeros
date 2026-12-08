@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { Home, Settings } from "lucide-react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildDurationStat } from "@/lib/ui/stat";
 import { BigStat } from "./big-stat";
 import { Heatmap } from "./heatmap";
 import { LaneCalendar } from "./lane-calendar";
@@ -12,7 +14,20 @@ import { SideRail } from "./side-rail";
 import { StatusWord } from "./status-word";
 import { TodayStrip } from "./today-strip";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function stubReducedMotion(reduce: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduce,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
 
 describe("RDS-05 components", () => {
   it("RDS-05 side rail: icon and label, active item has aria-current", () => {
@@ -42,6 +57,39 @@ describe("RDS-05 components", () => {
     expect(screen.getByText("Today")).toBeTruthy();
     expect(screen.getByText("1h 12m").className).toContain("tabular-nums");
     expect(screen.getByText("since 08:00")).toBeTruthy();
+  });
+
+  it("RDS-04 big-number stat counts up when its number changes and keeps the final value for screen readers", () => {
+    vi.useFakeTimers();
+    stubReducedMotion(false);
+    const stat = (seconds: number) => buildDurationStat("Today", seconds);
+    const { rerender, container } = render(<BigStat stat={stat(600)} valueTestId="v" />);
+    expect(screen.getByTestId("v").textContent).toBe("10m");
+    expect(container.querySelector("[aria-hidden='true']")).toBeNull();
+    rerender(<BigStat stat={stat(4320)} valueTestId="v" />);
+    // Before any frame runs, the old value is still shown: the new one never flashes first.
+    expect(screen.getByTestId("v").querySelector("[aria-hidden='true']")?.textContent).toBe("10m");
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    const dd = screen.getByTestId("v");
+    expect(dd.querySelector(".sr-only")?.textContent).toBe("1h 12m");
+    expect(dd.querySelector("[aria-hidden='true']")).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByTestId("v").textContent).toBe("1h 12m");
+    expect(container.querySelector("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("RDS-04 big-number stat shows the final value at once under reduced motion", () => {
+    stubReducedMotion(true);
+    const { rerender, container } = render(
+      <BigStat stat={buildDurationStat("Today", 600)} valueTestId="v" />,
+    );
+    rerender(<BigStat stat={buildDurationStat("Today", 4320)} valueTestId="v" />);
+    expect(screen.getByTestId("v").textContent).toBe("1h 12m");
+    expect(container.querySelector("[aria-hidden='true']")).toBeNull();
   });
 
   it("RDS-21 Today strip shows the problems cell only when tracking is on", () => {
