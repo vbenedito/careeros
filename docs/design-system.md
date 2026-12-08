@@ -50,14 +50,14 @@ with `@font-face` and `font-display: swap` in `apps/web/app/globals.css`. The CS
 `font-src 'self'`; there is no font CDN. `globals.css` sets `--font-sans` for the web app to Plex
 Sans followed by the system stack; `tokens.css` keeps the system stack for the extension popup.
 Every number that can change (durations, counts, timers, dates in tables) uses `tabular-nums`.
-Sentence case, no all-caps labels. The landing page still uses Mona Sans until RDS-b (#340).
+Sentence case, no all-caps labels. The landing page uses it too (RDS-b, #340): Latin 400, 500 and 600, with `font-display: swap`, declared in its own inline stylesheet.
 
 Light and dark values live side by side. The dashboard switches with a `.dark` / `.light` class
 (next-themes); the popup follows the OS.
 
 The landing page (`/`, LAND) is the exception: it is dark only and defines its own small palette
 as CSS variables inside its inline stylesheet (`apps/web/lib/landing/page.ts`), not from
-`tokens.css`; headings use self-hosted Mona Sans (#131; replaced by IBM Plex Sans in RDS-b).
+`tokens.css`. Since RDS-b the variables repeat the `.dark` token values with the token names, and a unit test (`RDS-01`) fails when they drift or when a raw colour appears below `:root`. The type is IBM Plex Sans.
 
 **Rule:** components use token utilities (`bg-card`, `text-muted-foreground`, `border-border`)
 — never raw colors (`#fff`, `text-gray-500`, `oklch(...)`).
