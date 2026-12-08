@@ -21,7 +21,6 @@ import {
   slotState,
   TIKTOK_TOKEN_WARN_DAYS,
 } from "../../packages/shared/src/posts.ts";
-import type { VideoProbe } from "./approval.ts";
 import { runAutoMerge } from "./automerge-run.ts";
 import type { GitHubApi } from "./github.ts";
 import type { InstagramApi } from "./instagram.ts";
@@ -91,8 +90,7 @@ export interface DailyDeps {
   tiktok: TiktokApi;
   /** Plain fetch for the token checks (stubbed in tests). */
   fetch: FetchLike;
-  /** The PST-09 video probe and the approver login, for the reminder check (PST-17). */
-  probe: VideoProbe;
+  /** For the reminder check (PST-17): the PST-10 approval only, the daily job has no ffprobe. */
   approverLogin: string | null;
   files: readonly RecordFile[];
   /** Text of `.github/workflows/posts-publish.yml` in the ops checkout, or null. */
@@ -214,7 +212,7 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
         [
           "reminders",
           async () => {
-            report.opened += (await reconcileReminders(d, records, say)).opened;
+            report.opened += (await reconcileReminders({ ...d, probe: null }, records, say)).opened;
           },
         ],
         ["cancelled-runs", () => cancelledRuns(d, say, raise)],

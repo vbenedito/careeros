@@ -709,10 +709,8 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
       "Run id: 31",
       "Run id: 32",
     ]);
-    expect(store.commits).toEqual([
-      "chore(posts-state): reminder issues",
-      "chore(posts-state): daily steps done",
-    ]);
+    expect(store.commits).toEqual(["chore(posts-state): daily steps done"]);
+    expect(await store.read(STEM)).toBeNull(); // PST-07: a reminder is not a state
     const marks = JSON.parse(store.tokensText ?? "{}").steps_on;
     expect(marks).toMatchObject({ "missed-slots": "2026-11-26", trust: "2026-11-26" });
     expect(marks["unmerged-records"]).toBeUndefined(); // the publish job has no statuses: read
@@ -800,9 +798,7 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
       `Post reminder: ${STEM} (instagram)`,
       `Post reminder: ${STEM} (youtube)`,
     ]);
-    const state = must(await store.read(STEM));
-    expect(state.platforms.instagram?.status).toBe("queued"); // not skipped: the owner posts by hand
-    expect(state.platforms.instagram?.issue).toBe(must(gh.issues[0]).number);
+    expect(await store.read(STEM)).toBeNull(); // not skipped, no state: the owner posts by hand
     expect(gh.alertIssues()).toEqual([]);
     expect(ig.calls).toEqual([]);
     const writes = gh.writes.length;
@@ -820,7 +816,7 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
 });
 
 describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
-  it("PST-17 a due ai_label run searches for each reminder once (the reconcile ensured it), and the next run not at all", async () => {
+  it("PST-17 a due ai_label run searches for each reminder once (the reconcile ensured it, the due path does not)", async () => {
     let searches = 0;
     const find = gh.findIssueByTitle.bind(gh);
     gh.findIssueByTitle = async (...args) => {
@@ -830,7 +826,19 @@ describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
     const record = makeRecord({ ai_label: true });
     await run(5, {}, record);
     expect(searches).toBe(2); // instagram and youtube, once each
-    await run(10, {}, record);
+    expect(await store.read(STEM)).toBeNull();
+  });
+  it("PST-17 a record whose post time is more than 48 hours ago is not searched", async () => {
+    let searches = 0;
+    const find = gh.findIssueByTitle.bind(gh);
+    gh.findIssueByTitle = async (...args) => {
+      searches++;
+      return find(...args);
+    };
+    await run(60 * 49, {}, makeRecord({ ai_label: true }));
+    expect(searches).toBe(0);
+    expect(gh.issues).toEqual([]);
+    await run(60 * 47, {}, makeRecord({ ai_label: true }));
     expect(searches).toBe(2);
   });
   it("PST-17 PST-10 no reminder for a record that fails the approval check", async () => {

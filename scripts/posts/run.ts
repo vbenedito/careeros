@@ -112,7 +112,6 @@ async function main(
         refreshToken: secret("YT_REFRESH_TOKEN"),
       }),
       tiktok: tiktokClient(env, repo),
-      probe: ffprobeVideo,
       approverLogin: env.POSTS_APPROVER_LOGIN || BOT_LOGIN,
       fetch: globalThis.fetch,
       files: await readRecords(args.opsDir),

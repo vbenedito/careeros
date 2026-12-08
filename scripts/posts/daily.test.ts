@@ -14,7 +14,6 @@ import {
   FakeInstagram,
   FakeTiktok,
   FakeYoutube,
-  goodProbe,
   makeRecord,
   makeTiktokRecord,
   must,
@@ -122,7 +121,6 @@ const run = (
     instagram: ig,
     youtube: yt,
     tiktok: tt,
-    probe: goodProbe,
     approverLogin: "github-actions[bot]",
     fetch: net.fetch,
     files: record ? [recordFile(record)] : [],
@@ -657,28 +655,29 @@ describe("PST-11 and PST-23 the once-a-day marker", () => {
 });
 
 describe("PST-15 and PST-12 ai_label in the daily job", () => {
-  it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, keeps it in the state, and a second run of the same day writes and searches nothing", async () => {
+  it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, writes no state, and a second run of the same day writes nothing", async () => {
     const record = makeRecord({ ai_label: true });
     await run({}, record);
     expect(gh.issues.map((i) => i.title).sort()).toEqual([
       `Post reminder: ${STEM} (instagram)`,
       `Post reminder: ${STEM} (youtube)`,
     ]);
-    const state = must(await store.read(STEM));
-    expect(state.platforms.instagram?.issue).toBe(must(gh.issues[0]).number);
-    expect(state.platforms.youtube?.status).toBe("queued"); // not published, skipped or failed
+    expect(await store.read(STEM)).toBeNull(); // PST-07: a reminder is not a state
     const writes = gh.writes.length;
     const commits = store.commits.length;
-    let searches = 0;
-    const find = gh.findIssueByTitle.bind(gh);
-    gh.findIssueByTitle = async (...args) => {
-      searches++;
-      return find(...args);
-    };
     await run({}, record);
     expect(gh.writes).toHaveLength(writes);
     expect(store.commits).toHaveLength(commits);
-    expect(searches).toBe(0);
+  });
+  it("PST-17 the daily reminder check uses the approval check only and never calls the probe", async () => {
+    let probed = 0;
+    const probe = async () => {
+      probed++;
+      return { width: 1080, height: 1920, durationS: 30 };
+    };
+    await run({ probe } as unknown as Partial<DailyDeps>, makeRecord({ ai_label: true }));
+    expect(gh.issues).toHaveLength(2);
+    expect(probed).toBe(0);
   });
   it("PST-17 PST-10 no reminder for a record that fails the approval check", async () => {
     gh.pulls = [];
