@@ -2,6 +2,8 @@
 
 Status: **Approved** (product owner, design 2026-11-11) · Issue #101 (parent #102) · Plans: [`docs/landing/`](../../docs/landing/) · Decision: [ADR-0009](../../docs/adr/0009-landing-route-and-rendering.md)
 
+Amended 2026-12-08 (#338, product owner R1, R2, R4, [redesign spec](../redesign/00-redesign.md)): LAND-03's section list becomes RDS-10 (hero with the live panel, proof strip, how it works, dashboard preview, the study-hours section, a short privacy section, FAQ, footer; the belt, problem, bento and rules-in-numbers sections go); LAND-06 fonts: IBM Plex Sans replaces Mona Sans (RDS-02). Built in the landing redesign issue.
+
 Amended 2026-11-19 (#225, product owner): LAND-07 — `/icon.svg` is the new logo's small mark (direction C, `docs/marketing/brand/`), not the extension's clock icon; `/apple-icon.png` (180×180) is added and public; the header and the Open Graph image show the mark next to "CareerOS".
 
 Amended 2026-11-19 (#196): LAND-03 — the privacy badge row is removed (product owner); LAND-06 no longer refers to it.
