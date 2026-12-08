@@ -188,7 +188,6 @@ export interface ReminderDeps {
   probe: VideoProbe | null;
   approverLogin: string | null;
   now: Date;
-  postTime: string;
   dryRun: boolean;
   out: Out;
 }
@@ -236,7 +235,6 @@ export async function reconcileReminders(
         recordText: file.text,
         existingSlugs: records.filter((r) => r.stem !== stem).map((r) => r.record.slug),
         now: d.now,
-        postTime: d.postTime,
         probe,
         out: d.out,
         mask: (value) => mask(value, d.out),
@@ -487,6 +485,18 @@ async function closePublishedNotMerged(
   }
 }
 
+/** The `time` of the record file at `ref`, or null when it is missing or does not parse. */
+async function headRecordTime(d: ResolvedDeps, path: string, ref: string): Promise<string | null> {
+  const text = await d.gh.getFileText(path, ref);
+  if (text === null) return null;
+  try {
+    const parsed = PostRecordSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data.time : null;
+  } catch {
+    return null;
+  }
+}
+
 /** T16: a record PR still open at post time gets one `post-alert` "record not merged". */
 async function alertNotMerged(
   d: ResolvedDeps,
@@ -501,7 +511,13 @@ async function alertNotMerged(
       only && /^posts\/\d{4}\/(\d{4}-\d{2}-\d{2})-([a-z0-9-]+)\.json$/.exec(only.filename);
     if (!match || only?.status !== "added") continue;
     const [, date = "", slug = ""] = match;
-    const record = { date, slug, time: d.postTime, timezone: POST_TIMEZONE } as const;
+    // P15: the slot is the record's own time, read from the PR head; `POST_TIME` only if it cannot be read.
+    const record = {
+      date,
+      slug,
+      time: (await headRecordTime(d, only.filename, pull.head_sha)) ?? d.postTime,
+      timezone: POST_TIMEZONE,
+    } as const;
     if (slotState(record, d.now) !== "due") continue;
     const stem = `${date}-${slug}`;
     say(`${stem}: record not merged at post time`);
@@ -729,7 +745,6 @@ class PlatformRun {
       approverLogin: this.#d.approverLogin,
       existingSlugs: this.#j.existingSlugs,
       now: this.#d.now,
-      postTime: this.#d.postTime,
       probe: this.#d.probe,
       out: this.#d.out,
       mask: this.#mask,

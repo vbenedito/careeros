@@ -2,7 +2,7 @@
  * PST-09: check post record files without network or ffprobe (the asset checks stay with the
  * ops-repo workflow). Exit code 1 when any record fails.
  *   node scripts/posts/validate.ts --slugs existing-slugs.json --dates existing-dates.json \
- *     [--post-time 19:00] posts/2030/2030-01-01-a-b.json
+ *     [--post-time (ignored since P15)] posts/2030/2030-01-01-a-b.json
  */
 import { readFileSync } from "node:fs";
 import { checkFiles, formatResults, parseArgs, parseDates, parseSlugs } from "./validate-lib.ts";
@@ -18,7 +18,6 @@ try {
       existingDates,
       now: args.now ?? new Date(),
       checkPast: !args.skipPast,
-      ...(args.postTime === null ? {} : { postTime: args.postTime }),
     },
   );
   process.stdout.write(`${formatResults(results)}\n`);

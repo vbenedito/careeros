@@ -21,6 +21,10 @@ export const POST_DAYS = [
 ] as const;
 /** Spec §2 says the value is an ops-repo variable; this is the default used by pure checks. */
 export const POST_TIME = "19:00";
+/** P15 (2026-12-08): a record may choose its own time, `POST_TIME_MIN` to `POST_TIME_MAX` inclusive, on this grid. */
+export const POST_TIME_MIN = "08:00";
+export const POST_TIME_MAX = "21:00";
+export const POST_TIME_STEP_MIN = 15;
 export const PUBLISH_WINDOW_MIN = 90;
 /** P6 (2026-11-25): the record PR is open at least this long before the post. */
 export const VETO_WINDOW_H = 20;
@@ -265,9 +269,23 @@ export function isPostDay(date: string): boolean {
   return (POST_DAYS as readonly string[]).includes(weekdayOfDate(date));
 }
 
-/** PST-09: the time is `POST_TIME`. */
-export function isPostTime(time: string, postTime: string = POST_TIME): boolean {
-  return time === postTime;
+const toMinutes = (time: string): number => {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return hour * 60 + minute;
+};
+
+/**
+ * PST-09, P15: the time is `HH:MM` from `POST_TIME_MIN` to `POST_TIME_MAX` inclusive, in steps of
+ * `POST_TIME_STEP_MIN` minutes. `POST_TIME` (19:00) is on the grid.
+ */
+export function isAllowedPostTime(time: string): boolean {
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return false;
+  const minutes = toMinutes(time);
+  return (
+    minutes >= toMinutes(POST_TIME_MIN) &&
+    minutes <= toMinutes(POST_TIME_MAX) &&
+    (minutes - toMinutes(POST_TIME_MIN)) % POST_TIME_STEP_MIN === 0
+  );
 }
 
 type Slot = { date: string; time: string; timezone: string };
@@ -305,7 +323,7 @@ export const POST_FAILURE_CODES = [
   "date-taken",
   "empty-field",
   "link",
-  "post-time",
+  "time-slot",
   "past",
   "asset-missing",
   "asset-sha256",
@@ -342,8 +360,6 @@ export interface ValidateRecordContext {
    */
   existingDates?: readonly string[];
   now: Date;
-  /** Defaults to `POST_TIME`. */
-  postTime?: string;
   /** PST-10 repeats the validation without this check. Default true. */
   checkPast?: boolean;
   /** Omitted: the asset checks are not run (they need the network and `ffprobe`). */
@@ -424,8 +440,13 @@ export function validateRecord(input: unknown, context: ValidateRecordContext): 
 
   // P11 (2026-11-27): a record may be on any day. P13 (2026-12-03): POST_DAYS is every day; it
   // sets the days of the backup crons (`cronLines`) checked by PST-23.
-  const postTime = context.postTime ?? POST_TIME;
-  if (!isPostTime(record.time, postTime)) fail("post-time", `time must be ${postTime}`);
+  // P15 (2026-12-08): the record chooses its time; the cron time `POST_TIME` is only the default.
+  if (!isAllowedPostTime(record.time)) {
+    fail(
+      "time-slot",
+      `time must be ${POST_TIME_MIN} to ${POST_TIME_MAX} in ${POST_TIME_STEP_MIN}-minute steps`,
+    );
+  }
   if (
     (context.checkPast ?? true) &&
     slotInstant(record.date, record.time, record.timezone).getTime() <= context.now.getTime()

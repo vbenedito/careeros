@@ -186,3 +186,26 @@ describe("PST-35 auto-merge decision", () => {
     expect(() => mergeCommitMessage("12x")).toThrow();
   });
 });
+
+describe("PST-35 P15 a record at its own time", () => {
+  // 12:00 São Paulo on 2026-11-26 is 15:00 UTC; the lead of 2 h opens the merge at 10:00 (13:00 UTC).
+  const NOON = new Date("2026-11-26T15:00:00Z");
+  const noon = (over: Partial<AutoMergeInput> = {}) => ({
+    postInstant: NOON,
+    prOpenedAt: new Date("2026-11-25T18:00:00Z"),
+    ...over,
+  });
+  it("PST-35 P15 a 12:00 record is not merged before 10:00 and is merged from 10:00", () => {
+    expect(reasons(noon({ now: new Date("2026-11-26T12:59:59Z") }))).toContain("too-early");
+    expect(reasons(noon({ now: new Date("2026-11-26T13:00:00Z") }))).toEqual([]);
+    expect(reasons(noon({ now: new Date("2026-11-26T14:59:59Z") }))).toEqual([]);
+    expect(reasons(noon({ now: new Date("2026-11-26T15:00:00Z") }))).toContain("post-time-passed");
+  });
+  it("PST-35 P15 the 20 h veto window is measured from 12:00", () => {
+    const now = new Date("2026-11-26T13:30:00Z");
+    expect(reasons(noon({ now, prOpenedAt: new Date("2026-11-25T19:00:00Z") }))).toEqual([]);
+    expect(reasons(noon({ now, prOpenedAt: new Date("2026-11-25T19:00:01Z") }))).toContain(
+      "opened-too-late",
+    );
+  });
+});
