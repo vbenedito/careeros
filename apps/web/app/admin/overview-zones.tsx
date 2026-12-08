@@ -19,7 +19,7 @@ function OpenThePost({ item }: { item: TodayItem }) {
       href={item.url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Open ${item.title} on ${item.name} (opens in a new tab)`}
+      aria-label={`Open the post: ${item.title} on ${item.name} (opens in a new tab)`}
       className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       Open the post
@@ -81,10 +81,7 @@ export function PipelineZone({ view, note }: { view?: OverviewView; note: string
             ))}
           </dl>
           {view.unknownCount > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {view.unknownCount} network {view.unknownCount === 1 ? "post has" : "posts have"} an
-              unknown status and {view.unknownCount === 1 ? "is" : "are"} not counted.
-            </p>
+            <p className="text-sm text-muted-foreground">{unknownSentence(view.unknownCount)}</p>
           ) : null}
         </>
       )}
@@ -147,4 +144,9 @@ export function PerformanceZone() {
       data-testid="overview-performance"
     />
   );
+}
+
+/** One string, so the server HTML has no comment nodes inside the sentence. */
+function unknownSentence(n: number): string {
+  return `${n} network ${n === 1 ? "post has" : "posts have"} an unknown status and ${n === 1 ? "is" : "are"} not counted.`;
 }

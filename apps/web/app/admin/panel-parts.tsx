@@ -18,7 +18,7 @@ export const TR = "border-b border-border last:border-b-0";
 export function Unavailable({ what, note }: { what: string; note: string | null }) {
   return (
     <p className="text-sm" role="status">
-      {what} unavailable{note === null ? "" : ` (${note})`}
+      {`${what} unavailable${note === null ? "" : ` (${note})`}`}
     </p>
   );
 }

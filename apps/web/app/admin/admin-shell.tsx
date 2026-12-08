@@ -12,7 +12,7 @@ export function AdminShell({ title, children }: { title: string; children: React
       <PageHeader title={title} />
       <main className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-4 p-4 md:p-6">
         <p className="text-sm text-muted-foreground">
-          GitHub data is up to {GITHUB_CACHE_S / 60} minutes old.
+          {`GitHub data is up to ${GITHUB_CACHE_S / 60} minutes old.`}
         </p>
         {children}
       </main>
