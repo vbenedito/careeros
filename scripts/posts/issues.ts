@@ -178,3 +178,24 @@ export function tiktokSecretAlertBody(): string {
     "Next step: check that OPS_SECRETS_PAT is valid (Secrets read and write on this repository), then authorize TikTok again by hand (scope video.publish) and replace the secret TIKTOK_REFRESH_TOKEN.",
   ].join("\n");
 }
+
+/** PST-24: the one short comment of an alert that closes by itself (no token, URL or body). */
+export const fixedComment = (what: string, now: Date): string =>
+  `Fixed: ${what}. Closed by the pipeline on ${now.toISOString().slice(0, 10)}.`;
+
+/**
+ * PST-24: closes the open issue with exactly this title and label, with a comment first. Only an
+ * open issue is touched: a closed one is never reopened or commented. Returns whether it closed one.
+ */
+export async function closeIssue(
+  gh: GitHubApi,
+  input: { title: string; label: IssueKind; comment: string },
+): Promise<boolean> {
+  const issue = (await gh.listOpenIssues()).find(
+    (i) => i.title === input.title && i.labels.includes(input.label),
+  );
+  if (!issue) return false;
+  await gh.createComment(issue.number, input.comment);
+  await gh.updateIssue(issue.number, { state: "closed" });
+  return true;
+}

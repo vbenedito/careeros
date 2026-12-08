@@ -33,10 +33,12 @@ import { checkHold, HOLD_LABEL } from "./hold.ts";
 import { ContainerFailedError, type InstagramApi, instagramCaption } from "./instagram.ts";
 import {
   alertBody,
+  closeIssue,
   describeSlot,
   type EnsureIssue,
   ensureIssue,
   findOpenIssue,
+  fixedComment,
   issueTitle,
   notMergedTitle,
   tiktokReminderBody,
@@ -383,6 +385,10 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
     }
   }
   await alertNotMerged(d, report, say);
+  await closePublishedNotMerged(
+    d,
+    parsed.flatMap((p) => (p.record ? [p.record] : [])),
+  );
   return report;
 }
 
@@ -455,6 +461,22 @@ async function reconcile(
     }
   }
   return ensured;
+}
+
+/** PST-24 (d): the "record not merged" alert of a record that is published now closes. */
+async function closePublishedNotMerged(d: ResolvedDeps, records: PostRecord[]): Promise<void> {
+  if (d.dryRun) return;
+  const oldest = d.now.getTime() - 7 * 86_400_000;
+  for (const record of records) {
+    if (slotInstant(record.date, record.time, record.timezone).getTime() < oldest) continue;
+    const state = await d.store.read(recordStem(record));
+    if (!Object.values(state?.platforms ?? {}).some((p) => p?.status === "published")) continue;
+    await closeIssue(d.gh, {
+      title: notMergedTitle(recordStem(record)),
+      label: "post-alert",
+      comment: fixedComment("the record is published", d.now),
+    });
+  }
 }
 
 /** T16: a record PR still open at post time gets one `post-alert` "record not merged". */
@@ -814,6 +836,12 @@ class PlatformRun {
       "published",
     );
     this.#log("published");
+    // PST-24 (a): the failed-upload alert of this platform closes after the success.
+    await closeIssue(this.#d.gh, {
+      title: issueTitle("post-alert", this.#stem, this.#j.platform),
+      label: "post-alert",
+      comment: fixedComment(`the ${this.#j.platform} post is published`, this.#d.clock()),
+    });
     if (tiktok) {
       if (url === null) this.#log("private post, make it public in the app (reminder issue)");
       return;
