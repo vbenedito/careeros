@@ -709,11 +709,13 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
       "Run id: 31",
       "Run id: 32",
     ]);
-    expect(store.commits).toEqual(["chore(posts-state): daily steps done"]);
-    expect(JSON.parse(store.tokensText ?? "{}").steps_on).toMatchObject({
-      "missed-slots": "2026-11-26",
-      trust: "2026-11-26",
-    });
+    expect(store.commits).toEqual([
+      "chore(posts-state): reminder issues",
+      "chore(posts-state): daily steps done",
+    ]);
+    const marks = JSON.parse(store.tokensText ?? "{}").steps_on;
+    expect(marks).toMatchObject({ "missed-slots": "2026-11-26", trust: "2026-11-26" });
+    expect(marks["unmerged-records"]).toBeUndefined(); // the publish job has no statuses: read
     expect(ig.calls).toEqual([]);
     expect(yt.calls).toEqual([]);
 
@@ -726,9 +728,10 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
     expect(store.tokensText).toBe(tokens);
 
     // No token, signed URL, session URI or URL in the output, the issues or the state files.
-    expect(printed.join("\n")).not.toMatch(/https?:\/\//);
+    const shown = printed.filter((l) => !l.startsWith("::add-mask::")).join("\n"); // masked first
+    expect(shown).not.toMatch(/https?:\/\//);
     for (const secret of Object.values(SECRETS)) {
-      expect(printed.join("\n")).not.toContain(secret);
+      expect(shown).not.toContain(secret);
       for (const issue of gh.issues) expect(issue.body).not.toContain(secret);
       expect(store.tokensText ?? "").not.toContain(secret);
     }
@@ -797,7 +800,9 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
       `Post reminder: ${STEM} (instagram)`,
       `Post reminder: ${STEM} (youtube)`,
     ]);
-    expect(await store.read(STEM)).toBeNull();
+    const state = must(await store.read(STEM));
+    expect(state.platforms.instagram?.status).toBe("queued"); // not skipped: the owner posts by hand
+    expect(state.platforms.instagram?.issue).toBe(must(gh.issues[0]).number);
     expect(gh.alertIssues()).toEqual([]);
     expect(ig.calls).toEqual([]);
     const writes = gh.writes.length;
@@ -811,6 +816,41 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
     const writes = gh.writes.length;
     await run(10, {}, record);
     expect(gh.writes).toHaveLength(writes);
+  });
+});
+
+describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
+  it("PST-17 a due ai_label run searches for each reminder once (the reconcile ensured it), and the next run not at all", async () => {
+    let searches = 0;
+    const find = gh.findIssueByTitle.bind(gh);
+    gh.findIssueByTitle = async (...args) => {
+      searches++;
+      return find(...args);
+    };
+    const record = makeRecord({ ai_label: true });
+    await run(5, {}, record);
+    expect(searches).toBe(2); // instagram and youtube, once each
+    await run(10, {}, record);
+    expect(searches).toBe(2);
+  });
+  it("PST-17 PST-10 no reminder for a record that fails the approval check", async () => {
+    gh.pulls = [];
+    await run(-60, {}, makeRecord({ ai_label: true }));
+    expect(gh.issues).toEqual([]);
+    expect(await store.read(STEM)).toBeNull();
+  });
+  it("PST-17 PST-10 an open reminder is closed with a comment when the record fails the approval check", async () => {
+    gh.issues.push({
+      number: 7,
+      state: "open",
+      title: `Post reminder: ${STEM} (instagram)`,
+      body: "x",
+      labels: ["post-reminder"],
+    });
+    gh.pulls = [];
+    await run(-60, {}, makeRecord({ ai_label: true }));
+    expect(must(gh.issues.find((i) => i.number === 7)).state).toBe("closed");
+    expect(gh.comments).toHaveLength(1);
   });
 });
 

@@ -23,8 +23,8 @@ import {
   cancelledRuns,
   type DailySecrets,
   makeRaise,
-  missingReminders,
   parseRecords,
+  type Rec,
   runDaily,
 } from "./daily.ts";
 import type { GitHubApi } from "./github.ts";
@@ -167,6 +167,106 @@ export async function ensureReminder(
   });
 }
 
+export interface ReminderDeps {
+  gh: GitHubApi;
+  store: StateStore;
+  probe: VideoProbe;
+  approverLogin: string | null;
+  now: Date;
+  postTime: string;
+  dryRun: boolean;
+  out: Out;
+}
+
+/** The set key of a reminder that was ensured in this run. */
+export const reminderKey = (stem: string, platform: PostPlatform): string => `${stem}:${platform}`;
+
+/**
+ * PST-11, PST-15, PST-17: opens the reminder issue of every platform in reminder mode that has
+ * none, only for a record that passes the PST-10 approval check and the PST-09 validation. A
+ * reminder that exists while the record fails them is closed with a short comment. The number of
+ * an ensured reminder is kept in the platform's state `issue` (PST-07), so a later run neither
+ * searches nor verifies again. A platform that is published, skipped or failed needs none.
+ * Returns the ensured keys (`reminderKey`) and how many issues were opened.
+ */
+export async function reconcileReminders(
+  d: ReminderDeps,
+  records: readonly Rec[],
+  say: (line: string) => void,
+): Promise<{ ensured: Set<string>; opened: number }> {
+  const ensured = new Set<string>();
+  let opened = 0;
+  let wrote = false;
+  for (const { file, record, stem } of records) {
+    const platforms = reminderPlatforms(record);
+    if (platforms.length === 0) continue;
+    let state = (await d.store.read(stem)) ?? emptyState();
+    const todo: PostPlatform[] = [];
+    for (const platform of platforms) {
+      const status = effectiveStatus(record, state, platform);
+      if (status !== "ready" && status !== "queued") continue;
+      if (state.platforms[platform]?.issue) ensured.add(reminderKey(stem, platform));
+      else todo.push(platform);
+    }
+    if (todo.length === 0) continue;
+    if (d.dryRun) {
+      for (const platform of todo) say(`${stem} ${platform}: would ensure the reminder issue`);
+      continue;
+    }
+    const verdict = await verifyRecordForPublish(d.gh, {
+      recordPath: file.path,
+      recordText: file.text,
+      approverLogin: d.approverLogin,
+      existingSlugs: records.filter((r) => r.stem !== stem).map((r) => r.record.slug),
+      now: d.now,
+      postTime: d.postTime,
+      probe: d.probe,
+      out: d.out,
+      mask: (value) => mask(value, d.out),
+    });
+    for (const platform of todo) {
+      if (!verdict.ok) {
+        say(`${stem} ${platform}: no reminder, ${verdict.reason}`);
+        await closeReminder(d.gh, stem, platform);
+        continue;
+      }
+      const issue = await ensureReminder(d.gh, record, stem, platform);
+      if (issue.created) {
+        say(`${stem} ${platform}: reminder issue opened`);
+        opened++;
+      }
+      const cur = state.platforms[platform] ?? blank();
+      state = {
+        ...state,
+        platforms: { ...state.platforms, [platform]: { ...cur, issue: issue.number } },
+      };
+      await d.store.write(stem, state);
+      wrote = true;
+      ensured.add(reminderKey(stem, platform));
+    }
+  }
+  if (wrote) await d.store.commitAndPush("chore(posts-state): reminder issues");
+  return { ensured, opened };
+}
+
+/** A reminder that is open while the record does not pass approval is closed with a comment. */
+export async function closeReminder(
+  gh: GitHubApi,
+  stem: string,
+  platform: PostPlatform,
+): Promise<void> {
+  const issue = await gh.findIssueByTitle(
+    issueTitle("post-reminder", stem, platform),
+    "post-reminder",
+  );
+  if (issue?.state !== "open") return;
+  await gh.createComment(
+    issue.number,
+    "The record does not pass the approval check now, so this reminder is closed. Nothing is posted for it.",
+  );
+  await gh.updateIssue(issue.number, { state: "closed" });
+}
+
 /** PST-16: the "make it public" reminder, opened once per post (a closed one is not opened again). */
 export async function ensureTiktokReminder(
   gh: GitHubApi,
@@ -217,7 +317,7 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
     return { file, record: result.success ? result.data : null };
   });
   const slugs = parsed.flatMap((p) => (p.record ? [p.record.slug] : []));
-  await reconcile(d, say);
+  const ensured = await reconcile(d, say);
 
   for (const { file, record } of parsed.sort((a, b) => a.file.path.localeCompare(b.file.path))) {
     if (!record) {
@@ -235,6 +335,7 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
         platform,
         slot,
         existingSlugs: slugs.filter((s) => s !== record.slug),
+        ensured,
       });
       try {
         await run.handle();
@@ -263,11 +364,20 @@ export async function runScheduler(deps: SchedulerDeps): Promise<SchedulerReport
  * An error is logged with the HTTP status and code only and does not stop the publish work; a
  * rejected state push does (and alerts).
  */
-async function reconcile(d: ResolvedDeps, say: (line: string) => void): Promise<void> {
+async function reconcile(
+  d: ResolvedDeps,
+  say: (line: string) => void,
+): Promise<ReadonlySet<string>> {
   const records = parseRecords(d.files, () => undefined);
   const raise = makeRaise(d, say, () => undefined);
+  let ensured: ReadonlySet<string> = new Set();
   const steps: [string, () => Promise<unknown>][] = [
-    ["reminders", () => missingReminders(d, records, say)],
+    [
+      "reminders",
+      async () => {
+        ensured = (await reconcileReminders(d, records, say)).ensured;
+      },
+    ],
     ["cancelled-runs", () => cancelledRuns(d, say, raise)],
   ];
   const daily = d.daily;
@@ -281,6 +391,8 @@ async function reconcile(d: ResolvedDeps, say: (line: string) => void): Promise<
           instagram: d.instagram,
           youtube: d.youtube,
           tiktok: d.tiktok,
+          probe: d.probe,
+          approverLogin: d.approverLogin,
           fetch: daily.fetch,
           files: d.files,
           workflowText: daily.workflowText,
@@ -289,7 +401,7 @@ async function reconcile(d: ResolvedDeps, say: (line: string) => void): Promise<
           secrets: daily.secrets,
           dryRun: d.dryRun,
           out: d.out,
-          reconciled: true,
+          fromScheduler: true,
         }),
     ]);
   }
@@ -315,6 +427,7 @@ async function reconcile(d: ResolvedDeps, say: (line: string) => void): Promise<
       );
     }
   }
+  return ensured;
 }
 
 /** T16: a record PR still open at post time gets one `post-alert` "record not merged". */
@@ -356,6 +469,8 @@ interface PlatformJob {
   platform: PostPlatform;
   slot: "due" | "missed";
   existingSlugs: readonly string[];
+  /** Reminders already ensured by this run's reconcile (`reminderKey`). */
+  ensured: ReadonlySet<string>;
 }
 
 class PlatformRun {
@@ -428,8 +543,12 @@ class PlatformRun {
     this.#state = (await this.#d.store.read(this.#stem)) ?? emptyState();
     const cur = this.#cur;
     const status = effectiveStatus(record, this.#state, platform);
+    // An ai_label platform is `queued` only to hold its reminder issue number (PST-15).
     const deadYoutube =
-      platform === "youtube" && cur?.status === "queued" && cur.platform_id === null;
+      platform === "youtube" &&
+      !record.ai_label &&
+      cur?.status === "queued" &&
+      cur.platform_id === null;
 
     let retry = false;
     if (status === "failed" || deadYoutube) {
@@ -571,6 +690,7 @@ class PlatformRun {
         what: `${verdict.reason}${codes ? ` (${codes})` : ""}. Nothing was published.`,
         next: "Fix the record through a new merged PR for a new slot.",
       });
+      if (record.ai_label) await closeReminder(this.#d.gh, this.#stem, platform);
       await this.#commit(
         {
           ...(cur ?? blank()),
@@ -587,7 +707,10 @@ class PlatformRun {
       // PST-15: no automatic post when the platform API has no AI-label field.
       this.#log("ai_label is true, reminder issue instead of an automatic post");
       if (this.#d.dryRun) return;
-      await ensureReminder(this.#d.gh, record, this.#stem, platform);
+      // The reconcile of this run (or an earlier one) already ensured it: no second search.
+      if (!this.#j.ensured.has(reminderKey(this.#stem, platform)) && !cur?.issue) {
+        await ensureReminder(this.#d.gh, record, this.#stem, platform);
+      }
       return;
     }
 

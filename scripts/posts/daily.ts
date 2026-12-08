@@ -21,6 +21,7 @@ import {
   slotState,
   TIKTOK_TOKEN_WARN_DAYS,
 } from "../../packages/shared/src/posts.ts";
+import type { VideoProbe } from "./approval.ts";
 import { runAutoMerge } from "./automerge-run.ts";
 import type { GitHubApi } from "./github.ts";
 import type { InstagramApi } from "./instagram.ts";
@@ -38,10 +39,9 @@ import {
   AUTOMATIC_PLATFORMS,
   blank,
   closeTiktokReminder,
-  ensureReminder,
   ensureTiktokReminder,
   type RecordFile,
-  reminderPlatforms,
+  reconcileReminders,
 } from "./scheduler.ts";
 import { SecretWriteError } from "./secrets.ts";
 import { emptyState, StatePushError, type StateStore } from "./state.ts";
@@ -91,6 +91,9 @@ export interface DailyDeps {
   tiktok: TiktokApi;
   /** Plain fetch for the token checks (stubbed in tests). */
   fetch: FetchLike;
+  /** The PST-09 video probe and the approver login, for the reminder check (PST-17). */
+  probe: VideoProbe;
+  approverLogin: string | null;
   files: readonly RecordFile[];
   /** Text of `.github/workflows/posts-publish.yml` in the ops checkout, or null. */
   workflowText: string | null;
@@ -100,10 +103,12 @@ export interface DailyDeps {
   dryRun: boolean;
   out: Out;
   /**
-   * True when the caller (the scheduler, PST-11) already ran the always-on reconcile steps
-   * (cancelled runs, missing reminders) in this run, so they are not repeated.
+   * True for the pass inside a scheduler run (PST-11): the caller already ran the always-on
+   * reconcile steps (cancelled runs, missing reminders), only steps not marked today run, and
+   * the unmerged-records step is left out (the publish job has no `statuses: read`). The daily
+   * job itself runs every step, except a token check that is marked today.
    */
-  reconciled?: boolean;
+  fromScheduler?: boolean;
 }
 
 export interface DailyReport {
@@ -191,9 +196,10 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
     report.opened++;
   });
 
-  // PST-11: the daily steps run once a day, whoever runs first (this job or a scheduler run).
-  // Each once-a-day step has its own marker (a step name and a date), so a step skipped for a
-  // missing secret in this job is left for the job that has the secret.
+  // PST-11: a step that succeeded is marked with today's date (a step name and a date). The
+  // scheduler's pass runs only unmarked steps; the daily job runs every step, except a token
+  // check that is marked (no second token refresh a day). A step that errors, or is skipped for
+  // a missing secret, stays unmarked.
   const today = dailyDate(d.now);
   const marks: Marks = { today, done: new Set(), ran: new Set() };
   if (!d.dryRun) {
@@ -202,13 +208,13 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
   }
 
   // Always (idempotent, cheap): the reconcile of PST-11. Then the once-a-day steps (PST-23).
-  const steps: [string, () => Promise<void>][] = d.reconciled
+  const steps: [string, () => Promise<void>][] = d.fromScheduler
     ? []
     : [
         [
           "reminders",
           async () => {
-            report.opened += await missingReminders(d, records, say);
+            report.opened += (await reconcileReminders(d, records, say)).opened;
           },
         ],
         ["cancelled-runs", () => cancelledRuns(d, say, raise)],
@@ -219,20 +225,21 @@ export async function runDaily(deps: DailyDeps): Promise<DailyReport> {
     ["trust", () => trustChecks(d, say, raise)],
     ["verification", () => verification(d, records, say, raise)],
     ["tiktok-status", () => tiktokStatus(d, records, report, say)],
-    ["unmerged-records", () => unmerged(d, say)],
   ];
+  if (!d.fromScheduler) once.push(["unmerged-records", () => unmerged(d, say)]);
   if (!TOKEN_STEPS.every((k) => marks.done.has(k))) {
     steps.push(["tokens", () => tokenChecks(d, report, say, raise, marks)]);
   }
   for (const step of once) {
-    if (marks.done.has(step[0])) say(`${step[0]}: already ran today`);
+    if (d.fromScheduler && marks.done.has(step[0])) say(`${step[0]}: already ran today`);
     else steps.push(step);
   }
   if (!d.dryRun) steps.push(["daily-marker", () => markDailyDone(d, marks)]);
   for (const [name, run] of steps) {
-    if (once.some(([n]) => n === name)) marks.ran.add(name); // an error counts as run
+    const errorsBefore = report.errors;
     try {
       await run();
+      if (once.some(([n]) => n === name) && report.errors === errorsBefore) marks.ran.add(name);
     } catch (error) {
       if (error instanceof StatePushError) {
         say(`${name}: state push failed, run stopped`);
@@ -302,7 +309,6 @@ async function tokenChecks(
   if (marks.done.has("tokens:instagram")) {
     say("tokens: Instagram already checked today");
   } else if (s.igAccessToken && s.metaAppId && s.metaAppSecret) {
-    marks.ran.add("tokens:instagram");
     const v = await checkInstagramToken({
       fetch: d.fetch,
       accessToken: s.igAccessToken,
@@ -316,6 +322,7 @@ async function tokenChecks(
       say("tokens: the Instagram token could not be checked now");
       report.errors++;
     } else {
+      marks.ran.add("tokens:instagram");
       tokens.instagram = { ok: v.problems.length === 0, expires_on: v.expiresOn };
       say(`tokens: Instagram ${v.problems.length === 0 ? "ok" : "needs attention"}`);
       if (v.problems.length > 0) {
@@ -339,7 +346,6 @@ async function tokenChecks(
   if (marks.done.has("tokens:youtube")) {
     say("tokens: YouTube already checked today");
   } else if (s.ytClientId && s.ytClientSecret && s.ytRefreshToken) {
-    marks.ran.add("tokens:youtube");
     const v = await checkYoutubeToken({
       fetch: d.fetch,
       clientId: s.ytClientId,
@@ -351,6 +357,7 @@ async function tokenChecks(
       say("tokens: the YouTube token could not be checked now");
       report.errors++;
     } else {
+      marks.ran.add("tokens:youtube");
       tokens.youtube = { ok: v.problems.length === 0 };
       say(`tokens: YouTube ${v.problems.length === 0 ? "ok" : "needs attention"}`);
       if (v.problems.length > 0) {
@@ -374,7 +381,6 @@ async function tokenChecks(
   if (marks.done.has("tokens:tiktok")) {
     say("tokens: TikTok already checked today");
   } else if (s.tiktokClientKey && s.tiktokClientSecret && s.tiktokRefreshToken) {
-    marks.ran.add("tokens:tiktok");
     try {
       const session = await d.tiktok.session();
       const problems: string[] = [];
@@ -393,6 +399,7 @@ async function tokenChecks(
           `The TikTok refresh token expires on ${expiry.toISOString().slice(0, 10)}, less than ${TIKTOK_TOKEN_WARN_DAYS} days away.`,
         );
       }
+      marks.ran.add("tokens:tiktok");
       tokens.tiktok = {
         ok: problems.length === 0,
         expires_on: expiry?.toISOString().slice(0, 10) ?? null,
@@ -425,6 +432,7 @@ async function tokenChecks(
         const problems = [
           `The TikTok refresh was refused (http_status=${error.http_status}, code=${error.code ?? "none"}).`,
         ];
+        marks.ran.add("tokens:tiktok"); // a refusal is a verdict
         tokens.tiktok = { ok: false, expires_on: tokens.tiktok?.expires_on ?? null };
         say("tokens: TikTok needs attention");
         await alertFor(
@@ -449,7 +457,6 @@ async function tokenChecks(
   if (marks.done.has("tokens:ops_pat")) {
     say("tokens: OPS_SECRETS_PAT already checked today");
   } else if (s.opsPat) {
-    marks.ran.add("tokens:ops_pat");
     const v = await checkOpsPat({
       fetch: d.fetch,
       token: s.opsPat,
@@ -462,6 +469,7 @@ async function tokenChecks(
       say("tokens: OPS_SECRETS_PAT could not be checked now");
       report.errors++;
     } else {
+      marks.ran.add("tokens:ops_pat");
       tokens.ops_pat = { expires_on: v.expiresOn };
       say(`tokens: OPS_SECRETS_PAT ${v.problems.length === 0 ? "ok" : "needs attention"}`);
       if (v.problems.length > 0) {
@@ -767,46 +775,21 @@ export async function cancelledRuns(
   say("runs: checked");
 }
 
-// --- f2. missing reminders (PST-11, PST-15, PST-17) --------------------------------------------
-
-/**
- * Opens the reminder issue of every platform in reminder mode that has none (one per stem and
- * platform, PST-24; a closed one is not opened again). A platform that is already published,
- * skipped or failed needs none. Today only the PST-15 `ai_label` fallback is in reminder mode.
- */
-export async function missingReminders(
-  d: Pick<DailyDeps, "gh" | "store" | "dryRun">,
-  records: readonly Rec[],
-  say: Say,
-): Promise<number> {
-  let opened = 0;
-  for (const { record, stem } of records) {
-    const platforms = reminderPlatforms(record);
-    if (platforms.length === 0) continue;
-    const state = await d.store.read(stem);
-    for (const platform of platforms) {
-      const status = effectiveStatus(record, state, platform);
-      if (status !== "ready" && status !== "queued") continue;
-      if (d.dryRun) {
-        say(`${stem} ${platform}: would ensure the reminder issue`);
-        continue;
-      }
-      if ((await ensureReminder(d.gh, record, stem, platform)).created) {
-        say(`${stem} ${platform}: reminder issue opened`);
-        opened++;
-      }
-    }
-  }
-  return opened;
-}
-
 /** PST-11: records the steps that ran in this pass for today (names and a date, no value). */
 async function markDailyDone(d: DailyDeps, marks: Marks): Promise<void> {
   if (marks.ran.size === 0) return;
-  const previous = await d.store.readTokens().catch(() => null);
+  let previous: PostTokens | null;
+  try {
+    previous = await d.store.readTokens();
+  } catch {
+    // An unreadable tokens file is left as it is: no marker, no rewrite (the steps run again).
+    throw new Error("tokens.json cannot be read, the daily marker was not written");
+  }
   const base: PostTokens = previous ?? { schema: 1, checked_on: d.now.toISOString().slice(0, 10) };
   const steps_on: Record<string, string> = {};
   for (const name of [...marks.done, ...marks.ran]) steps_on[name] = marks.today;
+  const same = JSON.stringify(previous?.steps_on ?? {}) === JSON.stringify(steps_on);
+  if (same) return;
   await d.store.writeTokens({ ...base, steps_on });
   await d.store.commitAndPush("chore(posts-state): daily steps done");
 }
