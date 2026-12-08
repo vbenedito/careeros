@@ -10,6 +10,8 @@ Amended 2026-11-21 (#252, product owner: mockup approved, defaults taken): the p
 
 Amended 2026-11-28 (#260, product owner: "organize the posts on the admin page"): new ADM-21, a read-only **Posts** section with every post and the link to the live post per network. A9 and §4 change: scheduled and posted posts are now in scope; views and link clicks stay out (they come with the day-7 numbers, PST-27). Source: the post records and state files of the posts pipeline (PST-04, PST-07, PST-26), read like the ledger.
 
+Amended 2026-12-08 (#338, product owner R6, [redesign spec](../redesign/00-redesign.md)): ADM-04 allows two writes from the Posts tab (save edits to an open record PR, add `hold`) with a separate write token; ADM-08 adds Pull requests: read and Commit statuses: read to the read token; §4 follows. The page layout moves to tabs (RDS-30).
+
 ## 1. Objective
 
 Give the product owner one private page that shows how the project is built: what each Claude session and agent did, what it cost in tokens, how many review rounds it needed, where v1 stands, which docs agents read, and how the parts connect. It must be **secure** and **cost little** to build and to run (A8).
@@ -49,7 +51,7 @@ Only the product owner sees it. For everyone else the page does not exist (404).
 - **ADM-01** A table `admins (user_id uuid primary key references auth.users on delete cascade, created_at timestamptz not null default now())`. RLS is on. The only policy lets a signed-in user **select their own row**. No role gets insert, update or delete grants; rows are added only by the project owner in the SQL editor. No user id is ever in the repository.
 - **ADM-02** Every request under `ADMIN_PATH` is checked **on the server**, before any data is read: the user is signed in (`getClaims()`, AUTH-02) **and** has a row in `admins`, read with the user's own session (no secret key). Otherwise the answer is the normal **404** page: the same status, the same "Page not found" content and `noindex` as for an unknown path, and the same response for a signed-out visitor and a signed-in non-admin (exact HTML equality with an unmatched path is not required): no redirect to sign-in, no "forbidden", no different timing on purpose.
 - **ADM-03** The admin pages carry `noindex` and are not in the sitemap. They are not linked from the sidebar or anywhere else; the product owner opens the address directly.
-- **ADM-04** The admin pages only **read**. They offer no action that writes to the database, GitHub or Vercel.
+- **ADM-04** The admin pages only **read**. They offer no action that writes to the database, GitHub or Vercel. *(Amended 2026-12-08, #338, product owner R6: except the two post actions of [RDS-52 and RDS-54](../redesign/00-redesign.md): save edits to an open record PR in `careeros-ops` and add the label `hold`, with their own server-only token `OPS_POSTS_WRITE_TOKEN` (RDS-51). No other write to the database, GitHub or Vercel; never to `main` of `careeros-ops`, no merge, no comment.)*
 
 **Ledger (data source)**
 
@@ -84,7 +86,7 @@ Only the product owner sees it. For everyone else the page does not exist (404).
 
   `model`: `haiku` | `sonnet` | `opus`. `work`: `author` | `review` | `fix` | `other`. `kind`: `code` | `ideas` | `docs` | `marketing` | `video` | `post`. `issue`, `pr`, `minutes`, `findings` may be `null`. `skills` lists the skills the agent used (the `Skills used: …` line of its report; empty when none). `main.measure`: `estimate` | `measured` (from `/explain-usage`); `main.tokens` may be `null` (not measured). Sub-agent `tokens` are the exact numbers each agent reported. `findings` is the number of HIGH and MEDIUM findings a **review** reported in its first round.
 - **ADM-07** The ledger holds no secrets, tokens, emails, URLs of private documents or user data. Names are spec IDs, issue and PR numbers, repo paths and skill names only.
-- **ADM-08** The server reads the ledger through the GitHub REST API with a **fine-grained token that has read-only Contents access to `LEDGER_REPO` only**, from the server-only variable `OPS_LEDGER_TOKEN` (never `NEXT_PUBLIC_`, never logged, never sent to the browser, SEC-07). One tree listing per `GITHUB_CACHE_S`; each file is fetched once by its blob SHA and then served from the cache, because files never change (ADM-05). When the variable is missing or GitHub fails, the page still renders and says "Ledger unavailable" with the HTTP status only. In CI only, `OPS_GITHUB_API_STUB` (loopback `http://127.0.0.1:<port>`, needs `CI`, ignored on Vercel, a production build fails if it is set) points these reads at a local stub with invented data (TEST-01, #232). *(#252)* The same token and the same stub also serve the workflow-run reads of ADM-18: they read public data of `PUBLIC_REPO` and need no permission beyond the ones above (to be confirmed with the real token in the build PR; GitHub may ask for "Actions: read"; a 403 there means ADM-18 falls back to the unauthenticated public read, see ADM-16).
+- **ADM-08** The server reads the ledger through the GitHub REST API with a **fine-grained token that has read-only Contents access to `LEDGER_REPO` only**, from the server-only variable `OPS_LEDGER_TOKEN` (never `NEXT_PUBLIC_`, never logged, never sent to the browser, SEC-07). One tree listing per `GITHUB_CACHE_S`; each file is fetched once by its blob SHA and then served from the cache, because files never change (ADM-05). When the variable is missing or GitHub fails, the page still renders and says "Ledger unavailable" with the HTTP status only. In CI only, `OPS_GITHUB_API_STUB` (loopback `http://127.0.0.1:<port>`, needs `CI`, ignored on Vercel, a production build fails if it is set) points these reads at a local stub with invented data (TEST-01, #232). *(#252)* The same token and the same stub also serve the workflow-run reads of ADM-18: they read public data of `PUBLIC_REPO` and need no permission beyond the ones above (to be confirmed with the real token in the build PR; GitHub may ask for "Actions: read"; a 403 there means ADM-18 falls back to the unauthenticated public read, see ADM-16). *(Amended 2026-12-08, #338: the same token also gets **Pull requests: read** and **Commit statuses: read** on `careeros-ops` only, to list open record PRs, their labels and `posts/check` (RDS-41). It stays read-only.)*
 
 **Panels**
 
@@ -120,7 +122,7 @@ Only the product owner sees it. For everyone else the page does not exist (404).
 
 ## 4. Out of scope
 
-Social media numbers (A9: views, link clicks; the list of posts is in scope, ADM-21), live service status (a probe of production; ADM-18 only shows the last result of a workflow run), editing anything from the page, more than one admin role, an admin link in the sidebar.
+Social media numbers (A9: views, link clicks; the list of posts is in scope, ADM-21), live service status (a probe of production; ADM-18 only shows the last result of a workflow run), editing anything from the page *(2026-12-08, #338: except posts, RDS-50..56)*, more than one admin role, an admin link in the sidebar.
 
 ## 5. Acceptance criteria
 
