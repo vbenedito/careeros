@@ -139,6 +139,20 @@ const run = (
     ...over,
   });
 
+const DAILY_STEPS = [
+  "cron-coverage",
+  "missed-slots",
+  "tiktok-status",
+  "tokens:instagram",
+  "tokens:youtube",
+  "trust",
+  "unmerged-records",
+  "verification",
+];
+/** Every step that ran with the secrets of `run()` (no TikTok and no PAT secret there). */
+const ALL_STEPS_ON = Object.fromEntries(DAILY_STEPS.map((k) => [k, "2026-11-27"]));
+const stepsOn = (): Record<string, string> => JSON.parse(store.tokensText ?? "{}").steps_on ?? {};
+
 const titles = (): string[] => gh.issues.map((i) => i.title);
 const published = (iso: string) => ({
   status: "published" as const,
@@ -162,7 +176,7 @@ describe("PST-22.1 Instagram token check", () => {
     expect(JSON.parse(store.tokensText ?? "{}")).toEqual({
       schema: 1,
       checked_on: "2026-11-27",
-      daily_on: "2026-11-27",
+      steps_on: ALL_STEPS_ON,
       instagram: { ok: true, expires_on: null },
       youtube: { ok: true },
     });
@@ -575,7 +589,7 @@ describe("PST-11 cancelled runs (acceptance 10)", () => {
 describe("PST-11 and PST-23 the once-a-day marker", () => {
   it("PST-11 PST-23 a second daily run on the same day does the daily steps no more; a new day does", async () => {
     await run();
-    expect(JSON.parse(store.tokensText ?? "{}").daily_on).toBe("2026-11-27");
+    expect(stepsOn()).toEqual(ALL_STEPS_ON);
     const commits = [...store.commits];
     const calls = net.calls.length;
     await run();
@@ -583,7 +597,21 @@ describe("PST-11 and PST-23 the once-a-day marker", () => {
     expect(net.calls).toHaveLength(calls);
     await run({ now: new Date(NOW.getTime() + DAY) });
     expect(net.calls.length).toBeGreaterThan(calls);
-    expect(JSON.parse(store.tokensText ?? "{}").daily_on).toBe("2026-11-28");
+    expect(Object.values(stepsOn())).toEqual(DAILY_STEPS.map(() => "2026-11-28"));
+  });
+  it("PST-11 a daily pass without META_APP_ID and META_APP_SECRET does not mark the Instagram check; a later pass with them does it, and YouTube is not refreshed twice", async () => {
+    const withoutMeta = { ...secretsAll(), metaAppId: undefined, metaAppSecret: undefined };
+    await run({ secrets: withoutMeta });
+    expect(stepsOn()["tokens:instagram"]).toBeUndefined();
+    expect(stepsOn()["tokens:youtube"]).toBe("2026-11-27");
+    expect(net.calls.some((c) => c.url.includes("debug_token"))).toBe(false);
+    const refreshes = (): number =>
+      net.calls.filter((c) => c.url === "https://oauth2.googleapis.com/token").length;
+    const before = refreshes();
+    await run(); // the real daily job, same day, with the secrets
+    expect(net.calls.some((c) => c.url.includes("debug_token"))).toBe(true);
+    expect(refreshes()).toBe(before);
+    expect(stepsOn()["tokens:instagram"]).toBe("2026-11-27");
   });
   it("PST-11 a daily run that is only a dry run leaves no marker", async () => {
     await run({ dryRun: true });

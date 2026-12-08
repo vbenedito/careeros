@@ -709,11 +709,11 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
       "Run id: 31",
       "Run id: 32",
     ]);
-    expect(store.commits).toEqual([
-      "chore(posts-state): token expiry dates",
-      "chore(posts-state): daily steps done",
-    ]);
-    expect(JSON.parse(store.tokensText ?? "{}").daily_on).toBe("2026-11-26");
+    expect(store.commits).toEqual(["chore(posts-state): daily steps done"]);
+    expect(JSON.parse(store.tokensText ?? "{}").steps_on).toMatchObject({
+      "missed-slots": "2026-11-26",
+      trust: "2026-11-26",
+    });
     expect(ig.calls).toEqual([]);
     expect(yt.calls).toEqual([]);
 
@@ -732,6 +732,36 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
       for (const issue of gh.issues) expect(issue.body).not.toContain(secret);
       expect(store.tokensText ?? "").not.toContain(secret);
     }
+  });
+  it("PST-11 repeated scheduler runs the same day refresh the YouTube token once, and the Instagram check without META secrets stays unmarked", async () => {
+    const urls: string[] = [];
+    const fetch = async (url: string): Promise<Response> => {
+      urls.push(url);
+      return url === "https://oauth2.googleapis.com/token"
+        ? Response.json({
+            access_token: "yt-access",
+            scope:
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+          })
+        : new Response("{}", { status: 200 });
+    };
+    const daily = {
+      ...dailyDeps(),
+      fetch,
+      secrets: {
+        igAccessToken: "ig-token",
+        ytClientId: "yt-id",
+        ytClientSecret: "yt-secret",
+        ytRefreshToken: "yt-refresh",
+      },
+    };
+    for (const minutes of [-60, -45, -30, -15]) await run(minutes, { daily });
+    expect(urls.filter((u) => u === "https://oauth2.googleapis.com/token")).toHaveLength(1);
+    expect(urls.some((u) => u.includes("debug_token"))).toBe(false);
+    const marks = JSON.parse(store.tokensText ?? "{}").steps_on;
+    expect(marks["tokens:youtube"]).toBe("2026-11-26");
+    expect(marks["tokens:instagram"]).toBeUndefined();
+    expect(store.commits.filter((c) => c.includes("token expiry"))).toHaveLength(1);
   });
   it("PST-11 a reconcile error is logged with status and code only and does not stop publishing", async () => {
     gh.listWorkflowRuns = async () => {
