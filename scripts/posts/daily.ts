@@ -848,31 +848,13 @@ async function markDailyDone(d: DailyDeps, marks: Marks): Promise<void> {
   await d.store.commitAndPush("chore(posts-state): daily steps done");
 }
 
-// --- g. verification and Content ID (PST-19, #270 part) ----------------------------------------
+// --- g. verification (PST-19; PST-41: no Content ID issue) ----------------------------------------
 
 async function verification(d: DailyDeps, records: Rec[], say: Say, raise: Raise): Promise<void> {
   let wrote = false;
   for (const { record, stem } of records) {
     const state = await d.store.read(stem);
     if (!state) continue;
-    const yt = state.platforms.youtube;
-    if (yt?.status === "published" && yt.published_at) {
-      const published = localDate(new Date(yt.published_at), record.timezone);
-      const yesterday = localDate(new Date(d.now.getTime() - DAY_MS), record.timezone);
-      const oldest = localDate(new Date(d.now.getTime() - 7 * DAY_MS), record.timezone);
-      if (published <= yesterday && published >= oldest) {
-        await raise(stem, {
-          title: `Check Content ID claims in Studio for ${stem}`,
-          labels: ["post-reminder"],
-          once: true,
-          body: lines(
-            `Post: ${stem}`,
-            yt.url ? `Video: ${yt.url}` : null,
-            "Open YouTube Studio, Content, and check this video for Content ID claims or copyright notices. Close this issue when it is clear.",
-          ),
-        });
-      }
-    }
     const ig = state.platforms.instagram;
     if (ig?.status === "published" && ig.url === null && ig.platform_id) {
       if (d.dryRun) {

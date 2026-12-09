@@ -877,8 +877,8 @@ describe("PST-24 an alert closes by itself after a later success", () => {
   });
 });
 
-describe("PST-19 verification and Content ID", () => {
-  it("PST-19 a YouTube post published yesterday gets one short Content ID issue", async () => {
+describe("PST-19 verification, PST-41 no Content ID issue", () => {
+  it("PST-41 the daily job opens no Content ID issue", async () => {
     await store.write(STEM, {
       schema: 1,
       platforms: {
@@ -890,19 +890,8 @@ describe("PST-19 verification and Content ID", () => {
     });
     await run({}, makeRecord());
     await run({}, makeRecord());
-    const issues = gh.issues.filter(
-      (i) => i.title === `Check Content ID claims in Studio for ${STEM}`,
-    );
-    expect(issues).toHaveLength(1);
-    expect(issues[0]?.labels).toEqual(["post-reminder"]);
-  });
-  it("PST-19 a post published today gets none yet", async () => {
-    await store.write(STEM, {
-      schema: 1,
-      platforms: { youtube: published("2026-11-27T10:00:00Z") },
-    });
-    await run({}, makeRecord());
-    expect(titles().some((t) => t.startsWith("Check Content ID"))).toBe(false);
+    expect(titles().some((t) => /content id/i.test(t))).toBe(false);
+    expect(gh.issues.some((i) => i.labels.includes("post-metrics"))).toBe(false);
   });
   it("PST-19 an Instagram post without a url gets its permalink read and stored", async () => {
     await store.write(STEM, {
