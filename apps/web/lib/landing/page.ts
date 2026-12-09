@@ -64,6 +64,13 @@ const duration = (min: number) =>
   min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : `${min}m`;
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
+/**
+ * RDS-15 (3): the elements that rise in on scroll. One list feeds the reveal rule and the pause
+ * rule, so a new reveal cannot be left running under "Pause animations".
+ */
+export const REVEAL =
+  ".sect>h2,.hours .copy>h2,.faq>h2,.steps li,.callouts li,.dash,.hours .card,.privacy-grid>div";
+
 export const LANDING_CSS = `
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
@@ -123,7 +130,7 @@ h1 span{display:block}h1 .l1{color:var(--muted-foreground)}
 .bars{display:flex;align-items:flex-end;gap:10px;height:140px}
 .bars .col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;height:100%}
 .bars .col i{display:block;width:100%;max-width:36px;border-radius:6px 6px 2px 2px;background:var(--muted)}
-.bars .col.today i{background:var(--primary)}
+.bars .col.today i{background:var(--primary);position:relative;overflow:hidden}
 .bars .col span{font-size:12px;color:var(--muted-foreground)}
 .bars .col b{white-space:nowrap;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
 .proof{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 32px;padding:56px 24px;color:var(--muted-foreground);font-size:15px}
@@ -192,40 +199,48 @@ details p{margin:6px 0 0;font-size:15px;color:var(--muted-foreground)}
 .timer::after{content:counter(tm,decimal-leading-zero) ":" counter(ts,decimal-leading-zero)}
 .dot{position:relative}
 @media (prefers-reduced-motion:no-preference){
-html{--ease:cubic-bezier(.2,.7,.2,1)}
+html{--ease:cubic-bezier(.2,.7,.2,1);--spring:cubic-bezier(.34,1.3,.64,1)}
 .timer{animation:ts 60s steps(60,end) -8s infinite,tm 3600s steps(60,end) -1568s infinite}
 @keyframes ts{from{--ts:0}to{--ts:60}}
 @keyframes tm{from{--tm:0}to{--tm:60}}
 .in{animation:rise .6s var(--ease) calc(var(--d,0)*70ms) both}
 .arc{animation:arc 1s var(--ease) .2s both}
 .live{animation:lift .8s var(--ease) .35s both}
-.live .bars .col i{transform-origin:bottom;animation:grow .6s var(--ease) calc(.6s + var(--i)*45ms) both}
+.live .bars .col i{transform-origin:bottom;animation:grow .7s var(--spring) calc(.6s + var(--i)*70ms) both}
+.live .bars .col.today i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:35%;border-radius:inherit;background:color-mix(in oklab,var(--foreground) 22%,transparent);opacity:0;transform:translateY(100%);animation:sweep 2.4s ease-in-out 1.6s infinite}
 .dot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;animation:pulse 2.4s ease-out 1.4s infinite both}
-.hbars .col i{transition:height .45s var(--ease),background-color .3s,border-color .3s}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}}
-@keyframes lift{from{opacity:0;transform:translateY(32px)}}
+.hbars .col i{transition:height .55s var(--spring) calc(var(--i)*50ms),background-color .3s,border-color .3s}
+@keyframes rise{from{opacity:.01;transform:translateY(14px)}}
+@keyframes lift{from{opacity:.01;transform:translateY(32px)}}
 @keyframes arc{from{opacity:0;transform:scaleX(.6)}}
 @keyframes grow{from{transform:scaleY(0)}}
 @keyframes fill{from{transform:scaleX(0)}}
+@keyframes sweep{from{opacity:0;transform:translateY(100%)}30%,70%{opacity:1}to{opacity:0;transform:translateY(-200%)}}
 @keyframes pulse{from{opacity:.5;transform:scale(1)}to{opacity:0;transform:scale(2.6)}}
 @media (hover:hover){
 .btn{transition:transform .15s var(--ease),background-color .15s,border-color .15s}.btn:hover{transform:translateY(-1px)}
-.steps li,.callouts li,.privacy-grid>div{transition:border-color .2s}
+.steps li,.privacy-grid>div{transition:border-color .2s}
 .steps li:hover,.privacy-grid>div:hover{border-color:color-mix(in oklab,var(--primary) 45%,var(--border))}
+:is(.live,.dash) .bars .col i{transition:background-color .2s}:is(.live,.dash) .bars .col:hover i{background:color-mix(in oklab,var(--primary) 55%,var(--muted))}:is(.live,.dash) .bars .col.today:hover i{background:color-mix(in oklab,var(--primary) 80%,var(--foreground))}:is(.live,.dash) .bars .col:hover span{color:var(--foreground)}
 }
 @supports (animation-timeline:view()){
-.sect>h2,.faq>h2,.steps li,.callouts li,.dash,.hours .card,.privacy-grid>div{animation:rise var(--ease) both;animation-timeline:view();animation-range:entry calc(5% + var(--d,0)*12%) entry calc(70% + var(--d,0)*12%)}
+${REVEAL}{animation:rise var(--ease) both;animation-timeline:view();animation-range:entry calc(5% + var(--d,0)*12%) entry calc(70% + var(--d,0)*12%)}
 .steps li:nth-child(2),.callouts li:nth-child(2),.privacy-grid>div:nth-child(2){--d:1}
 .steps li:nth-child(3),.callouts li:nth-child(3){--d:2}
+.live .bars{view-timeline:--live}
+.live .bars .col i{animation:grow var(--spring) both;animation-timeline:--live;animation-range:entry calc(15% + var(--i)*9%) entry calc(55% + var(--i)*9%)}
 .dash{view-timeline:--dash}
-.dash .bars .col i{transform-origin:bottom;animation:grow var(--ease) both;animation-timeline:--dash;animation-range:entry calc(30% + var(--i)*5%) entry calc(80% + var(--i)*5%)}
-.dash .track i{transform-origin:left;animation:fill var(--ease) both;animation-timeline:--dash;animation-range:entry 40% cover 45%}
+.dash .bars .col i{transform-origin:bottom;animation:grow var(--spring) both;animation-timeline:--dash;animation-range:entry calc(25% + var(--i)*7%) entry calc(65% + var(--i)*7%)}
+.dash .track i{transform-origin:left;animation:fill var(--ease) both;animation-timeline:--dash;animation-range:entry calc(40% + var(--i,0)*8%) cover calc(45% + var(--i,0)*8%)}
+.sites li:nth-child(2) .track i{--i:1}.sites li:nth-child(3) .track i{--i:2}
 }
 }
 #pause:checked~main *,#pause:checked~main *::after{animation-play-state:paused!important}
-#pause:checked~main :is(.in,.arc,.live,.bars i,.track i,.sect>h2,.faq>h2,.steps li,.callouts li,.dash,.hours .card,.privacy-grid>div){animation:none!important}
-#pause:checked~main .dot::after{display:none}
+#pause:checked~main :is(.in,.arc,.live){animation-delay:-3s!important}
+#pause:checked~main :is(.bars i,.track i,${REVEAL}){animation:none!important}
+#pause:checked~main :is(.dot,.bars i)::after{display:none}
 @media (prefers-reduced-motion:reduce){.pausebtn{display:none}}
+@media print{*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
 export function renderLanding({
@@ -277,7 +292,7 @@ export function renderLanding({
   const px = (m: number) => `${Math.round((m / hmax) * 150)}px`;
   const hours = SAMPLE_WEEK.map(
     (m, i) =>
-      `<div class="col"><i style="--hr:${px(REMEMBERED_WEEK[i] ?? 0)};--hm:${px(m)}"></i><span>${days[i]}</span></div>`,
+      `<div class="col"><i style="--hr:${px(REMEMBERED_WEEK[i] ?? 0)};--hm:${px(m)};--i:${i}"></i><span>${days[i]}</span></div>`,
   ).join("");
   const remembered = duration(sum(REMEMBERED_WEEK));
   const measured = duration(sum(SAMPLE_WEEK));

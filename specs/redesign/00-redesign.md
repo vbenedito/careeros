@@ -60,14 +60,16 @@ Mockups: Landing — desktop, Landing — phone. Still static HTML with its own 
 - **RDS-13** **Words.** Existing approved copy stays where the section stays (`docs/landing/content.md`). New lines (badge, callouts, privacy section) are checked by the copy review agent (#239). No goal, target or week-over-week claim (LAND-03).
 - **RDS-14** **SEO and files** are unchanged: one `h1`, LAND-04, LAND-07, LAND-09.
 - **RDS-15** **Landing motion** *(added 2026-12-09, #358; the product owner asked for a less static page; patterns checked against dark product pages on Dribbble, Awwwards, Behance/Contra and SaaSFrame)*. CSS only: the page keeps no JavaScript of its own and its CSP (LAND-01, LAND-06).
-  1. **Entrance** on load: the badge, the two `h1` lines, the sentence, the buttons and the sign-in line rise 14 px and fade in, 70 ms apart; the horizon arc widens in; the live panel rises from it; its bars grow from the bottom one after another. The whole entrance ends within about 1.5 s.
-  2. **Live panel**: the green status dot sends a soft ring every 2.4 s, next to the running timer (RDS-11).
-  3. **Scroll reveal**, only in browsers with scroll-driven animations (`@supports (animation-timeline: view())`): section headings, the three steps, the callouts, the study-hours card and the privacy boxes rise in as they enter the view, side-by-side items a little apart.
-  4. **Dashboard preview**: its day bars grow and its site bars fill while the preview enters the view.
-  5. **Remembered / Measured** (LAND-03 card): the bars change height smoothly (0.45 s) when the visitor switches.
-  6. **Hover** (hover devices only): buttons lift 1 px; step cards and privacy boxes tint their border with `--primary`.
+  1. **Entrance** on load: the badge, the two `h1` lines, the sentence, the buttons and the sign-in line rise 14 px and fade in, 70 ms apart; the horizon arc widens in; the live panel rises from it; its bars grow from the bottom one after another with a small spring (where scroll-driven animations exist they grow as they come into view, because at common laptop heights they sit below the fold). The text entrance ends within about 1.2 s.
+  2. **Live panel**: the green status dot sends a soft ring every 2.4 s, and a soft light band rises inside today's bar at the same rhythm ("still counting"), next to the running timer (RDS-11). The band is a flat tint, not a gradient or glow.
+  3. **Scroll reveal**, only in browsers with scroll-driven animations (`@supports (animation-timeline: view())`): section headings (the study-hours heading too), the three steps, the callouts, the study-hours card and the privacy boxes rise in as they enter the view, side-by-side items a little apart.
+  4. **Dashboard preview**: its day bars grow one after another (small spring) and its site bars fill one after another while the preview enters the view.
+  5. **Remembered / Measured** (LAND-03 card): the bars change height one after another (0.55 s each, 50 ms apart, small spring) when the visitor switches.
+  6. **Hover** (hover devices only): buttons lift 1 px; step cards and privacy boxes tint their border with `--primary`; a bar of the live panel or the dashboard preview brightens and its day label turns `--foreground`.
 
-  Rules: only `transform` and `opacity` move (5 changes height because the visitor asked for it); no glow, blur or parallax (RDS-01); with no animation support every element shows its final state; everything is inside `@media (prefers-reduced-motion: no-preference)`; "Pause animations" stops the timer and the pulse and shows every other moment in its final state (WCAG 2.2.2). No new dependency.
+  Product-owner feedback (2026-12-09, after the first preview): "the bars could be more animated" — hence the spring, the stagger, the light band and the bar hover.
+
+  Rules: keyframes move only `transform` and `opacity`; transitions may also change colour, and 5 changes height because the visitor asked for it; no glow, blur, gradient or parallax (RDS-01); with no animation support, and in print, every element shows its final state; everything is inside `@media (prefers-reduced-motion: no-preference)`; "Pause animations" (WCAG 2.2.2) freezes the timer, hides the dot ring and the light band, and shows every other moment in its final state, and unpausing does not replay the entrance. Text fades from opacity 0.01, so the headline stays the LCP element. No new dependency.
 
 ## 5. User dashboard (RDS-c)
 
