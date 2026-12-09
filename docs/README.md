@@ -55,8 +55,9 @@ Architecture docs link to spec IDs instead of repeating the rules. If a doc and 
 | [Marketing: goals and KPIs](marketing/goals-and-kpis.md) | living | product owner | Draft; north star per platform, UTM scheme, decision rules, 8-week review | 2026-11-17 |
 | [Marketing: launch kit, week 1](marketing/launch-kit.md) | living | product owner | Draft; videos 1–2 final, bios, bio links, week-0 checklist | 2026-11-20 |
 | **Process and operations** | | | | |
-| [Contributing](process/contributing.md) | living | tech lead | Current | 2026-11-11 |
+| [Contributing](process/contributing.md) | living | tech lead | Current | 2026-12-09 |
 | [Agents: model routing](process/agents.md) | living | tech lead | Current | 2026-11-12 |
+| [Sessions: start, agents, reporting, handoff](process/sessions.md) | living | tech lead | Current | 2026-12-09 |
 | [Release](process/release.md) | living | tech lead | Current; some steps proposed | 2026-11-12 |
 | [Operations](operations.md) | living | tech lead | Current | 2026-11-12 |
 | [Agent rules (AGENTS.md)](../AGENTS.md) | living | tech lead | Current | 2026-11-11 |

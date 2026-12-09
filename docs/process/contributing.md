@@ -1,6 +1,8 @@
 # Contributing
 
-Type: living · Owner: tech lead · Last reviewed: 2026-11-20
+Type: living · Owner: tech lead · Last reviewed: 2026-12-09
+
+Amended 2026-12-09 (#363, product owner decision of 2026-12-08): the tech lead merges when CI is green and the review depth of [agents.md](agents.md) §2 is met; the product owner no longer says "approved" on each PR. How a session runs: [sessions.md](sessions.md).
 
 How work moves from an idea to `main`. The rules for agents are in [AGENTS.md](../../AGENTS.md); this page is the full process behind them.
 
@@ -8,9 +10,9 @@ How work moves from an idea to `main`. The rules for agents are in [AGENTS.md](.
 
 | Role | Decides |
 |---|---|
-| Product owner | Scope, behavior, priorities, gate approvals, merge approval ("approved"), except marketing documents |
+| Product owner | Scope, behavior, priorities, cost, security, gate approvals, dependencies with a real trade-off, `ops-workflow:` PRs (PST-32) |
 | Specialist review agent | Approves marketing documents (#198) and the wording of user-facing product copy (#239) in place of the product owner ([agents.md](agents.md) §2) |
-| Tech lead | Specs and ADRs drafts, issue breakdown, assignment of parallel work, integration and merge |
+| Tech lead | Specs and ADRs drafts, issue breakdown, assignment of parallel work, integration, and merge once CI is green and the review of [agents.md](agents.md) §2 approves |
 | Reviewer | An agent or person who did not write the change |
 
 ## Gates
@@ -37,8 +39,8 @@ flowchart LR
   C --> L["pnpm lint · typecheck · test<br/>(+ db:test)"]
   L --> PR["Pull request<br/>Closes #NN, spec IDs"]
   PR --> R["Independent review"]
-  R --> A["Product owner: approved"]
-  A --> M["Squash merge to main"]
+  R --> A["CI green and review approved"]
+  A --> M["Tech lead: squash merge to main"]
 ```
 
 1. Work only on an approved issue of the current iteration.
@@ -47,7 +49,7 @@ flowchart LR
 4. Write or update tests named after requirement IDs (e.g. `TRK-05 …`), then implement the minimum that meets the acceptance criteria.
 5. Run the checks locally (below) and open a pull request.
 6. A reviewer who did not write the code checks spec adherence, security, correctness, tests and scope creep. The depth follows the risk of the change ([agents.md](agents.md) §2): docs and copy get CI plus the tech lead's check; code gets a Sonnet review; sync, auth, security, migrations and secret-holding workflows get an Opus deep review.
-7. The product owner says "approved" (for marketing documents: the specialist review agent approves, [agents.md](agents.md) §2). Then the tech lead squash-merges.
+7. When CI is green and the review approves, the tech lead squash-merges (marketing documents and product copy: the specialist review agent approves, [agents.md](agents.md) §2). The product owner is asked only for what the Roles table gives them: behavior, scope, cost, security, dependencies with a real trade-off, and `ops-workflow:` PRs (PST-32).
 
 ## Definition of done
 
@@ -60,7 +62,7 @@ flowchart LR
 - [ ] A dashboard feature that needs an extension change (a setting the extension reads, data it sends) declares its minimum extension version in `EXTENSION_FEATURES` ([`packages/shared`](../../packages/shared/src/extension-features.ts), ENV-05c) and is hidden, in the UI and in its API, until the store version reaches it. The release step then sets `EXTENSION_STORE_VERSION` ([release](release.md)).
 - [ ] No secrets, tokens or personal data in code, logs, docs or test fixtures.
 - [ ] New dependency or pattern: one-line reason in the PR.
-- [ ] Independent review done; product owner approved.
+- [ ] Independent review done at the depth of [agents.md](agents.md) §2; product owner decisions taken where the Roles table needs them.
 
 ## Commits and pull requests
 
