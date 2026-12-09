@@ -10,6 +10,8 @@ Amended 2026-11-21 (#252, product owner): every sub-agent reports the skills it 
 
 Amended 2026-11-25 (#268, product owner P6): the auto-merge workflow merges post records after a marketing review agent's approval; the product owner keeps a veto (§7).
 
+Amended 2026-12-09 (#306, product owner P13b, P14): an Opus review agent approves posts-pipeline and video code; `ops-workflow:` PRs still need the product owner's "approved" (§2, §7).
+
 Amended 2026-11-22 (#267): posts pipeline rules, no agent approves a post record and workflow changes need an `ops-workflow:` PR (§7, PST-08, PST-32).
 
 How a session uses these rules day to day (roles, reporting, handoff, lessons) is in [sessions.md](sessions.md).
@@ -38,6 +40,7 @@ Replaces the blanket "independent review by a different agent" rule (AGENTS.md �
 | Docs, copy, version bumps, config with no behaviour change | CI + the tech lead's own check; no review agent (spec changes to product behaviour: one Sonnet review) |
 | Normal code (UI, dashboard, tests, tooling) | One Sonnet review |
 | Sync, auth, security, database migrations, CI workflows that hold secrets | One Opus deep review |
+| Posts-pipeline and video code (`scripts/posts/`, `scripts/video/`, the posts schema in `packages/shared`) | One **Opus review agent**. It **approves instead of the product owner** (product owner decision P13b, 2026-12-09, #306; if nothing HIGH or MEDIUM is left, the tech lead merges). Exception: an `ops-workflow:` PR in the ops repo (anything under `.github/`) still needs the product owner's "approved" (PST-32) |
 | Re-review after fixes | Same reviewer, **new diff only** |
 
 ## 3. Rules that save the most
@@ -80,3 +83,4 @@ Spec: [04-posts-pipeline](../../specs/v1/04-posts-pipeline.md). The private ops 
 
 - **Records are merged only by the auto-merge workflow (PST-08, PST-35; amended 2026-11-25, P6).** Claude writes a post record and opens it as a PR in the ops repo at least 20 h before the post. A **marketing review agent** (Sonnet, §2) checks the texts against `voice.md`, brand profile §6 and §11 and video formats §4.6, and posts the approval comment for the head SHA it read (PST-37). The reviewed workflow `posts-auto-merge` merges at post time − 2 h when the check is green, the approval is there and nothing has the label `hold`. No Claude session merges or pushes a record to `main` itself. The product owner's `hold` label stops a post at any time (PST-36).
 - **Workflow changes (PST-32).** Agents never create or edit anything under `.github/` in the ops repo, except in a PR whose title starts with `ops-workflow:`. That PR is reviewed by Opus (§2) and merged only after the product owner's "approved".
+- **Who approves pipeline code (P13b, 2026-12-09).** An Opus review agent approves changes to posts-pipeline and video code (§2). The product owner is not asked per PR and per video (P14: no human step per post). `ops-workflow:` PRs are the exception: Opus reviews them and the product owner says "approved".
