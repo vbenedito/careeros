@@ -41,6 +41,7 @@ import {
   blank,
   closeTiktokReminder,
   ensureTiktokReminder,
+  isReminderPlatform,
   type RecordFile,
   reconcileReminders,
 } from "./scheduler.ts";
@@ -524,13 +525,13 @@ async function missedSlots(
 ): Promise<void> {
   let wrote = false;
   for (const { record, stem } of records) {
-    if (record.ai_label) continue;
     if (slotState(record, d.now) !== "missed") continue;
     let state: PostState = (await d.store.read(stem)) ?? emptyState();
     const outcomes: Outcome[] = [];
     let errored = false;
     for (const platform of AUTOMATIC_PLATFORMS) {
       if (!record.platforms[platform]) continue;
+      if (isReminderPlatform(record, platform)) continue;
       const status = effectiveStatus(record, state, platform);
       if (status !== "ready" && status !== "queued") continue;
       const cur: StateEntry | null = state.platforms[platform] ?? null;

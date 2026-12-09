@@ -1,8 +1,9 @@
 /**
  * PST-14a: YouTube Shorts through a resumable `videos.insert`. The access token is made from the
  * refresh token on each run and never stored; the upload-session URI works like a bearer link, so
- * the caller masks it and keeps it in memory only. No `publishAt`; `containsSyntheticMedia` is not
- * sent (the PST-15 guard keeps `ai_label: true` posts away from this client).
+ * the caller masks it and keeps it in memory only. No `publishAt`. PST-15: every upload sends
+ * `status.containsSyntheticMedia: true` (every video is made by Claude), so `ai_label: true` posts
+ * go through this client.
  */
 import {
   ApiError,
@@ -98,7 +99,11 @@ export class YoutubeClient implements YoutubeApi {
       },
       body: JSON.stringify({
         snippet: { title: input.title, description: input.description, categoryId: YT_CATEGORY_ID },
-        status: { privacyStatus: "public", selfDeclaredMadeForKids: false },
+        status: {
+          privacyStatus: "public",
+          selfDeclaredMadeForKids: false,
+          containsSyntheticMedia: true,
+        },
       }),
     });
     if (!response.ok) throw new ApiError("YouTube", response.status, await readErrorCode(response));

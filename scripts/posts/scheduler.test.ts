@@ -64,6 +64,12 @@ const run = (
 
 const stateOf = async () => (await store.read(STEM))?.platforms;
 
+/** An Instagram-only record: YouTube posts automatically even with `ai_label: true` (PST-15). */
+const igOnly = (over: Partial<PostRecord> = {}): PostRecord => {
+  const base = makeRecord();
+  return { ...base, ...over, platforms: { instagram: must(base.platforms.instagram) } };
+};
+
 describe("PST-14 and PST-14a: a full run", () => {
   it("PST-13 a full run publishes once on each platform and a rerun posts nothing again", async () => {
     await run(5);
@@ -344,12 +350,18 @@ describe("PST-36 hold", () => {
 });
 
 describe("PST-15 AI label guard", () => {
-  it("PST-15 ai_label true opens a reminder with the label step first and publishes nothing", async () => {
+  it("PST-15 ai_label true opens a reminder for Instagram with the label step first and does not publish it", async () => {
     await run(5, {}, makeRecord({ ai_label: true }));
     expect(ig.calls).toEqual([]);
-    expect(yt.calls).toEqual([]);
-    const reminder = gh.issues.find((i) => i.labels.includes("post-reminder"));
-    expect(reminder?.body).toContain("set the AI label");
+    const reminders = gh.issues.filter((i) => i.labels.includes("post-reminder"));
+    expect(reminders.map((i) => i.title)).toEqual([`Post reminder: ${STEM} (instagram)`]);
+    expect(reminders[0]?.body).toContain("set the AI label");
+  });
+  it("PST-15 ai_label true still posts YouTube automatically", async () => {
+    await run(5, {}, makeRecord({ ai_label: true }));
+    expect(yt.count("upload")).toBe(1);
+    expect((await stateOf())?.youtube?.status).toBe("published");
+    expect(gh.issues.some((i) => i.title.includes("(youtube)"))).toBe(false);
   });
 });
 
@@ -702,10 +714,7 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
     const printed: string[] = [];
     // The slot is still in the future, so only the reconcile can open the reminders.
     await run(-60, { daily: dailyDeps(), out: (l) => printed.push(l) }, record);
-    expect(reminderTitles()).toEqual([
-      `Post reminder: ${STEM} (instagram)`,
-      `Post reminder: ${STEM} (youtube)`,
-    ]);
+    expect(reminderTitles()).toEqual([`Post reminder: ${STEM} (instagram)`]);
     expect(gh.alertIssues().map((i) => i.body.split("\n")[0])).toEqual([
       "Run id: 31",
       "Run id: 32",
@@ -793,12 +802,9 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
 
 describe("PST-15 and PST-12 ai_label on a missed slot", () => {
   it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, keeps the status and never repeats", async () => {
-    const record = makeRecord({ ai_label: true });
+    const record = igOnly({ ai_label: true });
     await run(120, {}, record);
-    expect(reminderTitles()).toEqual([
-      `Post reminder: ${STEM} (instagram)`,
-      `Post reminder: ${STEM} (youtube)`,
-    ]);
+    expect(reminderTitles()).toEqual([`Post reminder: ${STEM} (instagram)`]);
     expect(await store.read(STEM)).toBeNull(); // not skipped, no state: the owner posts by hand
     expect(gh.alertIssues()).toEqual([]);
     expect(ig.calls).toEqual([]);
@@ -806,8 +812,23 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
     await run(135, {}, record);
     expect(gh.writes).toHaveLength(writes);
   });
-  it("PST-15 PST-24 a reminder the owner closed is not opened again", async () => {
+  it("PST-15 PST-12 missed ai_label slot: YouTube skipped with one alert, Instagram reminder, no YouTube reminder", async () => {
     const record = makeRecord({ ai_label: true });
+    await run(120, {}, record);
+    expect(reminderTitles()).toEqual([`Post reminder: ${STEM} (instagram)`]);
+    expect(gh.alertIssues().filter((i) => i.title.includes("(youtube)"))).toHaveLength(1);
+    expect(gh.alertIssues()).toHaveLength(1);
+    expect((await stateOf())?.youtube?.status).toBe("skipped");
+    expect((await stateOf())?.instagram).toBeUndefined();
+    expect(yt.count("upload")).toBe(0);
+    const writes = gh.writes.length;
+    const state = JSON.stringify(await store.read(STEM));
+    await run(135, {}, record);
+    expect(gh.writes).toHaveLength(writes);
+    expect(JSON.stringify(await store.read(STEM))).toBe(state);
+  });
+  it("PST-15 PST-24 a reminder the owner closed is not opened again", async () => {
+    const record = igOnly({ ai_label: true });
     await run(5, {}, record);
     for (const issue of gh.issues) issue.state = "closed";
     const writes = gh.writes.length;
@@ -824,10 +845,10 @@ describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
       searches++;
       return find(...args);
     };
-    const record = makeRecord({ ai_label: true });
+    const record = igOnly({ ai_label: true });
     await run(5, {}, record);
-    expect(searches).toBe(2); // instagram and youtube, once each
-    expect(await store.read(STEM)).toBeNull();
+    expect(searches).toBe(1); // instagram only: YouTube posts automatically
+    expect((await stateOf())?.instagram).toBeUndefined();
   });
   it("PST-17 a record whose post time is more than 48 hours ago is not searched", async () => {
     let searches = 0;
@@ -836,15 +857,15 @@ describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
       searches++;
       return find(...args);
     };
-    await run(60 * 49, {}, makeRecord({ ai_label: true }));
+    await run(60 * 49, {}, igOnly({ ai_label: true }));
     expect(searches).toBe(0);
     expect(gh.issues).toEqual([]);
-    await run(60 * 47, {}, makeRecord({ ai_label: true }));
-    expect(searches).toBe(2);
+    await run(60 * 47, {}, igOnly({ ai_label: true }));
+    expect(searches).toBe(1);
   });
   it("PST-17 PST-10 no reminder for a record that fails the approval check", async () => {
     gh.pulls = [];
-    await run(-60, {}, makeRecord({ ai_label: true }));
+    await run(-60, {}, igOnly({ ai_label: true }));
     expect(gh.issues).toEqual([]);
     expect(await store.read(STEM)).toBeNull();
   });
@@ -857,7 +878,7 @@ describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
       labels: ["post-reminder"],
     });
     gh.pulls = [];
-    await run(-60, {}, makeRecord({ ai_label: true }));
+    await run(-60, {}, igOnly({ ai_label: true }));
     expect(must(gh.issues.find((i) => i.number === 7)).state).toBe("closed");
     expect(gh.comments).toHaveLength(1);
   });

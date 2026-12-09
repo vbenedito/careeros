@@ -135,11 +135,18 @@ export function textsOf(record: PostRecord, platform: PostPlatform): string {
 }
 
 /**
- * PST-15, PST-17: the platforms of a record that are in reminder mode (a person posts by hand).
- * Today only the `ai_label` fallback; LinkedIn is added with #270.
+ * PST-15, PST-17: is this platform of the record in reminder mode (a person posts by hand)?
+ * `ai_label: true` means a reminder, except on YouTube: the pipeline always sends
+ * `status.containsSyntheticMedia: true` there, so YouTube posts automatically. The other APIs have
+ * no such field. LinkedIn is not part of the pipeline (product owner decision 2026-12-09, #270).
  */
+export function isReminderPlatform(record: PostRecord, platform: PostPlatform): boolean {
+  return record.ai_label && platform !== "youtube";
+}
+
+/** PST-15, PST-17: the platforms of a record that are in reminder mode. */
 export function reminderPlatforms(record: PostRecord): PostPlatform[] {
-  return record.ai_label ? AUTOMATIC_PLATFORMS.filter((p) => record.platforms[p]) : [];
+  return AUTOMATIC_PLATFORMS.filter((p) => record.platforms[p] && isReminderPlatform(record, p));
 }
 
 /**
@@ -647,7 +654,7 @@ class PlatformRun {
     const { record } = this.#j;
     // Reminder mode (PST-15): the product owner posts by hand. The reminder issue is ensured by
     // the reconcile of every run (PST-11, PST-17); the status stays as it is.
-    if (record.ai_label) return;
+    if (isReminderPlatform(record, this.#j.platform)) return;
     const cur = this.#cur;
     if (cur?.status === "queued" && cur.platform_id && !this.#d.dryRun) {
       try {
@@ -758,7 +765,8 @@ class PlatformRun {
         what: `${verdict.reason}${codes ? ` (${codes})` : ""}. Nothing was published.`,
         next: "Fix the record through a new merged PR for a new slot.",
       });
-      if (record.ai_label) await closeReminder(this.#d.gh, this.#stem, platform);
+      if (isReminderPlatform(record, platform))
+        await closeReminder(this.#d.gh, this.#stem, platform);
       await this.#commit(
         {
           ...(cur ?? blank()),
@@ -771,8 +779,8 @@ class PlatformRun {
       return;
     }
 
-    if (record.ai_label) {
-      // PST-15: no automatic post when the platform API has no AI-label field.
+    if (isReminderPlatform(record, platform)) {
+      // PST-15: no automatic post when the platform API has no AI-label field (YouTube has one).
       this.#log("ai_label is true, reminder issue instead of an automatic post");
       if (this.#d.dryRun) return;
       // The reconcile of this run already ensured it: no second search.
