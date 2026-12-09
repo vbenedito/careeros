@@ -720,7 +720,7 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
       "Run id: 32",
     ]);
     expect(store.commits).toEqual(["chore(posts-state): daily steps done"]);
-    expect((await stateOf())?.instagram).toBeUndefined(); // PST-07: a reminder is not a state
+    expect(await store.read(STEM)).toBeNull(); // PST-07: a reminder is not a state
     const marks = JSON.parse(store.tokensText ?? "{}").steps_on;
     expect(marks).toMatchObject({ "missed-slots": "2026-11-26", trust: "2026-11-26" });
     expect(marks["unmerged-records"]).toBeUndefined(); // the publish job has no statuses: read
@@ -805,12 +805,27 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
     const record = igOnly({ ai_label: true });
     await run(120, {}, record);
     expect(reminderTitles()).toEqual([`Post reminder: ${STEM} (instagram)`]);
-    expect((await stateOf())?.instagram).toBeUndefined(); // not skipped, no state: the owner posts by hand
+    expect(await store.read(STEM)).toBeNull(); // not skipped, no state: the owner posts by hand
     expect(gh.alertIssues()).toEqual([]);
     expect(ig.calls).toEqual([]);
     const writes = gh.writes.length;
     await run(135, {}, record);
     expect(gh.writes).toHaveLength(writes);
+  });
+  it("PST-15 PST-12 missed ai_label slot: YouTube skipped with one alert, Instagram reminder, no YouTube reminder", async () => {
+    const record = makeRecord({ ai_label: true });
+    await run(120, {}, record);
+    expect(reminderTitles()).toEqual([`Post reminder: ${STEM} (instagram)`]);
+    expect(gh.alertIssues().filter((i) => i.title.includes("(youtube)"))).toHaveLength(1);
+    expect(gh.alertIssues()).toHaveLength(1);
+    expect((await stateOf())?.youtube?.status).toBe("skipped");
+    expect((await stateOf())?.instagram).toBeUndefined();
+    expect(yt.count("upload")).toBe(0);
+    const writes = gh.writes.length;
+    const state = JSON.stringify(await store.read(STEM));
+    await run(135, {}, record);
+    expect(gh.writes).toHaveLength(writes);
+    expect(JSON.stringify(await store.read(STEM))).toBe(state);
   });
   it("PST-15 PST-24 a reminder the owner closed is not opened again", async () => {
     const record = igOnly({ ai_label: true });

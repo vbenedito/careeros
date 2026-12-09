@@ -700,6 +700,24 @@ describe("PST-15 and PST-12 ai_label in the daily job", () => {
     expect(gh.writes).toHaveLength(writes);
     expect(store.commits).toHaveLength(commits);
   });
+  it("PST-15 PST-12 missed ai_label slot: YouTube skipped with one alert, Instagram reminder, no YouTube reminder", async () => {
+    const record = makeRecord({ ai_label: true });
+    await run({}, record);
+    expect(gh.issues.filter((i) => i.labels.includes("post-reminder")).map((i) => i.title)).toEqual(
+      [`Post reminder: ${STEM} (instagram)`],
+    );
+    // T18: one combined alert for the skipped YouTube slot (nothing else was published).
+    expect(gh.alertIssues()).toHaveLength(1);
+    expect(gh.alertIssues()[0]?.body).toContain("youtube");
+    const state = await store.read(STEM);
+    expect(state?.platforms.youtube?.status).toBe("skipped");
+    expect(state?.platforms.instagram).toBeUndefined();
+    const writes = gh.writes.length;
+    const commits = store.commits.length;
+    await run({}, record);
+    expect(gh.writes).toHaveLength(writes);
+    expect(store.commits).toHaveLength(commits);
+  });
   it("PST-17 the daily reminder check uses the approval check only and never calls the probe", async () => {
     let probed = 0;
     const probe = async () => {

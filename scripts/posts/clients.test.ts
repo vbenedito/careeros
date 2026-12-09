@@ -228,7 +228,7 @@ describe("PST-14a YouTube client", () => {
       grant_type: "refresh_token",
     });
   });
-  it("PST-14a starts a resumable upload with public status, not made for kids, and no publishAt", async () => {
+  it("PST-15 YouTube sends containsSyntheticMedia true (resumable upload, public, not made for kids, no publishAt)", async () => {
     const { yt, calls } = make(
       new Response(null, { status: 200, headers: { Location: "https://upload.test/s?id=1" } }),
     );
@@ -246,14 +246,6 @@ describe("PST-14a YouTube client", () => {
       containsSyntheticMedia: true,
     });
     expect(JSON.stringify(body)).not.toContain("publishAt");
-  });
-  it("PST-15 YouTube sends containsSyntheticMedia true", async () => {
-    const { yt, calls } = make(
-      new Response(null, { status: 200, headers: { Location: "https://upload.test/s?id=1" } }),
-    );
-    await yt.startUpload("ACCESS", { title: "T", description: "D", size: 8 });
-    const body = JSON.parse(String(calls[0]?.init.body));
-    expect(body.status.containsSyntheticMedia).toBe(true);
   });
   it("PST-14a puts the bytes to the session URI and returns the video id, then reads the status", async () => {
     const { yt, calls } = make(
