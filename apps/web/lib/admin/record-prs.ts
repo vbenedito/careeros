@@ -24,13 +24,13 @@ import { type PostEntry, parsePostFiles } from "./posts";
 /** The repository owner's login, taken from the repository name (the approver of T13). */
 export const OPS_OWNER = LEDGER_REPO.split("/")[0] ?? "";
 
-/** The newest `posts/check` status of the head commit. */
 /**
  * ADM-16 budget: each record PR costs 3 requests per GITHUB_CACHE_S (files, statuses, comments)
  * plus one record read cached for good; the listing costs 1. At most this many PRs are read.
  */
 export const MAX_RECORD_PRS = 10;
 
+/** The newest `posts/check` status of the head commit. */
 export type CheckState = "success" | "pending" | "failure" | "error" | "missing";
 
 export interface RecordPr {
