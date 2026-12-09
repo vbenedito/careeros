@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { effectiveStatus, PostStateSchema } from "../../packages/shared/src/posts.ts";
 import {
@@ -179,5 +180,33 @@ describe("posts backfill record (PST-31)", () => {
     for (const platform of ["instagram", "tiktok", "youtube"] as const) {
       expect(effectiveStatus(record, state, platform)).toBe("published");
     }
+  });
+});
+
+describe("posts validate CLI: video_spec (PST-38)", () => {
+  const fixtures = resolve(import.meta.dirname, "../video/fixtures");
+  const context = { existingSlugs: [], now: new Date("2029-12-01T00:00:00Z") };
+  const records = readdirSync(fixtures).filter(
+    (name) => name.endsWith(".json") && name !== "invalid-specs.json",
+  );
+
+  it("PST-38 the PR check passes the fixture record of every template", () => {
+    expect(records.length).toBe(4);
+    const files = records.map((name) => {
+      const text = readFileSync(resolve(fixtures, name), "utf8");
+      const stem = `${JSON.parse(text).date}-${JSON.parse(text).slug}`;
+      return { path: `posts/${stem.slice(0, 4)}/${stem}.json`, text };
+    });
+    for (const result of checkFiles(files, context)) expect(result.failures).toEqual([]);
+  });
+
+  it("PST-38 the PR check fails an invalid video_spec with the video-spec code and the field", () => {
+    const record = JSON.parse(readFileSync(resolve(fixtures, records[0] as string), "utf8"));
+    const stem = `${record.date}-${record.slug}`;
+    const bad = { ...record, video_spec: { ...record.video_spec, template: "run_code" } };
+    const result = checkFile(`posts/2030/${stem}.json`, JSON.stringify(bad), context);
+    expect(result.failures.map((f) => f.code)).toEqual(["video-spec"]);
+    expect(result.failures[0]?.message).toContain("video_spec");
+    expect(formatResults([result])).toContain("video-spec");
   });
 });
