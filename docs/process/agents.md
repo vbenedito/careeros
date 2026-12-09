@@ -12,6 +12,8 @@ Amended 2026-11-25 (#268, product owner P6): the auto-merge workflow merges post
 
 Amended 2026-11-22 (#267): posts pipeline rules, no agent approves a post record and workflow changes need an `ops-workflow:` PR (§7, PST-08, PST-32).
 
+How a session uses these rules day to day (roles, reporting, handoff, lessons) is in [sessions.md](sessions.md).
+
 The goal is the same or better quality for fewer tokens. Pick the model by the **risk and kind of thinking** a task needs, not by how important the project is.
 
 ## 1. Which model
