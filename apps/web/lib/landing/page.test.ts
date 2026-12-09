@@ -345,7 +345,7 @@ describe("landing page (LAND)", () => {
         expect(allowed, `${prelude} { ${decl} }`).toBe(true);
       }
     }
-    for (const name of ["rise", "lift", "arc", "grow", "fill", "pulse", "sweep"]) {
+    for (const name of ["rise", "lift", "arc", "grow", "pop", "fill", "pulse", "sweep"]) {
       expect(guards[0]?.body).toContain(`@keyframes ${name}{`);
     }
   });
@@ -359,8 +359,9 @@ describe("landing page (LAND)", () => {
   it("RDS-15 content is visible without animation support: keyframes only start from hidden", () => {
     // Every keyframe sets only its `from` state, so the resting (and unsupported) state is
     // the normal layout; scroll reveals exist only under @supports (animation-timeline:view()).
-    const keyframes = LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|fill)\{[^}]*\}\}/g) ?? [];
-    expect(keyframes).toHaveLength(5);
+    const keyframes =
+      LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|pop|fill)\{[^}]*\}\}/g) ?? [];
+    expect(keyframes).toHaveLength(6);
     for (const k of keyframes) expect(k).not.toContain("to{");
     const supports = LANDING_CSS.indexOf("@supports (animation-timeline:view()){");
     expect(supports).toBeGreaterThan(0);
@@ -369,10 +370,11 @@ describe("landing page (LAND)", () => {
 
   it("RDS-15 transform and opacity only; no glow, blur or parallax", () => {
     const keyframes =
-      LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|fill|pulse|sweep)\{.*?\}\}/g) ?? [];
+      LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|pop|fill|pulse|sweep)\{.*?\}\}/g) ?? [];
+    expect(keyframes).toHaveLength(8);
     for (const k of keyframes) {
       const props = [...k.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
-      expect(props.every((p) => p === "opacity" || p === "transform")).toBe(true);
+      expect(props.every((p) => p === "opacity" || p === "transform" || p === "scale")).toBe(true);
     }
     expect(LANDING_CSS).not.toMatch(/blur\(|box-shadow|background-attachment:fixed/);
   });
@@ -395,7 +397,9 @@ describe("landing page (LAND)", () => {
       (x) => x.prelude === "@media (prefers-reduced-motion:no-preference)",
     );
     const animated = flatten(guard?.body ?? "")
-      .filter((r) => /(?:^|;)animation:/.test(r.body) && !r.prelude.startsWith("@keyframes"))
+      .filter(
+        (r) => /(?:^|;)animation(?:-name)?:/.test(r.body) && !r.prelude.startsWith("@keyframes"),
+      )
       .flatMap((r) => r.prelude.split(","));
     expect(animated.length).toBeGreaterThan(5);
     const reveal = REVEAL.split(",");
@@ -420,16 +424,20 @@ describe("landing page (LAND)", () => {
   });
 
   it("RDS-15 bars: spring growth one after another, a live sweep on today, staggered switch", () => {
-    expect(LANDING_CSS).toContain(
-      "animation:grow .7s var(--spring) calc(.6s + var(--i)*70ms) both",
-    );
+    expect(LANDING_CSS).toContain("animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both");
+    // A view timeline follows the nearest scroll container; overflow:hidden on the hero stage or
+    // panel would make that the panel itself, and the bars would never grow (review of #359).
+    expect(LANDING_CSS).toMatch(/\.stage\{[^}]*overflow:clip/);
+    expect(LANDING_CSS).toMatch(/\.live\{position[^}]*overflow:clip/);
+    expect(LANDING_CSS).not.toMatch(/\.(stage|live)\{[^}]*overflow:hidden/);
     expect(LANDING_CSS).toContain(".live .bars .col.today i::after{");
     // Where scroll timelines exist, the hero bars grow as they come into view (often below the fold).
     const supports = LANDING_CSS.slice(
       LANDING_CSS.indexOf("@supports (animation-timeline:view()){"),
     );
     expect(supports).toContain(".live .bars{view-timeline:--live}");
-    expect(supports).toContain("animation-timeline:--live");
+    // On load they grow with `scale` (seen on tall screens), on scroll with `transform`.
+    expect(supports).toContain("animation-timeline:auto,--live");
     expect(LANDING_CSS).toContain("animation:sweep 2.4s ease-in-out 1.6s infinite");
     expect(LANDING_CSS).toContain("transition:height .55s var(--spring) calc(var(--i)*50ms)");
     expect(html).toMatch(/--hm:\d+px;--i:6"><\/i>/);

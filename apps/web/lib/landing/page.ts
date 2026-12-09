@@ -110,9 +110,9 @@ h1 span{display:block}h1 .l1{color:var(--muted-foreground)}
 .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 @media (max-width:480px){.ctas{width:100%}.ctas .btn{flex:1 1 100%}}
 .small{margin:0;font-size:13px;color:var(--muted-foreground)}
-.stage{position:relative;overflow:hidden;padding:56px 24px 0}
+.stage{position:relative;overflow:clip;padding:56px 24px 0}
 .arc{position:absolute;left:50%;top:24px;width:2400px;height:2400px;margin-left:-1200px;border-radius:50%;border-top:1px solid color-mix(in oklab,var(--primary) 50%,transparent);pointer-events:none}
-.live{position:relative;max-width:1080px;margin:0 auto;border:1px solid var(--border);border-radius:20px;background:var(--card);overflow:hidden}
+.live{position:relative;max-width:1080px;margin:0 auto;border:1px solid var(--border);border-radius:20px;background:var(--card);overflow:clip}
 .live-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--border)}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
 .tabs span{padding:6px 12px;border-radius:8px;color:var(--muted-foreground)}.tabs .on{background:var(--muted);color:var(--foreground)}
@@ -206,7 +206,7 @@ html{--ease:cubic-bezier(.2,.7,.2,1);--spring:cubic-bezier(.34,1.3,.64,1)}
 .in{animation:rise .6s var(--ease) calc(var(--d,0)*70ms) both}
 .arc{animation:arc 1s var(--ease) .2s both}
 .live{animation:lift .8s var(--ease) .35s both}
-.live .bars .col i{transform-origin:bottom;animation:grow .7s var(--spring) calc(.6s + var(--i)*70ms) both}
+.live .bars .col i{transform-origin:bottom;animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both}
 .live .bars .col.today i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:35%;border-radius:inherit;background:color-mix(in oklab,var(--foreground) 22%,transparent);opacity:0;transform:translateY(100%);animation:sweep 2.4s ease-in-out 1.6s infinite}
 .dot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;animation:pulse 2.4s ease-out 1.4s infinite both}
 .hbars .col i{transition:height .55s var(--spring) calc(var(--i)*50ms),background-color .3s,border-color .3s}
@@ -214,6 +214,7 @@ html{--ease:cubic-bezier(.2,.7,.2,1);--spring:cubic-bezier(.34,1.3,.64,1)}
 @keyframes lift{from{opacity:.01;transform:translateY(32px)}}
 @keyframes arc{from{opacity:0;transform:scaleX(.6)}}
 @keyframes grow{from{transform:scaleY(0)}}
+@keyframes pop{from{scale:1 0}}
 @keyframes fill{from{transform:scaleX(0)}}
 @keyframes sweep{from{opacity:0;transform:translateY(100%)}30%,70%{opacity:1}to{opacity:0;transform:translateY(-200%)}}
 @keyframes pulse{from{opacity:.5;transform:scale(1)}to{opacity:0;transform:scale(2.6)}}
@@ -228,7 +229,7 @@ ${REVEAL}{animation:rise var(--ease) both;animation-timeline:view();animation-ra
 .steps li:nth-child(2),.callouts li:nth-child(2),.privacy-grid>div:nth-child(2){--d:1}
 .steps li:nth-child(3),.callouts li:nth-child(3){--d:2}
 .live .bars{view-timeline:--live}
-.live .bars .col i{animation:grow var(--spring) both;animation-timeline:--live;animation-range:entry calc(15% + var(--i)*9%) entry calc(55% + var(--i)*9%)}
+.live .bars .col i{animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both,grow var(--spring) both;animation-timeline:auto,--live;animation-range:normal,entry calc(20% + var(--i)*12%) cover calc(22% + var(--i)*2%)}
 .dash{view-timeline:--dash}
 .dash .bars .col i{transform-origin:bottom;animation:grow var(--spring) both;animation-timeline:--dash;animation-range:entry calc(25% + var(--i)*7%) entry calc(65% + var(--i)*7%)}
 .dash .track i{transform-origin:left;animation:fill var(--ease) both;animation-timeline:--dash;animation-range:entry calc(40% + var(--i,0)*8%) cover calc(45% + var(--i,0)*8%)}
