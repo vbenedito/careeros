@@ -6,7 +6,10 @@
  */
 import {
   AUTO_MERGE_LEAD_H,
+  closeTimeLabel,
   type EffectiveStatus,
+  editsCloseAt,
+  effectiveStatus,
   POST_PLATFORMS,
   type PostPlatform,
 } from "@careeros/shared";
@@ -47,6 +50,8 @@ export const CAPTION_LIMIT: Partial<Record<PostPlatform, number>> = {
 };
 
 export const READ_ONLY_LINE = "This post is merged. Change it on GitHub.";
+export const NOT_SET_UP_LINE = "Editing is not set up. This post is read-only.";
+export const closesLine = (close: string) => `Edits close at ${close}, 2 hours before the post.`;
 
 /** Query parameters of the page, checked against the allowed values. */
 export interface TabParams {
@@ -155,9 +160,51 @@ export interface PostDetail {
   prUrl: string | null;
   readOnlyLine: string | null;
   backHref: string;
+  /** RDS-50: the editor's data while edits are open; `null` shows the read view. */
+  editor: EditorData | null;
+  /** RDS-54: where Stop this post adds `hold`; `null` hides the button. */
+  hold: HoldTarget | null;
+}
+
+/** RDS-50: one network in the editor. Plain data: it is passed to a client component. */
+export interface EditorNetwork {
+  platform: PostPlatform;
+  name: string;
+  /** `null` for a `draft` network: it stays a draft (RDS-50). */
+  on: boolean | null;
+  title: string | null;
+  captionLabel: "Caption" | "Description";
+  caption: string;
+  limit: number | null;
+  hashtags: string[];
+  /** Instagram only; "" when the record has none. */
+  altText: string | null;
+  /** Read-only: always `buildUtmLink` (RDS-50). */
+  link: string | null;
+}
+
+/** RDS-52 (3): what the editor loaded, sent back with Save changes. Never a token. */
+export interface EditorData {
+  stem: string;
+  pr: number;
+  headSha: string;
+  blobSha: string;
+  /** "17:00": edits close then (RDS-50). */
+  closeTime: string;
+  networks: EditorNetwork[];
+  initialNetwork: PostPlatform;
+}
+
+/** RDS-54: the open PR and the head the page loaded, or `null` for a merged post. */
+export interface HoldTarget {
+  stem: string;
+  pr: number | null;
+  headSha: string | null;
 }
 
 export interface PostsTabView {
+  /** The line under the title (RDS-50, RDS-51). */
+  intro: string;
   filters: FilterLink[];
   rows: ListRow[];
   emptyText: string;
@@ -213,12 +260,12 @@ function stepsOf(
       tone: "success",
     },
     { label: "Check", detail: null, ...check },
-    {
-      label: "Marketing review",
-      detail: null,
-      word: pr.approved ? "Approved" : "Waiting",
-      tone: pr.approved ? "success" : "pending",
-    },
+    pr.approved
+      ? { label: "Marketing review", detail: null, word: "Approved", tone: "success" }
+      : pr.approvedEarlier
+        ? // RDS-53: an edit (a new head SHA) made the earlier approval stale (PST-37).
+          { label: "Marketing review", detail: null, word: "Needed again", tone: "warning" }
+        : { label: "Marketing review", detail: null, word: "Waiting", tone: "pending" },
     pr.held
       ? { label: `Auto-merge, ${when}`, detail: null, word: "Stopped (hold)", tone: "warning" }
       : { label: `Auto-merge, ${when}`, detail: null, word: "Waiting", tone: "pending" },
@@ -266,17 +313,84 @@ function networksOf(
   });
 }
 
+/** RDS-54: every network of the post is published or off: nothing is left to stop. */
+export function allOut(entry: PostEntry): boolean {
+  const statuses = POST_PLATFORMS.filter((p) => entry.record.platforms[p] !== undefined).map((p) =>
+    effectiveStatus(entry.record, entry.state, p),
+  );
+  return (
+    statuses.includes("published") && statuses.every((s) => s === "published" || s === "skipped")
+  );
+}
+
+function editorOf(entry: PostEntry, pr: RecordPr, params: TabParams): EditorData {
+  const present = POST_PLATFORMS.filter((p) => entry.record.platforms[p] !== undefined);
+  return {
+    stem: entry.stem,
+    pr: pr.number,
+    headSha: pr.headSha,
+    blobSha: pr.blobSha,
+    closeTime: closeTimeLabel(entry.record.date, entry.record.time),
+    initialNetwork: present.find((p) => p === params.net) ?? present[0] ?? "instagram",
+    networks: present.map((platform) => {
+      const rec = entry.record.platforms[platform];
+      return {
+        platform,
+        name: PLATFORM_NAME[platform],
+        on: rec?.status === "draft" ? null : rec?.status === "ready",
+        title: platform === "youtube" ? (entry.record.platforms.youtube?.title ?? "") : null,
+        captionLabel: platform === "youtube" ? "Description" : "Caption",
+        caption: rec?.caption ?? "",
+        limit: CAPTION_LIMIT[platform] ?? null,
+        hashtags: rec?.hashtags ?? [],
+        altText: platform === "instagram" ? (rec?.alt_text ?? "") : null,
+        link: rec?.link ?? null,
+      };
+    }),
+  };
+}
+
+/** RDS-50, RDS-51, RDS-54: editor, Stop button and the line that says why a post is read-only. */
+function actionsOf(
+  entry: PostEntry,
+  pr: RecordPr | null,
+  published: boolean,
+  editing: boolean,
+  now: Date,
+  today: string,
+  params: TabParams,
+): { editor: EditorData | null; hold: HoldTarget | null; line: string | null } {
+  const r = entry.record;
+  if (pr === null || published) {
+    // A merged post can still be stopped until every network is out (RDS-54, T14).
+    const stoppable = editing && r.date >= today && !allOut(entry);
+    return {
+      editor: null,
+      hold: stoppable ? { stem: entry.stem, pr: null, headSha: null } : null,
+      line: READ_ONLY_LINE,
+    };
+  }
+  if (!editing) return { editor: null, hold: null, line: NOT_SET_UP_LINE };
+  if (pr.held) return { editor: null, hold: null, line: null };
+  const hold = { stem: entry.stem, pr: pr.number, headSha: pr.headSha };
+  if (now.getTime() >= editsCloseAt(r.date, r.time).getTime())
+    return { editor: null, hold, line: closesLine(closeTimeLabel(r.date, r.time)) };
+  return { editor: editorOf(entry, pr, params), hold, line: null };
+}
+
 function detailOf(
   entry: PostEntry,
   pr: RecordPr | null,
   cells: readonly PostPlatformCell[],
   title: string,
   params: TabParams,
+  ctx: { editing: boolean; now: Date; today: string },
 ): PostDetail {
   const r = entry.record;
   const original = r.music_license.startsWith("original:");
   const published = cells.some((c) => c.status === "published");
   const prUrl = pr !== null && pr.url.startsWith("https://github.com/") ? pr.url : null;
+  const actions = actionsOf(entry, pr, published, ctx.editing, ctx.now, ctx.today, params);
   return {
     stem: entry.stem,
     title,
@@ -289,8 +403,10 @@ function detailOf(
     steps: stepsOf(entry, pr, cells),
     networks: networksOf(entry, cells, params),
     prUrl,
-    readOnlyLine: pr === null || published ? READ_ONLY_LINE : null,
+    readOnlyLine: actions.line,
     backHref: postsHref({ show: params.show }),
+    editor: actions.editor,
+    hold: actions.hold,
   };
 }
 
@@ -300,6 +416,8 @@ export function buildPostsTab(input: {
   invalid: readonly string[];
   now: Date;
   params: TabParams;
+  /** RDS-51: `OPS_POSTS_WRITE_TOKEN` is set. Default false: read only. */
+  editing?: boolean;
 }): PostsTabView {
   const { params } = input;
   const today = todayInSaoPaulo(input.now);
@@ -341,10 +459,14 @@ export function buildPostsTab(input: {
           chosenRow.platforms,
           chosenRow.title,
           params,
+          { editing: input.editing ?? false, now: input.now, today },
         )
       : null;
 
   return {
+    intro: input.editing
+      ? "Edit a post until it merges, 2 hours before it goes out."
+      : "Posts merge 2 hours before they go out. Editing is not set up.",
     filters: SHOW_FILTERS.map((id) => ({
       id,
       label: FILTER_LABEL[id],

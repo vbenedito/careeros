@@ -91,6 +91,13 @@ describe("production build validation (ENV-05b)", () => {
     ]);
   });
 
+  it("RDS-51 OPS_POSTS_WRITE_TOKEN is optional; a NEXT_PUBLIC_ twin fails the build", () => {
+    expect(productionEnvProblems({ ...valid, OPS_POSTS_WRITE_TOKEN: "github_pat_x" })).toEqual([]);
+    expect(names({ ...valid, NEXT_PUBLIC_OPS_POSTS_WRITE_TOKEN: "github_pat_x" })).toEqual([
+      "NEXT_PUBLIC_OPS_POSTS_WRITE_TOKEN",
+    ]);
+  });
+
   it("ENV-05c EXTENSION_STORE_VERSION is optional: missing, empty and major.minor.patch pass", () => {
     for (const value of [undefined, "", "0.2.3", " 0.3.0 "]) {
       expect(productionEnvProblems({ ...valid, EXTENSION_STORE_VERSION: value })).toEqual([]);

@@ -23,6 +23,9 @@ export EXTENSION_STORE_VERSION
 # server started below only, and ignored on Vercel (githubApiBase in apps/web/lib/env.ts).
 OPS_LEDGER_TOKEN=canary_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 export OPS_LEDGER_TOKEN
+# RDS-51: a second canary for the posts write token; the stub accepts it for writes (and reads).
+OPS_POSTS_WRITE_TOKEN=canary_w_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+export OPS_POSTS_WRITE_TOKEN
 export CI=true # githubApiBase also requires it
 export OPS_GITHUB_API_STUB=http://127.0.0.1:4010
 
@@ -41,6 +44,7 @@ scripts/ci/wait-for-server.sh http://localhost:3000/sign-in "$server" web-integr
 
 export DASHBOARD_URL=$SITE_URL API_URL PUBLISHABLE_KEY SECRET_KEY DB_CONTAINER=supabase_db_careeros
 pnpm --filter @careeros/web test:integration
+# RDS-55: the check also covers the write routes' log lines (one per request) and the stub's log.
 # Canary check, run after the dashboard tests and again after the E2E run (which renders /admin in a browser).
 # A missing build or an empty log must fail, not pass as "no leak" (grep exit 2 = error).
 check_canary() {
@@ -48,16 +52,19 @@ check_canary() {
     echo "Canary check: apps/web/.next or the server log is missing" >&2
     return 1
   }
-  local rc=0
-  grep -rqF -- "$OPS_LEDGER_TOKEN" apps/web/.next web-integration-server.log github-stub.log || rc=$?
-  if [ "$rc" -gt 1 ]; then
-    echo "Canary check: grep failed (exit $rc)" >&2
-    return 1
-  fi
-  if [ "$rc" -eq 0 ]; then
-    echo "OPS_LEDGER_TOKEN canary found in the build output or the server log" >&2
-    return 1
-  fi
+  local rc name
+  for name in OPS_LEDGER_TOKEN OPS_POSTS_WRITE_TOKEN; do
+    rc=0
+    grep -rqF -- "${!name}" apps/web/.next web-integration-server.log github-stub.log || rc=$?
+    if [ "$rc" -gt 1 ]; then
+      echo "Canary check: grep failed (exit $rc)" >&2
+      return 1
+    fi
+    if [ "$rc" -eq 0 ]; then
+      echo "$name canary found in the build output or the server log" >&2
+      return 1
+    fi
+  done
 }
 check_canary
 pnpm --filter @careeros/extension test:integration

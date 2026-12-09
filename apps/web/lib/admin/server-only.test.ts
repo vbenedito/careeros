@@ -24,15 +24,37 @@ describe("ledger token stays on the server (ADM-08, SEC-07)", () => {
       "lib/admin/ledger.ts",
       "lib/admin/guard.ts",
       "lib/admin/repo.ts",
+      "lib/admin/post-write.ts",
+      "lib/admin/post-write-deps.ts",
     ]) {
       expect(read(file), file).toMatch(/^import "server-only";$/m);
     }
   });
 
-  it("ADM-08 no admin file is a client component", () => {
-    for (const file of [...sources("app/admin"), ...sources("lib/admin")]) {
-      expect(read(file), file).not.toMatch(/^["']use client["']/m);
-    }
+  it("ADM-08 RDS-51 one admin client component, the post editor, and it imports types only", () => {
+    const clients = [...sources("app/admin"), ...sources("lib/admin")].filter((f) =>
+      /^["']use client["']/m.test(read(f)),
+    );
+    expect(clients).toEqual(["app/admin/post-editor.tsx"]);
+    // Only `import type` from the admin modules and env: nothing that holds a token is bundled.
+    const editor = read("app/admin/post-editor.tsx");
+    for (const line of editor.split("\n").filter((l) => /from "@\/lib\/(admin|env)/.test(l)))
+      expect(line).toMatch(/^import type /);
+    expect(editor).not.toMatch(/process\.env/);
+  });
+
+  it("RDS-51 the write token is read in one place, used by the write routes only, never NEXT_PUBLIC_", () => {
+    const all = [...sources("app"), ...sources("lib"), ...sources("components"), "proxy.ts"];
+    expect(all.filter((f) => /process\.env\.OPS_POSTS_WRITE_TOKEN/.test(read(f)))).toEqual([
+      "lib/env.ts",
+    ]);
+    expect(all.filter((f) => /opsPostsWriteToken\b/.test(read(f))).sort()).toEqual([
+      "lib/admin/post-write-deps.ts",
+      "lib/env.ts",
+    ]);
+    expect(all.filter((f) => read(f).includes("NEXT_PUBLIC_OPS_POSTS_WRITE_TOKEN"))).toEqual([
+      "lib/env-check.ts",
+    ]);
   });
 
   it("ADM-08 the token is read in one place, and never as NEXT_PUBLIC_", () => {
@@ -50,13 +72,17 @@ describe("ledger token stays on the server (ADM-08, SEC-07)", () => {
     expect(publicTwin).toEqual(["lib/env-check.ts"]);
   });
 
-  it("ADM-08 the token is never logged", () => {
+  it("ADM-08 RDS-55 the token is never logged: one log call, for the write log line", () => {
     for (const file of [...sources("lib/admin"), ...sources("app/admin")]) {
+      if (file === "lib/admin/post-write-deps.ts") continue;
       expect(read(file), file).not.toMatch(/console\.|logServerError/);
     }
+    // The only one logs the line built by `logLine` (post-write.test.ts checks what it holds).
+    const deps = read("lib/admin/post-write-deps.ts");
+    expect(deps.match(/console\.\w+\([^)]*\)/g)).toEqual(["console.warn(line)"]);
   });
 
-  it("ADM-03 ADM-04 the admin pages are noindex, unlinked and read-only", () => {
+  it("ADM-03 ADM-04 RDS-52 RDS-54 the admin pages are noindex, unlinked and read-only but for the two post actions", () => {
     expect(read("app/admin/layout.tsx")).toContain("index: false");
     expect(read("app/sitemap.ts")).not.toContain("admin");
     // RDS-30: the admin's own rail (rendered only by the admin layout) names its tabs; no other
@@ -65,9 +91,23 @@ describe("ledger token stays on the server (ADM-08, SEC-07)", () => {
       (f) => f !== "components/app/admin-sidebar.tsx" && /["'`]\/admin\b/.test(read(f)),
     );
     expect(links).toEqual([]);
+    // ADM-04 amended (RDS-52, RDS-54): the editor is the only form, and it posts to the two
+    // routes only; the routes are the only handlers under /admin.
     for (const file of sources("app/admin")) {
+      if (file === "app/admin/post-editor.tsx") continue;
       expect(read(file), file).not.toMatch(/<form|<button|method:\s*["'](POST|PUT|PATCH|DELETE)/);
     }
+    const targets = read("app/admin/post-editor.tsx").match(/`\/admin\/[^`]*`/g);
+    // The source text of the two template literals (`$` + `{` joined so it is not a template).
+    expect(targets).toEqual([
+      ["`/admin/posts/$", "{hold.stem}/hold`"].join(""),
+      ["`/admin/posts/$", "{loaded.stem}/save`"].join(""),
+    ]);
+    expect(
+      sources("app/admin")
+        .filter((f) => f.endsWith("route.ts"))
+        .sort(),
+    ).toEqual(["app/admin/posts/[stem]/hold/route.ts", "app/admin/posts/[stem]/save/route.ts"]);
   });
 
   it("ADM-16 GitHub is read with plain fetch: no GitHub client library", () => {

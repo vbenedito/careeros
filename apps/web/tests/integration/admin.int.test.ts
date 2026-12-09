@@ -149,30 +149,133 @@ describe("admin page (integration)", () => {
       const res = await get(`/admin/posts?${query}`, admin.header);
       expect(res.status, query).toBe(200);
       const text = await res.text();
-      const token = process.env.OPS_LEDGER_TOKEN;
-      if (token) expect(text, query).not.toContain(token);
-      expect(text, query).not.toContain("<form");
-      expect(text, query).not.toContain("<input");
+      for (const token of [process.env.OPS_LEDGER_TOKEN, process.env.OPS_POSTS_WRITE_TOKEN])
+        if (token) expect(text, query).not.toContain(token);
       return text;
     };
     const open = await view(`show=upcoming&post=${day(3)}-fixture-open-pr`);
+    // RDS-50: an open PR before the auto-merge time is the editor (CI sets the write token).
+    for (const word of ["<form", "Save changes", "Stop this post", "Post this video on Instagram"])
+      expect(open, word).toContain(word);
     for (const word of ["Pipeline steps", "PR opened", "Passed", "Approved", "Open PR on GitHub"])
       expect(open, word).toContain(word);
     expect(open).toContain("https://github.com/vbenedito/careeros-ops/pull/8101");
     expect(open).not.toContain("This post is merged");
-    expect(await view(`show=upcoming&post=${day(4)}-fixture-held-pr`)).toContain("Stopped (hold)");
+    const held = await view(`show=upcoming&post=${day(4)}-fixture-held-pr`);
+    expect(held).toContain("Stopped (hold)");
+    expect(held).not.toContain("<form");
+    expect(held).not.toContain("Stop this post");
     const pending = await view(`show=upcoming&post=${day(5)}-fixture-pending-pr`);
     expect(pending).toContain("Pending");
     expect(pending).toContain("Waiting");
     const merged = await view("show=all&post=2030-01-02-fixture-live");
     expect(merged).toContain("This post is merged. Change it on GitHub.");
     expect(merged).not.toContain("Open PR on GitHub");
+    expect(merged).not.toContain("<form");
+    expect(merged).not.toContain("<input");
     // An unknown stem and unknown parameters select nothing and still answer 200.
     expect(await view("show=nope&post=2030-01-01-not-here")).toContain("Select a post");
     expect((await get("/admin/anything", plain.header)).status).toBe(404);
     expect((await get("/admin/anything", admin.header)).status).toBe(404);
     expect((await get("/admin", plain.header)).status).toBe(404);
     expect((await get("/admin", admin.header)).status).toBe(200);
+  });
+
+  it("RDS-52 RDS-54 acceptance 5: the two post actions against the stubbed GitHub", async () => {
+    const STUB = "http://127.0.0.1:4010";
+    const OPS = `${STUB}/repos/vbenedito/careeros-ops`;
+    const ledger = { authorization: `Bearer ${env("OPS_LEDGER_TOKEN")}` };
+    const stamp = Date.now();
+    createOAuthUser(`admin-w-no-${stamp}@example.test`);
+    const plain = await dashboardSession(`admin-w-no-${stamp}@example.test`);
+    const adminId = createOAuthUser(`admin-w-yes-${stamp}@example.test`);
+    sql(`insert into public.admins (user_id) values ('${adminId}')`);
+    const admin = await dashboardSession(`admin-w-yes-${stamp}@example.test`);
+    const writes = async () => (await (await fetch(`${STUB}/__stub/writes`)).json()) as unknown[];
+    await fetch(`${STUB}/__stub/reset`, { method: "POST" });
+
+    try {
+      const pull = (await (await fetch(`${OPS}/pulls/8101`, { headers: ledger })).json()) as {
+        title: string;
+        head: { sha: string };
+      };
+      const stem = pull.title.replace("post: ", "");
+      const files = (await (
+        await fetch(`${OPS}/pulls/8101/files`, { headers: ledger })
+      ).json()) as {
+        sha: string;
+      }[];
+      const loaded = { pr: 8101, headSha: pull.head.sha, blobSha: files[0]?.sha };
+      const send = (
+        action: "save" | "hold",
+        body: unknown,
+        cookie: string | undefined,
+        origin = DASHBOARD_URL,
+      ) =>
+        fetch(`${DASHBOARD_URL}/admin/posts/${stem}/${action}`, {
+          method: "POST",
+          redirect: "manual",
+          headers: {
+            "content-type": "application/json",
+            origin,
+            "sec-fetch-site": "same-origin",
+            ...(cookie ? { cookie } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+      const edit = (caption: string, headSha = loaded.headSha) => ({
+        ...loaded,
+        headSha,
+        platforms: { instagram: { caption } },
+      });
+
+      // ADM-02: signed out and not admin get the 404; SEC-08: another origin is refused.
+      expect((await send("save", edit("x"), undefined)).status).toBe(404);
+      expect((await send("save", edit("x"), plain.header)).status).toBe(404);
+      expect((await send("hold", { pr: 8101, headSha: loaded.headSha }, plain.header)).status).toBe(
+        404,
+      );
+      expect((await send("save", edit("x"), admin.header, "https://evil.example")).status).toBe(
+        403,
+      );
+      // A stale head: 409, nothing written. An empty caption: 422, nothing written.
+      const stale = await send("save", edit("New", "0".repeat(40)), admin.header);
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({
+        message: "This post changed on GitHub. Reload to see the new version.",
+      });
+      expect((await send("save", edit("   "), admin.header)).status).toBe(422);
+      expect(await writes()).toEqual([]);
+
+      // A valid save: one file committed to the PR branch, nothing else.
+      const saved = await send("save", edit("A caption edited in the admin"), admin.header);
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ ok: true });
+      expect(await writes()).toEqual([
+        {
+          method: "PUT",
+          path: expect.stringMatching(new RegExp(`/contents/posts/\\d{4}/${stem}\\.json$`)),
+        },
+      ]);
+      // RDS-53: the page shows the new text and asks for a new review.
+      const page = await (
+        await get(`/admin/posts?show=upcoming&post=${stem}`, admin.header)
+      ).text();
+      expect(page).toContain("A caption edited in the admin");
+      expect(page).toContain("Needed again");
+
+      // Stop this post: one label on the PR (the head moved with the save, so re-read it).
+      const after = (await (await fetch(`${OPS}/pulls/8101`, { headers: ledger })).json()) as {
+        head: { sha: string };
+      };
+      const held = await send("hold", { pr: 8101, headSha: after.head.sha }, admin.header);
+      expect(held.status).toBe(200);
+      expect((await writes()).slice(1)).toEqual([
+        { method: "POST", path: "/repos/vbenedito/careeros-ops/issues/8101/labels" },
+      ]);
+    } finally {
+      await fetch(`${STUB}/__stub/reset`, { method: "POST" });
+    }
   });
 
   it("ADM-03 /admin is not in the sitemap and not linked from the signed-in pages", async () => {
