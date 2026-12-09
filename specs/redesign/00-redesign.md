@@ -123,6 +123,8 @@ These lines are added to the specs named, in this PR:
 | Dashboard "Tracking: On, leetcode.com" | Extension status in this browser (DASH-13 words) | The dashboard cannot see the live site |
 | Dashboard "Space kept for v2.0" box | Nothing drawn | v2.0 adds its own panel |
 | Posts editor: date and time fields | Shown read-only | RDS-50 |
+| Posts editor: Save changes and Stop this post in the post's title row | Above the network tabs, in the editor column | The two buttons live in the one client component that holds the edits (tech lead, #344); the title row stays server-rendered |
+| Posts editor: Stop this post on a merged post shows its state | The button stays until every network is out; a second Stop is harmless (`hold` is added once) | The page reads labels of open PRs only (RDS-41 budget); the merged PR is found when Stop is pressed (RDS-54) |
 | Admin Overview "Workflow health" of the posts workflows (RDS-31 (4)) | The six ADM-18 rows of `PUBLIC_REPO` | The posts workflows are in `careeros-ops`; reading their runs needs **Actions: read** on `careeros-ops` for `OPS_LEDGER_TOKEN`, a product-owner step (tech lead, 2026-12-08, #342). Rows for `posts-daily`, `posts-publish`, `posts-auto-merge` follow in a later issue |
 
 ## 9. Out of scope

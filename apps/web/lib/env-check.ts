@@ -72,6 +72,12 @@ export function productionEnvProblems(env: Env): string[] {
       "NEXT_PUBLIC_OPS_LEDGER_TOKEN must not exist: the ledger token is server-only and a NEXT_PUBLIC_ value is sent to every browser (ADM-08, SEC-07); rename it to OPS_LEDGER_TOKEN, scoped to Production",
     );
   }
+  // RDS-51: the posts write token is server-only too.
+  if (get("NEXT_PUBLIC_OPS_POSTS_WRITE_TOKEN")) {
+    problems.push(
+      "NEXT_PUBLIC_OPS_POSTS_WRITE_TOKEN must not exist: the posts write token is server-only and a NEXT_PUBLIC_ value is sent to every browser (RDS-51, SEC-07); rename it to OPS_POSTS_WRITE_TOKEN, scoped to Production",
+    );
+  }
   // TEST-01 (#232): OPS_GITHUB_API_STUB redirects the admin page's GitHub reads (CI only; the code
   // also ignores it on Vercel). It has no place in a production configuration.
   if (get("OPS_GITHUB_API_STUB")) {

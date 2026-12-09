@@ -58,6 +58,8 @@ const json =
   () =>
     new Response(JSON.stringify(body), { status });
 
+const BLOB = "c".repeat(40);
+
 /** A fetcher over a route table keyed by the URL without the host. */
 function fakeFetch(routes: Routes) {
   const calls: { url: string; headers: Record<string, string> }[] = [];
@@ -71,7 +73,7 @@ function fakeFetch(routes: Routes) {
 }
 
 const okRoutes = (n: number, over: Routes = {}): Routes => ({
-  [`pulls/${n}/files?per_page=100`]: json([{ filename: PATH, status: "added" }]),
+  [`pulls/${n}/files?per_page=100`]: json([{ filename: PATH, status: "added", sha: BLOB }]),
   [`contents/${PATH}?ref=${SHA(n)}`]: () => new Response(record("2030-02-01", "fixture-one")),
   [`commits/${SHA(n)}/statuses?per_page=100`]: json([
     { context: "posts/check", state: "success", created_at: "2030-01-30T12:05:00Z" },
@@ -120,10 +122,10 @@ describe("RDS-41 open record PRs", () => {
     const { fetcher } = fakeFetch({
       "pulls?state=open&per_page=100": json([pull(1), pull(2)]),
       "pulls/1/files?per_page=100": json([
-        { filename: PATH, status: "added" },
-        { filename: "README.md", status: "modified" },
+        { filename: PATH, status: "added", sha: BLOB },
+        { filename: "README.md", status: "modified", sha: BLOB },
       ]),
-      "pulls/2/files?per_page=100": json([{ filename: "docs/x.json", status: "added" }]),
+      "pulls/2/files?per_page=100": json([{ filename: "docs/x.json", status: "added", sha: BLOB }]),
     });
     expect(await loadRecordPrs({ token: TOKEN, fetcher })).toEqual({
       status: "ok",

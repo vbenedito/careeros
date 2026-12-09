@@ -63,6 +63,21 @@ export function opsLedgerToken(): string | null {
 }
 
 /**
+ * RDS-51: write token for the two admin post actions (save edits to an open record PR, add
+ * `hold`): `careeros-ops` only, Contents and Pull requests read and write. Server-only like
+ * `OPS_LEDGER_TOKEN`: no `NEXT_PUBLIC_` twin, never logged, never passed to a client component.
+ * Read only by the write module (`lib/admin/post-write.ts`). Unset: editing is not set up.
+ */
+export function opsPostsWriteToken(): string | null {
+  return process.env.OPS_POSTS_WRITE_TOKEN?.trim() || null;
+}
+
+/** RDS-51: whether the write token exists, without exposing it (the page shows the editor). */
+export function postEditingConfigured(): boolean {
+  return opsPostsWriteToken() !== null;
+}
+
+/**
  * Test-only (TEST-01, #232): the base URL of the GitHub REST API the admin page reads. It is the
  * real `https://api.github.com` unless the CI-only variable `OPS_GITHUB_API_STUB` names a local
  * stub server, and the stub is used only when ALL of these hold: the variable is set, `CI` is set, the code

@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 
 import type { PostEntry } from "./posts";
 import {
+  allOut,
   autoMergeWhen,
   buildPostsTab,
   mergeEntries,
@@ -77,11 +78,13 @@ const prOf = (entry: PostEntry, over: Partial<RecordPr> = {}): RecordPr => ({
   stem: entry.stem,
   path: `posts/2030/${entry.stem}.json`,
   headSha: "a".repeat(40),
+  blobSha: "b".repeat(40),
   openedAt: "2030-01-05T14:00:00Z",
   url: "https://github.com/vbenedito/careeros-ops/pull/11",
   held: false,
   check: "success",
   approved: true,
+  approvedEarlier: false,
   entry,
   ...over,
 });
@@ -200,6 +203,7 @@ describe("RDS-42 post view", () => {
       invalid: [],
       now: NOW,
       params: params({ post: post.stem, net }),
+      editing: true,
     }).selected;
 
   it("RDS-42 shows title, stem, format, pillar, video file, music line and date and time", () => {
@@ -339,6 +343,7 @@ describe("RDS-43 read only and errors", () => {
         invalid: [],
         now: NOW,
         params: params({ post: stem }),
+        editing: true,
       }).selected?.readOnlyLine;
     expect(line(MERGED.stem)).toBe("This post is merged. Change it on GitHub.");
     expect(line(LIVE.stem)).toBe("This post is merged. Change it on GitHub.");
@@ -365,5 +370,92 @@ describe("RDS-43 read only and errors", () => {
     expect(view.invalid).toEqual(["PR #1 posts/2030/2030-01-01-bad-one.json", "PR #2 (HTTP 502)"]);
     expect(view.rows).toEqual([]);
     expect(view.emptyText).toBe("No upcoming posts.");
+  });
+});
+
+describe("RDS-50..54 editing", () => {
+  const view = (
+    post: PostEntry,
+    o: { prs?: RecordPr[]; editing?: boolean; now?: Date; main?: PostEntry[] } = {},
+  ) =>
+    buildPostsTab({
+      main: o.main ?? [LIVE, MERGED],
+      prs: o.prs ?? [prOf(OPEN), prOf(HELD, { held: true, number: 12 })],
+      invalid: [],
+      now: o.now ?? NOW,
+      params: params({ post: post.stem }),
+      ...(o.editing === undefined ? { editing: true } : { editing: o.editing }),
+    });
+
+  it("RDS-50 an open, unheld PR before the auto-merge time is editable, with the loaded SHAs", () => {
+    const v = view(OPEN).selected;
+    expect(v?.editor).toMatchObject({
+      stem: OPEN.stem,
+      pr: 11,
+      headSha: "a".repeat(40),
+      blobSha: "b".repeat(40),
+      closeTime: "17:00",
+      initialNetwork: "instagram",
+    });
+    expect(v?.editor?.networks.map((n) => [n.platform, n.on])).toEqual([
+      ["instagram", true],
+      ["tiktok", null],
+      ["youtube", true],
+    ]);
+    const yt = v?.editor?.networks.find((n) => n.platform === "youtube");
+    expect(yt).toMatchObject({ title: "Open PR title", captionLabel: "Description", limit: 5000 });
+    expect(yt?.altText).toBeNull();
+    expect(v?.hold).toEqual({ stem: OPEN.stem, pr: 11, headSha: "a".repeat(40) });
+    expect(view(OPEN).intro).toBe("Edit a post until it merges, 2 hours before it goes out.");
+  });
+
+  it("RDS-50 from the auto-merge time the editor is read-only and says why; Stop stays", () => {
+    // 2030-01-08 19:00 São Paulo (UTC−3) − 2 h = 20:00Z.
+    const v = view(OPEN, { now: new Date("2030-01-08T20:00:00Z") }).selected;
+    expect(v?.editor).toBeNull();
+    expect(v?.readOnlyLine).toBe("Edits close at 17:00, 2 hours before the post.");
+    expect(v?.hold?.pr).toBe(11);
+    expect(view(OPEN, { now: new Date("2030-01-08T19:59:00Z") }).selected?.editor).not.toBeNull();
+  });
+
+  it("RDS-51 without the write token the page is read-only and says editing is not set up", () => {
+    const v = view(OPEN, { editing: false });
+    expect(v.selected?.editor).toBeNull();
+    expect(v.selected?.hold).toBeNull();
+    expect(v.selected?.readOnlyLine).toBe("Editing is not set up. This post is read-only.");
+    expect(v.intro).toBe("Posts merge 2 hours before they go out. Editing is not set up.");
+    expect(view(MERGED, { editing: false }).selected?.hold).toBeNull();
+  });
+
+  it("RDS-54 a held PR has no editor and no Stop; the step says Stopped (hold)", () => {
+    const v = view(HELD).selected;
+    expect(v?.editor).toBeNull();
+    expect(v?.hold).toBeNull();
+    expect(v?.steps.map((s) => s.word)).toContain("Stopped (hold)");
+  });
+
+  it("RDS-54 a merged post can be stopped until every network is out; then not", () => {
+    const merged = view(MERGED).selected;
+    expect(merged?.editor).toBeNull();
+    expect(merged?.hold).toEqual({ stem: MERGED.stem, pr: null, headSha: null });
+    // LIVE is before today and has a published network: nothing to stop.
+    expect(view(LIVE).selected?.hold).toBeNull();
+    const out = entryOf("2030-01-07", "all-out-post", { instagram: platform("ready") }, {
+      schema: 1,
+      platforms: { instagram: published() },
+    } as PostEntry["state"]);
+    expect(allOut(out)).toBe(true);
+    expect(view(out, { main: [out] }).selected?.hold).toBeNull();
+    expect(allOut(MERGED)).toBe(false);
+  });
+
+  it("RDS-53 after an edit the earlier approval no longer counts: Marketing review, Needed again", () => {
+    const v = view(OPEN, {
+      prs: [prOf(OPEN, { approved: false, approvedEarlier: true })],
+    }).selected;
+    expect(v?.steps.find((s) => s.label === "Marketing review")).toMatchObject({
+      word: "Needed again",
+      tone: "warning",
+    });
   });
 });

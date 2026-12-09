@@ -8,7 +8,7 @@
  * only, never the token) and skipped; the other PRs still show. Read only (ADM-04).
  */
 import "server-only";
-import { CHECK_CONTEXT, isApprovalComment } from "@careeros/shared";
+import { CHECK_CONTEXT, isApprovalComment, REVIEW_MARKER } from "@careeros/shared";
 import { z } from "zod";
 import { githubApiBase, opsLedgerToken } from "@/lib/env";
 import { GITHUB_API, GITHUB_CACHE_S, LEDGER_REPO } from "./config";
@@ -39,6 +39,8 @@ export interface RecordPr {
   stem: string;
   path: string;
   headSha: string;
+  /** Blob SHA of the record file at the head commit (RDS-52: the Contents API needs it to write). */
+  blobSha: string;
   /** ISO time the PR was opened. */
   openedAt: string;
   /** Link to the PR on GitHub. */
@@ -48,6 +50,8 @@ export interface RecordPr {
   check: CheckState;
   /** The owner approved this head SHA after the successful check (T13). */
   approved: boolean;
+  /** An approval exists for an earlier head SHA only: an edit made it stale (RDS-53, PST-37). */
+  approvedEarlier: boolean;
   /** The record read at the head commit, as an entry with no pipeline state. */
   entry: PostEntry;
 }
@@ -74,7 +78,9 @@ const PullsSchema = z.array(
     head: z.object({ sha: z.string().regex(SHA) }),
   }),
 );
-const FilesSchema = z.array(z.object({ filename: z.string(), status: z.string() }));
+const FilesSchema = z.array(
+  z.object({ filename: z.string(), status: z.string(), sha: z.string().regex(SHA) }),
+);
 const StatusesSchema = z.array(
   z.object({ context: z.string(), state: z.string(), created_at: z.string() }),
 );
@@ -179,6 +185,17 @@ export function isApproved(
   );
 }
 
+/** Pure: RDS-53. The owner approved some head SHA of this PR, so a missing approval is a re-review. */
+export function hasAnyApproval(
+  comments: readonly { body: string | null; user: { login: string } | null }[],
+  ownerLogin: string,
+): boolean {
+  return comments.some(
+    (c) =>
+      c.user?.login === ownerLogin && (c.body ?? "").split(/\r?\n/, 1)[0]?.trim() === REVIEW_MARKER,
+  );
+}
+
 type Pull = z.infer<typeof PullsSchema>[number];
 type One = { kind: "pr"; pr: RecordPr } | { kind: "invalid"; name: string } | { kind: "skip" };
 
@@ -209,6 +226,7 @@ async function readOne(token: string, pull: Pull, fetcher: Fetcher): Promise<One
   if (!entry) return { kind: "invalid", name: `PR #${pull.number} ${path}` };
 
   const check = latestCheckState(statuses.value);
+  const approved = isApproved(comments.value, pull.head.sha, check, OPS_OWNER);
   return {
     kind: "pr",
     pr: {
@@ -216,11 +234,13 @@ async function readOne(token: string, pull: Pull, fetcher: Fetcher): Promise<One
       stem: entry.stem,
       path,
       headSha: pull.head.sha,
+      blobSha: only.sha,
       openedAt: pull.created_at,
       url: pull.html_url,
       held: pull.labels.some((l) => l.name === "hold"),
       check: check.state,
-      approved: isApproved(comments.value, pull.head.sha, check, OPS_OWNER),
+      approved,
+      approvedEarlier: !approved && hasAnyApproval(comments.value, OPS_OWNER),
       entry,
     },
   };

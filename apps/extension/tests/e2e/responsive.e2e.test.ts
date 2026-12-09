@@ -221,6 +221,16 @@ describe("app pages responsive layout (TEST-01)", () => {
     });
   }
 
+  /** The São Paulo date `offset` days from now, as the stub dates its open record PRs. */
+  function spDay(offset: number): string {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Date.now() + offset * 86_400_000));
+  }
+
   /**
    * RDS-30: each admin tab at every width, in both themes. `details` is the least number of Details blocks the tab has.
    */
@@ -238,6 +248,14 @@ describe("app pages responsive layout (TEST-01)", () => {
       name: "posts-view",
       path: "/admin/posts?show=all&post=2030-01-02-fixture-live",
       headings: ["Fixture live post"],
+      details: 0,
+    },
+    // RDS-50: the editor of an open record PR (the stub's PR 8101, three days ahead), with Save
+    // changes, Stop this post and the form fields; CI sets OPS_POSTS_WRITE_TOKEN.
+    {
+      name: "posts-edit",
+      path: `/admin/posts?show=upcoming&post=${spDay(3)}-fixture-open-pr`,
+      headings: ["Fixture open PR post"],
       details: 0,
     },
     {
@@ -300,6 +318,13 @@ describe("app pages responsive layout (TEST-01)", () => {
               for (const word of ["Passing", "Stale", "Failing", "Cancelled", "No run yet"])
                 await page.getByText(word, { exact: true }).first().waitFor();
               await page.getByText("last good backup 3 days ago").waitFor();
+            }
+            if (tab.name === "posts-edit") {
+              // RDS-50: the editor controls are visible and the network switch keeps the form.
+              await page.getByRole("button", { name: "Save changes" }).waitFor();
+              await page.getByRole("button", { name: "Stop this post" }).waitFor();
+              await page.getByRole("button", { name: "YouTube", exact: true }).click();
+              await page.getByLabel("Title").waitFor();
             }
             if (tab.name === "cost") {
               // ADM-20.4: each chart has an aria-label.

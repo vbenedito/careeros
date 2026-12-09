@@ -1,5 +1,6 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Unavailable } from "@/app/admin/panel-parts";
+import { PostEditor } from "@/app/admin/post-editor";
 import { Panel } from "@/components/ui/panel";
 import { StatusWord } from "@/components/ui/status-word";
 import type { ListRow, NetworkView, PostDetail, PostsTabView } from "@/lib/admin/posts-tab-view";
@@ -146,23 +147,28 @@ function PostView({ post }: { post: PostDetail }) {
           </Field>
         </dl>
         <div className="flex min-w-0 flex-[2_1_18rem] flex-col gap-4">
-          <nav aria-label="Network" className="flex flex-wrap gap-1 border-b border-border pb-3">
-            {post.networks.map((n) => (
-              <a
-                key={n.platform}
-                href={n.href}
-                aria-current={n.current ? "true" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-md px-4 text-sm ${FOCUS} ${
-                  n.current
-                    ? "bg-muted font-semibold text-foreground underline"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {n.name}
-              </a>
-            ))}
-          </nav>
-          {active && <Network n={active} />}
+          {(post.editor !== null || post.hold !== null) && (
+            <PostEditor editor={post.editor} hold={post.hold} />
+          )}
+          {post.editor === null && (
+            <nav aria-label="Network" className="flex flex-wrap gap-1 border-b border-border pb-3">
+              {post.networks.map((n) => (
+                <a
+                  key={n.platform}
+                  href={n.href}
+                  aria-current={n.current ? "true" : undefined}
+                  className={`inline-flex min-h-11 items-center rounded-md px-4 text-sm ${FOCUS} ${
+                    n.current
+                      ? "bg-muted font-semibold text-foreground underline"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {n.name}
+                </a>
+              ))}
+            </nav>
+          )}
+          {post.editor === null && active && <Network n={active} />}
         </div>
       </div>
     </Panel>
@@ -171,8 +177,9 @@ function PostView({ post }: { post: PostDetail }) {
 
 /**
  * RDS-40..43: the Posts tab. From 1024 px the list is on the left and the post on the right; below
- * it the selected post is its own view (the list is hidden) with a "Back to posts" link. Read only
- * (ADM-04): no form field, no button that writes. No client JavaScript.
+ * it the selected post is its own view (the list is hidden) with a "Back to posts" link. RDS-50..54:
+ * while edits are open the network fields are the client editor (Save changes, Stop this post); a
+ * merged post that is not out yet keeps only Stop this post. Everything else is the read view.
  */
 export function PostsTab({
   view,
@@ -186,9 +193,7 @@ export function PostsTab({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Posts merge 2 hours before they go out. Editing comes later.
-        </p>
+        <p className="text-sm text-muted-foreground">{view.intro}</p>
         <FilterLinks filters={view.filters} />
       </div>
       {prsUnavailable !== null && (

@@ -8,12 +8,19 @@
  * the private ledger. Long goals, file names and skills are deliberate: they stress the tables' and
  * charts' width. The sessions span all six kinds of work and several models and days, and the six
  * workflows of ADM-18 answer with a mix of statuses, so the screenshots show filled charts.
+ *
+ * RDS-52, RDS-54: it also answers the two admin post actions (PUT contents, POST labels) when the
+ * request carries `Bearer <OPS_POSTS_WRITE_TOKEN>` (default: the ledger token), and keeps the
+ * written record, the new head SHA and the labels in memory. Test helpers without a token:
+ * `GET /__stub/writes` (the writes so far), `POST /__stub/bump/<pr>` (a change on GitHub: a new
+ * head SHA) and `POST /__stub/reset`.
  */
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 const port = Number(process.argv[2]);
 const token = process.env.OPS_LEDGER_TOKEN;
+const writeToken = process.env.OPS_POSTS_WRITE_TOKEN?.trim() || token;
 if (!Number.isInteger(port) || port < 1024 || !token) {
   console.error("usage: OPS_LEDGER_TOKEN=<token> node scripts/ci/github-stub.ts <port>");
   process.exit(2);
@@ -391,17 +398,69 @@ const openPrs = [
     approved: false,
   },
 ];
+/** RDS-52, RDS-54: the mutable part of each PR (head, record text, labels), reset by /__stub/reset. */
+type PrState = { head: string; body: string; labels: string[]; check: string; approved: boolean };
+let prState = new Map<number, PrState>();
+const writesLog: { method: string; path: string }[] = [];
+const resetPrs = () => {
+  prState = new Map(
+    openPrs.map((p) => [
+      p.number,
+      {
+        head: prSha(p.number),
+        body: p.body,
+        labels: [...p.labels],
+        check: p.check,
+        approved: p.approved,
+      },
+    ]),
+  );
+  writesLog.length = 0;
+};
+resetPrs();
 const prByNumber = new Map(openPrs.map((p) => [p.number, p]));
-const prBySha = new Map(openPrs.map((p) => [prSha(p.number), p]));
-const openPrList = [
-  ...openPrs.map((p) => ({
+const prOfHead = (sha: string) =>
+  openPrs.find((p) => prState.get(p.number)?.head === sha) ??
+  // An earlier head of a PR (before a write): its statuses stay readable.
+  openPrs.find((p) => prSha(p.number) === sha);
+const blobSha = (text: string) =>
+  createHash("sha1")
+    .update(`blob ${Buffer.byteLength(text)}\0${text}`)
+    .digest("hex");
+const pullJson = (p: (typeof openPrs)[number]) => {
+  const st = prState.get(p.number);
+  return {
     number: p.number,
+    state: "open",
     title: `post: ${p.stem}`,
     html_url: `https://github.com/vbenedito/careeros-ops/pull/${p.number}`,
     created_at: hoursAgo(5),
-    labels: p.labels.map((name) => ({ name })),
-    head: { sha: prSha(p.number) },
-  })),
+    merged_at: null,
+    labels: (st?.labels ?? []).map((name) => ({ name })),
+    head: {
+      sha: st?.head ?? prSha(p.number),
+      ref: `post/${p.stem}`,
+      repo: { full_name: "vbenedito/careeros-ops" },
+    },
+  };
+};
+/** RDS-54: the merged record PR of the scheduled 2030 post on `main` (Stop this post on a merged post). */
+const MERGED_PR = {
+  number: 8100,
+  state: "closed",
+  title: "post: 2030-01-09-fixture-next",
+  html_url: "https://github.com/vbenedito/careeros-ops/pull/8100",
+  created_at: hoursAgo(30),
+  merged_at: hoursAgo(20),
+  labels: [] as { name: string }[],
+  head: {
+    sha: prSha(8100),
+    ref: "post/2030-01-09-fixture-next",
+    repo: { full_name: "vbenedito/careeros-ops" },
+  },
+};
+const openPrList = () => [
+  ...openPrs.map(pullJson),
   {
     number: 8105,
     title: "chore: not a post",
@@ -412,18 +471,73 @@ const openPrList = [
   },
 ];
 
+const readBody = (req: import("node:http").IncomingMessage) =>
+  new Promise<string>((resolve) => {
+    let data = "";
+    req.on("data", (c) => {
+      data += c;
+    });
+    req.on("end", () => resolve(data));
+  });
+
 const json = (res: import("node:http").ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 };
 
-createServer((req, res) => {
+createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
-  if (url.pathname === "/health") return json(res, 200, { ok: true });
-  if (req.method !== "GET") return json(res, 405, {});
-  if (req.headers.authorization !== `Bearer ${token}`)
-    return json(res, 401, { message: "Bad credentials" });
   const path = url.pathname;
+  if (path === "/health") return json(res, 200, { ok: true });
+  // Test helpers (loopback only, CI only).
+  if (path === "/__stub/writes") return json(res, 200, writesLog);
+  if (path === "/__stub/reset" && req.method === "POST") {
+    resetPrs();
+    return json(res, 200, { ok: true });
+  }
+  const bump = /^\/__stub\/bump\/(\d+)$/.exec(path);
+  if (bump && req.method === "POST") {
+    const st = prState.get(Number(bump[1]));
+    if (!st) return json(res, 404, {});
+    st.head = createHash("sha1").update(`${st.head}-bumped`).digest("hex");
+    return json(res, 200, { head: st.head });
+  }
+  const auth = req.headers.authorization;
+  if (req.method === "PUT" || req.method === "POST") {
+    if (auth !== `Bearer ${writeToken}`) return json(res, 401, { message: "Bad credentials" });
+    const body = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+    const labelled = new RegExp(`^${OPS}/issues/(\\d+)/labels$`).exec(path);
+    if (req.method === "POST" && labelled) {
+      const n = Number(labelled[1]);
+      const st = prState.get(n);
+      if (!st && n !== MERGED_PR.number) return json(res, 404, { message: "Not Found" });
+      writesLog.push({ method: "POST", path });
+      const names = (body.labels as string[]) ?? [];
+      if (st) st.labels = [...new Set([...st.labels, ...names])];
+      return json(
+        res,
+        200,
+        names.map((name) => ({ name })),
+      );
+    }
+    if (req.method === "PUT" && path.startsWith(`${OPS}/contents/`)) {
+      const pr = openPrs.find((p) => path === `${OPS}/contents/${p.path}`);
+      const st = pr && prState.get(pr.number);
+      if (!pr || !st || body.branch !== `post/${pr.stem}`)
+        return json(res, 404, { message: "Not Found" });
+      if (body.sha !== blobSha(st.body)) return json(res, 409, { message: "sha does not match" });
+      writesLog.push({ method: "PUT", path });
+      st.body = Buffer.from(String(body.content), "base64").toString("utf8");
+      st.head = createHash("sha1").update(`${st.head}-${st.body}`).digest("hex");
+      st.check = "pending";
+      return json(res, 200, { content: { sha: blobSha(st.body) }, commit: { sha: st.head } });
+    }
+    return json(res, 405, {});
+  }
+  if (req.method !== "GET") return json(res, 405, {});
+  // Reads: the ledger token, or the write token (the write routes re-read the PR with it).
+  if (auth !== `Bearer ${token}` && auth !== `Bearer ${writeToken}`)
+    return json(res, 401, { message: "Bad credentials" });
   if (path === `${LEDGER}/trees/main`) return json(res, 200, { truncated: false, tree });
   const blob = path.startsWith(`${LEDGER}/blobs/`)
     ? blobs.get(path.slice(`${LEDGER}/blobs/`.length))
@@ -432,34 +546,53 @@ createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/vnd.github.raw+json" });
     return res.end(blob);
   }
-  if (path === `${OPS}/pulls`) return json(res, 200, openPrList);
+  if (path === `${OPS}/pulls`)
+    return json(res, 200, url.searchParams.get("state") === "closed" ? [MERGED_PR] : openPrList());
+  const onePull = new RegExp(`^${OPS}/pulls/(\\d+)$`).exec(path);
+  if (onePull) {
+    const n = Number(onePull[1]);
+    const pr = prByNumber.get(n);
+    if (pr) return json(res, 200, pullJson(pr));
+    return n === MERGED_PR.number
+      ? json(res, 200, MERGED_PR)
+      : json(res, 404, { message: "Not Found" });
+  }
   const prFiles = new RegExp(`^${OPS}/pulls/(\\d+)/files$`).exec(path);
   if (prFiles) {
-    const pr = prByNumber.get(Number(prFiles[1]));
-    return pr
-      ? json(res, 200, [{ filename: pr.path, status: "added" }])
-      : json(res, 200, [{ filename: "README.md", status: "modified" }]);
+    const n = Number(prFiles[1]);
+    const pr = prByNumber.get(n);
+    const st = prState.get(n);
+    if (n === MERGED_PR.number)
+      return json(res, 200, [
+        { filename: "posts/2030/2030-01-09-fixture-next.json", status: "added", sha: prSha(8099) },
+      ]);
+    return pr && st
+      ? json(res, 200, [{ filename: pr.path, status: "added", sha: blobSha(st.body) }])
+      : json(res, 200, [{ filename: "README.md", status: "modified", sha: prSha(8098) }]);
   }
   if (path.startsWith(`${OPS}/contents/`)) {
-    const pr = prBySha.get(url.searchParams.get("ref") ?? "");
+    const ref = url.searchParams.get("ref") ?? "";
+    const pr = openPrs.find((p) => prState.get(p.number)?.head === ref);
     if (pr && path === `${OPS}/contents/${pr.path}`) {
       res.writeHead(200, { "content-type": "application/vnd.github.raw+json" });
-      return res.end(pr.body);
+      return res.end(prState.get(pr.number)?.body);
     }
     return json(res, 404, { message: "Not Found" });
   }
   const prStatuses = new RegExp(`^${OPS}/commits/([0-9a-f]{40})/statuses$`).exec(path);
   if (prStatuses) {
-    const pr = prBySha.get(prStatuses[1] ?? "");
+    const pr = prOfHead(prStatuses[1] ?? "");
+    const st = pr && prState.get(pr.number);
     return json(
       res,
       200,
-      pr ? [{ context: "posts/check", state: pr.check, created_at: hoursAgo(4) }] : [],
+      pr && st ? [{ context: "posts/check", state: st.check, created_at: hoursAgo(4) }] : [],
     );
   }
   const prComments = new RegExp(`^${OPS}/issues/(\\d+)/comments$`).exec(path);
   if (prComments) {
     const pr = prByNumber.get(Number(prComments[1]));
+    // The approval names the first head SHA: after a write it is an earlier approval (RDS-53).
     return json(
       res,
       200,
