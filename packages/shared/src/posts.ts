@@ -53,13 +53,194 @@ export type EffectiveStatus = RecordStatus | StateStatus;
 /** PST-34: name of a render script in `scripts/video/`. */
 const RENDER_NAME = /^v\d{2}_[a-z0-9_]+$/;
 /** P8: music composed in code; the seed is digits. */
-const ORIGINAL_MUSIC = /^original:careeros_music:\d+$/;
+const ORIGINAL_MUSIC = /^original:careeros_music:\d{1,18}$/;
 
 /** P8: a non-empty license reference, or the original-music form with a digits seed. */
 export function isValidMusicLicense(value: string): boolean {
   if (value.trim() === "") return false;
   return value.startsWith("original:") ? ORIGINAL_MUSIC.test(value) : true;
 }
+
+// --- PST-38: the video as data ---------------------------------------------------------------
+
+/**
+ * Text drawn on the video: printable ASCII from a short list of marks, so no code, markup, path
+ * or URL can be written in it. `scripts/video/video_spec.py` repeats these rules (same bounds,
+ * same cases in `scripts/video/fixtures/invalid-specs.json`).
+ */
+const VIDEO_TEXT = /^[A-Za-z0-9 .,:;!?'"()[\]+\-=*/<>%#&_]+$/;
+const NOT_A_URL = /https?:|www\.|\.com\b|\.dev\b|\.io\b/i;
+
+function videoText(max: number): z.ZodString {
+  return z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(
+      VIDEO_TEXT,
+      "use letters, digits, spaces and . , : ; ! ? ' \" ( ) [ ] + - = * / < > % # & _",
+    )
+    .refine(
+      (value) => value === value.trim() && !value.includes("  "),
+      "no leading, trailing or double spaces",
+    )
+    .refine((value) => !NOT_A_URL.test(value), "no URLs");
+}
+
+/** The big opening text (video formats 2.6): 1 to 3 lines of at most 13 characters; `accent` puts the primary block on a line. */
+const VideoHookSchema = z
+  .array(z.object({ text: videoText(13), accent: z.boolean() }).strict())
+  .min(1)
+  .max(3);
+
+export const VIDEO_TEMPLATES = [
+  "two_pointers",
+  "sliding_window",
+  "keyword_sheet",
+  "binary_race",
+] as const;
+export type VideoTemplate = (typeof VIDEO_TEMPLATES)[number];
+
+/** Steps of the two-pointer walk on a sorted array (the renderer computes the same). `null`: no pair. */
+export function twoPointerSteps(
+  nums: readonly number[],
+  target: number,
+): { left: number; right: number; sum: number }[] | null {
+  const steps: { left: number; right: number; sum: number }[] = [];
+  let left = 0;
+  let right = nums.length - 1;
+  while (left < right) {
+    const sum = (nums[left] as number) + (nums[right] as number);
+    steps.push({ left, right, sum });
+    if (sum === target) return steps;
+    if (sum > target) right -= 1;
+    else left += 1;
+  }
+  return null;
+}
+
+/** Window after each letter of the longest-substring-without-repeats walk, with the best window. */
+export function slidingWindowSteps(word: string): {
+  left: number;
+  right: number;
+  best: number;
+  bestStart: number;
+  jumped: boolean;
+}[] {
+  const last = new Map<string, number>();
+  const steps: ReturnType<typeof slidingWindowSteps> = [];
+  let left = 0;
+  let best = 0;
+  let bestStart = 0;
+  for (let right = 0; right < word.length; right++) {
+    const ch = word.charAt(right);
+    const seen = last.get(ch);
+    const jumped = seen !== undefined && seen >= left;
+    if (jumped) left = (seen as number) + 1;
+    last.set(ch, right);
+    if (right - left + 1 > best) {
+      best = right - left + 1;
+      bestStart = left;
+    }
+    steps.push({ left, right, best, bestStart, jumped });
+  }
+  return steps;
+}
+
+const TwoPointersSpecSchema = z
+  .object({
+    template: z.literal("two_pointers"),
+    hook: VideoHookSchema,
+    /** Sorted, non-decreasing. */
+    nums: z.array(z.number().int().min(0).max(99)).min(4).max(8),
+    target: z.number().int().min(0).max(198),
+  })
+  .strict()
+  .superRefine((spec, ctx) => {
+    if (spec.nums.some((n, i) => i > 0 && n < (spec.nums[i - 1] as number)))
+      ctx.addIssue({
+        code: "custom",
+        path: ["nums"],
+        message: "nums must be sorted, smallest first",
+      });
+    else {
+      const steps = twoPointerSteps(spec.nums, spec.target);
+      if (steps === null)
+        ctx.addIssue({
+          code: "custom",
+          path: ["target"],
+          message: "no two numbers add up to target",
+        });
+      else if (steps.length < 3 || steps.length > 8)
+        ctx.addIssue({
+          code: "custom",
+          path: ["target"],
+          message: `the walk takes ${steps.length} steps, 3 to 8 make a 20 to 45 s video`,
+        });
+    }
+  });
+
+const SlidingWindowSpecSchema = z
+  .object({
+    template: z.literal("sliding_window"),
+    hook: VideoHookSchema,
+    word: z.string().regex(/^[a-z]{5,10}$/, "5 to 10 lowercase letters"),
+  })
+  .strict()
+  .superRefine((spec, ctx) => {
+    const steps = slidingWindowSteps(spec.word);
+    const last = steps.at(-1);
+    if (!steps.some((s) => s.jumped) || !last || last.best < 2 || last.best >= spec.word.length)
+      ctx.addIssue({
+        code: "custom",
+        path: ["word"],
+        message:
+          "the word needs a repeated letter and a best window of 2 letters or more, shorter than the word",
+      });
+  });
+
+const KeywordSheetSpecSchema = z
+  .object({
+    template: z.literal("keyword_sheet"),
+    hook: VideoHookSchema,
+    pairs: z
+      .array(
+        z
+          .object({
+            keyword: videoText(22),
+            pattern: videoText(20).refine(
+              (value) => value.split(" ").every((word) => word.length <= 12),
+              "each word of a pattern is 12 characters or fewer",
+            ),
+          })
+          .strict(),
+      )
+      .min(3)
+      .max(6),
+  })
+  .strict();
+
+const BinaryRaceSpecSchema = z
+  .object({
+    template: z.literal("binary_race"),
+    hook: VideoHookSchema,
+    /** Length of the sorted list. */
+    size: z.number().int().min(1000).max(10_000_000),
+  })
+  .strict();
+
+/**
+ * PST-38: `{ template, ...params }`, a closed set of templates, plain data only. The renderer
+ * (`scripts/video/render.py`) computes every step from the data; no step, code, path or URL is
+ * typed in the spec.
+ */
+export const VideoSpecSchema = z.discriminatedUnion("template", [
+  TwoPointersSpecSchema,
+  SlidingWindowSpecSchema,
+  KeywordSheetSpecSchema,
+  BinaryRaceSpecSchema,
+]);
+export type VideoSpec = z.infer<typeof VideoSpecSchema>;
 
 const Count = z.number().int().nonnegative();
 const HASHTAG = /^#\S+$/;
@@ -101,6 +282,8 @@ export const PostRecordSchema = z
       .strict(),
     /** PST-34: optional render script name, e.g. `v02_restart_after_gap`. */
     render: z.string().regex(RENDER_NAME).optional(),
+    /** PST-38: the video as data, rendered by `scripts/video/render.py`. A record has `render` or `video_spec`, not both. */
+    video_spec: VideoSpecSchema.optional(),
     music_license: z
       .string()
       .min(1)
@@ -116,7 +299,25 @@ export const PostRecordSchema = z
       })
       .strict(),
   })
-  .strict();
+  .strict()
+  .superRefine((record, ctx) => {
+    if (record.render !== undefined && record.video_spec !== undefined)
+      ctx.addIssue({
+        code: "custom",
+        path: ["render"],
+        message: "a record has render or video_spec, not both",
+      });
+    if (
+      record.video_spec !== undefined &&
+      isValidMusicLicense(record.music_license) &&
+      !ORIGINAL_MUSIC.test(record.music_license)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["music_license"],
+        message: "a video_spec is rendered with original:careeros_music:<digits> (P8)",
+      });
+  });
 
 const StatePlatformSchema = z
   .object({
@@ -348,6 +549,7 @@ export const POST_FAILURE_CODES = [
   "video-size",
   "video-duration",
   "render",
+  "video-spec",
   "music-license",
 ] as const;
 export type PostFailureCode = (typeof POST_FAILURE_CODES)[number];
@@ -408,9 +610,11 @@ export function validateRecord(input: unknown, context: ValidateRecordContext): 
       code:
         issue.path[0] === "render"
           ? "render"
-          : issue.path[0] === "music_license"
-            ? "music-license"
-            : "schema",
+          : issue.path[0] === "video_spec"
+            ? "video-spec"
+            : issue.path[0] === "music_license"
+              ? "music-license"
+              : "schema",
       message: `${issue.path.join(".") || "(record)"}: ${issue.message}`,
     }));
   }

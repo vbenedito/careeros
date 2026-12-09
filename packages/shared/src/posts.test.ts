@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildUtmLink,
@@ -16,9 +18,13 @@ import {
   PostRecordSchema,
   PostStateSchema,
   recordStem,
+  slidingWindowSteps,
   slotInstant,
   slotState,
+  twoPointerSteps,
   type ValidateRecordContext,
+  VIDEO_TEMPLATES,
+  VideoSpecSchema,
   validateRecord,
 } from "./posts";
 
@@ -423,6 +429,121 @@ describe("P7 and P8: render and music_license", () => {
     ]) {
       expect(codes({ ...valid(), music_license })).toContain("music-license");
     }
+  });
+});
+
+describe("PST-38 video_spec", () => {
+  const fixtures = resolve(import.meta.dirname, "../../../scripts/video/fixtures");
+  const readJson = (name: string): unknown =>
+    JSON.parse(readFileSync(resolve(fixtures, name), "utf8"));
+  const recordFiles = readdirSync(fixtures).filter(
+    (name) => name.endsWith(".json") && name !== "invalid-specs.json",
+  );
+  type Rec = ReturnType<typeof valid> & { video_spec?: unknown; render?: string };
+  const withSpec = (spec: unknown, extra: Record<string, unknown> = {}): Rec =>
+    ({
+      ...valid(),
+      music_license: "original:careeros_music:7",
+      video_spec: spec,
+      ...extra,
+    }) as Rec;
+  const hook = [{ text: "Hook", accent: true }];
+
+  it("PST-38 has one fixture record per template and each is a valid record", () => {
+    const templates = recordFiles.map(
+      (name) => (readJson(name) as { video_spec: { template: string } }).video_spec.template,
+    );
+    expect([...templates].sort()).toEqual([...VIDEO_TEMPLATES].sort());
+    for (const name of recordFiles) {
+      const result = PostRecordSchema.safeParse(readJson(name));
+      expect(result.success, `${name}: ${JSON.stringify(result.error?.issues)}`).toBe(true);
+    }
+  });
+
+  it("PST-38 rejects every case of invalid-specs.json with the video-spec code", () => {
+    const cases = readJson("invalid-specs.json") as { name: string; video_spec: unknown }[];
+    expect(cases.length).toBeGreaterThan(30);
+    for (const { name, video_spec } of cases) {
+      expect(VideoSpecSchema.safeParse(video_spec).success, name).toBe(false);
+      const found = codes(withSpec(video_spec));
+      expect(found.length, name).toBeGreaterThan(0);
+      expect(new Set(found), name).toEqual(new Set(["video-spec"]));
+    }
+  });
+
+  it("PST-38 accepts the extremes of each template", () => {
+    const edge = [
+      { template: "two_pointers", hook, nums: [0, 1, 2, 3, 4, 5, 6, 99], target: 99 + 6 },
+      { template: "sliding_window", hook, word: "abcdefghia" },
+      {
+        template: "keyword_sheet",
+        hook,
+        pairs: Array.from({ length: 6 }, () => ({
+          keyword: "k".repeat(22),
+          pattern: `${"p".repeat(12)} ${"p".repeat(7)}`,
+        })),
+      },
+      { template: "binary_race", hook, size: 1000 },
+      { template: "binary_race", hook, size: 10_000_000 },
+    ];
+    for (const spec of edge) {
+      const result = VideoSpecSchema.safeParse(spec);
+      expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
+    }
+  });
+
+  it("PST-38 computes the walk of the renderer: two pointers and sliding window", () => {
+    expect(twoPointerSteps([1, 3, 4, 6, 8, 11], 10)).toEqual([
+      { left: 0, right: 5, sum: 12 },
+      { left: 0, right: 4, sum: 9 },
+      { left: 1, right: 4, sum: 11 },
+      { left: 1, right: 3, sum: 9 },
+      { left: 2, right: 3, sum: 10 },
+    ]);
+    expect(twoPointerSteps([1, 2, 3], 99)).toBeNull();
+    const steps = slidingWindowSteps("abcabcbb");
+    expect(steps.at(-1)).toMatchObject({ best: 3, bestStart: 0 });
+    expect(steps.filter((s) => s.jumped).length).toBe(5);
+  });
+
+  it("PST-38 a record has render or video_spec, not both", () => {
+    const spec = readJson("binary-race.json") as { video_spec: unknown };
+    expect(codes(withSpec(spec.video_spec, { render: "v02_restart_after_gap" }))).toEqual([
+      "render",
+    ]);
+    expect(codes(withSpec(spec.video_spec))).toEqual([]);
+    // The older way stays valid, and so does a record that names neither (asset uploaded already).
+    expect(codes({ ...valid(), render: "v02_restart_after_gap" })).toEqual([]);
+    expect(codes(valid())).toEqual([]);
+  });
+
+  it("PST-38 a video_spec is rendered with the code-made music of P8", () => {
+    const spec = (readJson("binary-race.json") as { video_spec: unknown }).video_spec;
+    expect(codes(withSpec(spec, { music_license: "license-ref" }))).toEqual(["music-license"]);
+    expect(codes(withSpec(spec, { music_license: "original:careeros_music:" }))).toEqual([
+      "music-license",
+    ]);
+  });
+
+  it("PST-38 the music seed has at most 18 digits and a whole number may be written 1000.0", () => {
+    const spec = (readJson("binary-race.json") as { video_spec: unknown }).video_spec;
+    const seed = (n: string) => ({ music_license: `original:careeros_music:${n}` });
+    expect(codes(withSpec(spec, seed("9".repeat(18))))).toEqual([]);
+    expect(codes(withSpec(spec, seed("9".repeat(19))))).toEqual(["music-license"]);
+    expect(codes(withSpec(spec, seed("5\n")))).toEqual(["music-license"]);
+    // JSON 1000.0 parses to the number 1000; the Python validator accepts it the same way.
+    const parsed = JSON.parse(
+      '{"template":"binary_race","hook":[{"text":"Hook","accent":true}],"size":1000.0}',
+    );
+    expect(VideoSpecSchema.safeParse(parsed).success).toBe(true);
+  });
+
+  it("PST-38 is strict: an unknown key inside the spec or a field of another template fails", () => {
+    const base = { template: "binary_race", hook, size: 5000 };
+    expect(VideoSpecSchema.safeParse(base).success).toBe(true);
+    expect(VideoSpecSchema.safeParse({ ...base, cmd: "rm -rf" }).success).toBe(false);
+    expect(VideoSpecSchema.safeParse({ ...base, word: "abcabcbb" }).success).toBe(false);
+    expect(codes(withSpec({ ...base, template: "shell" }))).toEqual(["video-spec"]);
   });
 });
 

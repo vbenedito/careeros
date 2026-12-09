@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "slug": "words-to-pattern",
+  "date": "2030-01-03",
+  "time": "19:00",
+  "timezone": "America/Sao_Paulo",
+  "pillar": "spot-the-pattern",
+  "format": "drill",
+  "video": {
+    "release": "post-2030-01-03-words-to-pattern",
+    "asset": "2030-01-03-words-to-pattern.mp4",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "video_spec": {
+    "template": "keyword_sheet",
+    "hook": [
+      {
+        "text": "6 words that",
+        "accent": false
+      },
+      {
+        "text": "point to",
+        "accent": false
+      },
+      {
+        "text": "the pattern.",
+        "accent": true
+      }
+    ],
+    "pairs": [
+      {
+        "keyword": "sorted array",
+        "pattern": "Binary search"
+      },
+      {
+        "keyword": "longest substring",
+        "pattern": "Sliding window"
+      },
+      {
+        "keyword": "shortest path, grid",
+        "pattern": "BFS"
+      },
+      {
+        "keyword": "k-th largest",
+        "pattern": "Heap"
+      },
+      {
+        "keyword": "all subsets",
+        "pattern": "Backtracking"
+      },
+      {
+        "keyword": "number of ways",
+        "pattern": "Dynamic programming"
+      }
+    ]
+  },
+  "music_license": "original:careeros_music:14",
+  "ai_label": false,
+  "platforms": {}
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "slug": "two-sum-sorted",
+  "date": "2030-01-01",
+  "time": "19:00",
+  "timezone": "America/Sao_Paulo",
+  "pillar": "spot-the-pattern",
+  "format": "drill",
+  "video": {
+    "release": "post-2030-01-01-two-sum-sorted",
+    "asset": "2030-01-01-two-sum-sorted.mp4",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "video_spec": {
+    "template": "two_pointers",
+    "hook": [
+      {
+        "text": "Sum to 10.",
+        "accent": false
+      },
+      {
+        "text": "No hash map.",
+        "accent": true
+      }
+    ],
+    "nums": [1, 3, 4, 6, 8, 11],
+    "target": 10
+  },
+  "music_license": "original:careeros_music:15",
+  "ai_label": false,
+  "platforms": {}
+}

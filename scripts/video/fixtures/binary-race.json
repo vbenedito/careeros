@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "slug": "million-or-twenty",
+  "date": "2030-01-04",
+  "time": "19:00",
+  "timezone": "America/Sao_Paulo",
+  "pillar": "spot-the-pattern",
+  "format": "drill",
+  "video": {
+    "release": "post-2030-01-04-million-or-twenty",
+    "asset": "2030-01-04-million-or-twenty.mp4",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "video_spec": {
+    "template": "binary_race",
+    "hook": [
+      {
+        "text": "1,000,000",
+        "accent": false
+      },
+      {
+        "text": "checks or",
+        "accent": false
+      },
+      {
+        "text": "only 20?",
+        "accent": true
+      }
+    ],
+    "size": 1000000
+  },
+  "music_license": "original:careeros_music:12",
+  "ai_label": false,
+  "platforms": {}
+}
