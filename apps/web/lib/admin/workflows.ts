@@ -1,7 +1,9 @@
 /**
- * ADM-18: GitHub REST reads of the last completed run of six workflows of the PUBLIC repository,
- * from the server only, with the same token as the ledger (ADM-08). Read-only GET requests, each
- * cached `GITHUB_CACHE_S`. A 403 with the token falls back to the same read without it (ADM-16).
+ * ADM-18, RDS-31 (4): GitHub REST reads of the last completed run of six workflows of the PUBLIC
+ * repository and four posts workflows of OPS_REPO, from the server only, with the same token as
+ * the ledger (ADM-08; Actions: read on `careeros-ops`). Read-only GET requests, each cached
+ * `GITHUB_CACHE_S`. For the public repository a 403 with the token falls back to the same read
+ * without it (ADM-16); the ops repository is private, so an ops 403 stays that row's error.
  * Only `status`, `conclusion` and `updated_at` are kept (ADM-07). One failing workflow fails its
  * own row only (ADM-17). The token goes into the `Authorization` header only: never logged,
  * never returned.
@@ -9,27 +11,41 @@
 import "server-only";
 import { z } from "zod";
 import { githubApiBase, opsLedgerToken } from "@/lib/env";
-import { GITHUB_API, GITHUB_CACHE_S, PUBLIC_REPO } from "./config";
+import { GITHUB_API, GITHUB_CACHE_S, LEDGER_REPO, PUBLIC_REPO } from "./config";
 import type { CachedRequestInit, GithubRequest } from "./github";
 import { githubHeaders } from "./github";
 import {
   BACKUP_FILE,
   type HealthInput,
   WORKFLOWS,
+  type WorkflowRepo,
   type WorkflowResult,
   type WorkflowRun,
+  type WorkflowSpec,
 } from "./health-view";
 
 type RunStatus = "completed" | "success";
 
-/** The newest run with this `status` filter on `main` (`success` is a conclusion filter). */
-export function runsRequest(token: string | null, file: string, status: RunStatus): GithubRequest {
+/** The workflow to read: its file, repository and whether only `main` counts. */
+export type RunTarget = Pick<WorkflowSpec, "file" | "repo" | "mainOnly">;
+
+const REPOS: Record<WorkflowRepo, string> = { public: PUBLIC_REPO, ops: LEDGER_REPO };
+
+/**
+ * The newest run with this `status` filter (`success` is a conclusion filter), on `main` unless
+ * the workflow runs on pull requests (their runs are on the PR branches).
+ */
+export function runsRequest(
+  token: string | null,
+  target: RunTarget,
+  status: RunStatus,
+): GithubRequest {
   const headers =
     token === null
       ? { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
       : githubHeaders(token, "application/vnd.github+json");
   return {
-    url: `${githubApiBase(GITHUB_API)}/repos/${PUBLIC_REPO}/actions/workflows/${file}/runs?branch=main&status=${status}&per_page=1`,
+    url: `${githubApiBase(GITHUB_API)}/repos/${REPOS[target.repo]}/actions/workflows/${target.file}/runs?${target.mainOnly ? "branch=main&" : ""}status=${status}&per_page=1`,
     init: {
       headers,
       cache: "force-cache",
@@ -53,11 +69,11 @@ type Read = { ok: true; run: WorkflowRun | null } | { ok: false; httpStatus: num
 
 async function readOnce(
   token: string | null,
-  file: string,
+  target: RunTarget,
   status: RunStatus,
   fetcher: Fetcher,
 ): Promise<Read> {
-  const { url, init } = runsRequest(token, file, status);
+  const { url, init } = runsRequest(token, target, status);
   try {
     const res = await fetcher(url, init);
     if (!res.ok) return { ok: false, httpStatus: res.status };
@@ -75,16 +91,19 @@ async function readOnce(
   }
 }
 
-/** With the token; on 403 once more without it (ADM-08, ADM-16). */
+/**
+ * With the token; for the public repository, on 403 once more without it (ADM-08, ADM-16). The
+ * ops repository is private: an unauthenticated read could only fail, so it is not sent.
+ */
 export async function readRun(
   token: string,
-  file: string,
+  target: RunTarget,
   status: RunStatus,
   fetcher: Fetcher = fetch,
 ): Promise<Read> {
-  const first = await readOnce(token, file, status, fetcher);
-  if (first.ok || first.httpStatus !== 403) return first;
-  return readOnce(null, file, status, fetcher);
+  const first = await readOnce(token, target, status, fetcher);
+  if (first.ok || first.httpStatus !== 403 || target.repo !== "public") return first;
+  return readOnce(null, target, status, fetcher);
 }
 
 interface Deps {
@@ -94,16 +113,20 @@ interface Deps {
 
 export type WorkflowsLoad = { status: "ok"; inputs: HealthInput[] } | { status: "unavailable" };
 
-/** Seven requests: the six newest completed runs, and the backup's newest successful run. */
+/**
+ * Eleven requests: the newest completed run of the ten workflows, and the backup's newest
+ * successful run (ADM-16).
+ */
 export async function loadWorkflows(deps: Deps = {}): Promise<WorkflowsLoad> {
   const token = deps.token === undefined ? opsLedgerToken() : deps.token;
   if (!token) return { status: "unavailable" };
   const fetcher = deps.fetcher ?? fetch;
   const inputs = await Promise.all(
-    WORKFLOWS.map(async ({ file }): Promise<HealthInput> => {
+    WORKFLOWS.map(async (spec): Promise<HealthInput> => {
+      const { file } = spec;
       const [latest, good] = await Promise.all([
-        readRun(token, file, "completed", fetcher),
-        file === BACKUP_FILE ? readRun(token, file, "success", fetcher) : Promise.resolve(null),
+        readRun(token, spec, "completed", fetcher),
+        file === BACKUP_FILE ? readRun(token, spec, "success", fetcher) : Promise.resolve(null),
       ]);
       const result: WorkflowResult = latest.ok
         ? { ok: true, run: latest.run, ...(good?.ok ? { lastGood: good.run } : {}) }

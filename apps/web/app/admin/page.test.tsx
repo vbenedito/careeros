@@ -56,6 +56,7 @@ vi.mock("@/lib/admin/repo", () => ({
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TWO_SESSIONS } from "@/lib/admin/fixtures";
+import { WORKFLOWS } from "@/lib/admin/health-view";
 import AdminCostPage from "./cost/page";
 import AdminDocsPage from "./docs/page";
 import AdminEngineeringPage from "./engineering/page";
@@ -236,15 +237,13 @@ describe("admin tabs (RDS-30, ADM-02, ADM-16)", () => {
 describe("admin overview (RDS-31, RDS-32, ADM-17, ADM-18, ADM-21)", () => {
   const okWorkflows = (conclusion: string) => ({
     status: "ok",
-    inputs: ["smoke.yml", "health.yml", "backup.yml", "migrate.yml", "ci.yml", "codeql.yml"].map(
-      (file) => ({
-        file,
-        result: {
-          ok: true,
-          run: { status: "completed", conclusion, updatedAt: new Date().toISOString() },
-        },
-      }),
-    ),
+    inputs: WORKFLOWS.map(({ file }) => ({
+      file,
+      result: {
+        ok: true,
+        run: { status: "completed", conclusion, updatedAt: new Date().toISOString() },
+      },
+    })),
   });
 
   it("RDS-31 the zones come in order and the empty states say so in words", async () => {
@@ -272,9 +271,12 @@ describe("admin overview (RDS-31, RDS-32, ADM-17, ADM-18, ADM-21)", () => {
       expect(markup).toContain(`>${word}</dt>`);
   });
 
-  it("ADM-18 ADM-17 the health rows sit on the Overview and fail on their own", async () => {
+  it("ADM-18 ADM-17 RDS-31 the health rows, posts workflows included, sit on the Overview and fail on their own", async () => {
     workflows.result = okWorkflows("failure");
-    expect(html(await AdminOverviewPage())).toContain("6 of 6 need attention");
+    const failing = html(await AdminOverviewPage());
+    expect(failing).toContain("10 of 10 need attention");
+    expect(failing).toContain(">Posts pipeline</h3>");
+    expect(failing).toContain(">Posts: publish</span>");
     workflows.result = { status: "unavailable" };
     const markup = html(await AdminOverviewPage());
     expect(markup).toContain("GitHub unavailable");

@@ -1,7 +1,13 @@
 import { Check, TriangleAlert, X } from "lucide-react";
 import { Details, ScrollTable, TD, TH, TR, Unavailable } from "@/app/admin/panel-parts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { HealthRow, HealthStatus, HealthView } from "@/lib/admin/health-view";
+import {
+  GROUP_TITLES,
+  type HealthRow,
+  type HealthStatus,
+  type HealthView,
+  type WorkflowRepo,
+} from "@/lib/admin/health-view";
 
 type Props =
   | { view: HealthView; unavailableNote?: undefined }
@@ -44,7 +50,33 @@ function AgeBar({ row }: { row: HealthRow }) {
   );
 }
 
-/** ADM-18: the last result of six workflows, one row each. Not a live probe of production. */
+/** RDS-31 (4): the public repository's checks first, then the posts pipeline of the ops repo. */
+const GROUPS: readonly WorkflowRepo[] = ["public", "ops"];
+
+function HealthItem({ row }: { row: HealthRow }) {
+  return (
+    <li className="flex flex-col gap-1.5 border-b border-border py-2 first:pt-0 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="text-sm font-medium">{row.name}</span>
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          <StatusIcon status={row.status} />
+          {row.word}
+          {row.httpNote !== null && ` (${row.httpNote})`}
+        </span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {[row.age, row.limit ?? row.note].filter(Boolean).join(" · ")}
+      </p>
+      <AgeBar row={row} />
+      {row.lastGood !== null && <p className="text-xs text-muted-foreground">{row.lastGood}</p>}
+    </li>
+  );
+}
+
+/**
+ * ADM-18, RDS-31 (4): the last result of ten workflows (six of the public repository, four of
+ * the posts pipeline), one row each. Not a live probe of production.
+ */
 export function HealthPanel(props: Props) {
   const view = props.view;
   return (
@@ -65,38 +97,31 @@ export function HealthPanel(props: Props) {
         ) : (
           <>
             <p className="text-sm font-medium">{view.headline}</p>
-            <ul className="flex flex-col">
-              {view.rows.map((row) => (
-                <li
-                  key={row.file}
-                  className="flex flex-col gap-1.5 border-b border-border py-2 first:pt-0 last:border-b-0"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <span className="text-sm font-medium">{row.name}</span>
-                    <span className="flex items-center gap-1.5 text-sm font-medium">
-                      <StatusIcon status={row.status} />
-                      {row.word}
-                      {row.httpNote !== null && ` (${row.httpNote})`}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {[row.age, row.limit ?? row.note].filter(Boolean).join(" · ")}
-                  </p>
-                  <AgeBar row={row} />
-                  {row.lastGood !== null && (
-                    <p className="text-xs text-muted-foreground">{row.lastGood}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
+            {GROUPS.map((repo) => {
+              const rows = view.rows.filter((row) => row.repo === repo);
+              if (rows.length === 0) return null;
+              return (
+                <section key={repo} aria-labelledby={`health-${repo}`} className="flex flex-col">
+                  <h3 id={`health-${repo}`} className="pb-2 text-sm font-medium">
+                    {GROUP_TITLES[repo]}
+                  </h3>
+                  <ul className="flex flex-col">
+                    {rows.map((row) => (
+                      <HealthItem key={row.file} row={row} />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
             <p className="text-xs text-muted-foreground">
-              The last result of each workflow on main, not a live check of production.
+              The last result of each workflow, not a live check of production.
             </p>
             <Details label="Details: checks">
-              <ScrollTable minWidth="min-w-[28rem]">
+              <ScrollTable minWidth="min-w-[34rem]">
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className={TH}>Workflow</th>
+                    <th className={TH}>Group</th>
                     <th className={TH}>Status</th>
                     <th className={TH}>Run finished</th>
                     <th className="py-2 font-medium">Limit</th>
@@ -106,6 +131,7 @@ export function HealthPanel(props: Props) {
                   {view.rows.map((row) => (
                     <tr key={row.file} className={TR}>
                       <td className={TD}>{row.name}</td>
+                      <td className={TD}>{GROUP_TITLES[row.repo]}</td>
                       <td className={TD}>
                         {row.word}
                         {row.httpNote !== null && ` (${row.httpNote})`}

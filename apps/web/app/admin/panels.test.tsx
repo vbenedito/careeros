@@ -238,6 +238,25 @@ describe("admin charts and Details (ADM-20)", () => {
     expect(markup).toContain("Details: skills");
   });
 
+  it("RDS-31 the posts workflows are a labelled group after the site and code checks", () => {
+    const health = buildHealth(
+      [
+        { file: "ci.yml", result: { ok: true, run: null } },
+        { file: "posts-daily.yml", result: { ok: false, httpStatus: 403 } },
+      ],
+      NOW,
+    );
+    const markup = html(<HealthPanel view={health} />).replaceAll("<!-- -->", "");
+    const site = markup.indexOf(">Site and code</h3>");
+    const posts = markup.indexOf(">Posts pipeline</h3>");
+    expect(site).toBeGreaterThan(0);
+    expect(posts).toBeGreaterThan(site);
+    expect(markup.indexOf(">Posts: daily job</span>")).toBeGreaterThan(posts);
+    expect(markup).toContain('aria-labelledby="health-ops"');
+    expect(markup).toContain("Runs on post record pull requests");
+    expect(markup).toMatch(/<td[^>]*>Posts pipeline<\/td>/);
+  });
+
   it("ADM-18 each row has a word and an icon; no run and an unreadable row read as such", () => {
     const health = buildHealth(
       [
