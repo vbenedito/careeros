@@ -469,7 +469,7 @@ Run it for every video. One "no" means: fix the video first.
 **Text on each app**
 
 20. One caption for each app, not pasted from another app. 3 to 5 topic hashtags where the app uses them, checked on the app. At most one link, with `utm_*`.
-21. YouTube: no link in the description. TikTok: link in bio. LinkedIn: link in the post only in the link test weeks.
+21. YouTube: no link in the description. TikTok: link in bio. LinkedIn: link in the post only in the link test weeks. *(2026-12-09, #367)* YouTube title and description (caption, hashtags and text version): no `<` or `>` anywhere, title at most 100 characters, description at most 5,000 characters. The YouTube API rejects them and the post fails on YouTube (2026-12-09, `find-the-bug`). For code, write `≤`, `≥`, `→` or the words ("less than"); never `<`, `<=`, `>`, `>=` or `->`. Instagram and TikTok accept them, but the text version is the same in every app, so write it without them too.
 22. The text version is in the caption or the description. The alt text is added where the app has the field.
 
 ## 5. Example scripts
