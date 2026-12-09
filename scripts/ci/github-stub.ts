@@ -442,6 +442,7 @@ const pullJson = (p: (typeof openPrs)[number]) => {
       ref: `post/${p.stem}`,
       repo: { full_name: "vbenedito/careeros-ops" },
     },
+    base: { ref: "main" },
   };
 };
 /** RDS-54: the merged record PR of the scheduled 2030 post on `main` (Stop this post on a merged post). */

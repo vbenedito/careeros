@@ -149,7 +149,7 @@ function PostView({ post }: { post: PostDetail }) {
         <div className="flex min-w-0 flex-[2_1_18rem] flex-col gap-4">
           {(post.editor !== null || post.hold !== null) && (
             <PostEditor
-              key={`${post.editor?.headSha ?? "read-only"}-${post.hold?.headSha ?? ""}`}
+              key={post.editor === null ? "read-only" : "edit"}
               editor={post.editor}
               hold={post.hold}
             />
