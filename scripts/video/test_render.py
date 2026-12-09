@@ -91,9 +91,8 @@ class SpecRules(unittest.TestCase):
                 with self.subTest(over), self.assertRaises(SpecError):
                     load_record(write_record(tmp, spec, **over))
             for seed in ("5\n", "\u0665", "1" * 19):
-                with self.subTest(seed):
-                    rec = load_record(write_record(tmp, spec, music_license=f"original:careeros_music:{seed}"))
-                    self.assertIsNone(rec["seed"])
+                with self.subTest(seed), self.assertRaises(SpecError):
+                    load_record(write_record(tmp, spec, music_license=f"original:careeros_music:{seed}"))
             rec = load_record(write_record(tmp, spec, music_license="original:careeros_music:" + "9" * 18))
             self.assertEqual(rec["seed"], int("9" * 18))
 

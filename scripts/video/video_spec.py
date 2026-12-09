@@ -180,6 +180,9 @@ def load_record(path: str) -> dict:
     if not isinstance(slug, str) or len(slug) > 30 or not SLUG.fullmatch(slug):
         raise SpecError("record.slug: 2 to 4 lowercase words joined by hyphens, at most 30 characters")
     spec = validate_spec(rec["video_spec"])
-    m = MUSIC.fullmatch(rec.get("music_license") or "")
+    lic = rec.get("music_license")
+    m = MUSIC.fullmatch(lic) if isinstance(lic, str) else None
+    if isinstance(lic, str) and lic.startswith("original:") and not m:
+        raise SpecError("record.music_license: original:careeros_music:<seed>, seed 1 to 18 digits")
     return {"date": date, "slug": slug, "stem": f"{date}-{slug}", "video_spec": spec,
             "seed": int(m.group(1)) if m else None}
