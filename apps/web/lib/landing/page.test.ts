@@ -283,9 +283,9 @@ describe("landing page (LAND)", () => {
   });
 
   it("RDS-11 hero: badge, two-line h1, sentence, both buttons, sign-in line, horizon arc", () => {
-    expect(html).toContain('<span class="badge">Study time tracker for interview prep</span>');
+    expect(html).toContain('<span class="badge in">Study time tracker for interview prep</span>');
     expect(html).toContain(
-      '<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>',
+      '<h1><span class="l1 in" style="--d:1">See where your study</span> <span class="in" style="--d:2">time really goes</span></h1>',
     );
     expect(html).toContain("Sign in with Google or GitHub. Chrome on desktop.");
     expect(html).toContain('<a class="btn btn-light" href="/sign-in">Get started — it\'s free</a>');
@@ -324,6 +324,58 @@ describe("landing page (LAND)", () => {
     expect(LANDING_CSS).toContain(
       "@media (prefers-reduced-motion:reduce){.pausebtn{display:none}}",
     );
+  });
+
+  it("RDS-15 every animation and transition sits inside the reduced-motion guard", () => {
+    const [base, motion = ""] = LANDING_CSS.split("@media (prefers-reduced-motion:no-preference){");
+    // Outside the guard only the pause rules may name animations, and they only stop them.
+    const outside = `${base}${motion.slice(motion.indexOf("\n}\n#pause"))}`;
+    expect(outside).not.toMatch(/animation:(?!none!important)[^;}]*\d/);
+    expect(outside).not.toMatch(/transition:/);
+    expect(outside).not.toContain("animation-timeline");
+    for (const name of ["rise", "lift", "arc", "grow", "fill", "pulse"]) {
+      expect(motion).toContain(`@keyframes ${name}{`);
+    }
+  });
+
+  it("RDS-15 content is visible without animation support: keyframes only start from hidden", () => {
+    // Every keyframe sets only its `from` state, so the resting (and unsupported) state is
+    // the normal layout; scroll reveals exist only under @supports (animation-timeline:view()).
+    const keyframes = LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|fill)\{[^}]*\}\}/g) ?? [];
+    expect(keyframes).toHaveLength(5);
+    for (const k of keyframes) expect(k).not.toContain("to{");
+    const supports = LANDING_CSS.indexOf("@supports (animation-timeline:view()){");
+    expect(supports).toBeGreaterThan(0);
+    expect(LANDING_CSS.indexOf("animation-timeline:view()")).toBeGreaterThan(supports);
+  });
+
+  it("RDS-15 transform and opacity only; no glow, blur or parallax", () => {
+    const keyframes =
+      LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|fill|pulse)\{.*?\}\}/g) ?? [];
+    for (const k of keyframes) {
+      const props = [...k.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
+      expect(props.every((p) => p === "opacity" || p === "transform")).toBe(true);
+    }
+    expect(LANDING_CSS).not.toMatch(/blur\(|box-shadow|background-attachment:fixed/);
+  });
+
+  it("RDS-15 Pause animations stops every moment and shows its final state", () => {
+    expect(LANDING_CSS).toContain(
+      "#pause:checked~main :is(.in,.arc,.live,.bars i,.track i,.sect>h2,.faq>h2,.steps li,.callouts li,.dash,.hours .card,.privacy-grid>div){animation:none!important}",
+    );
+    expect(LANDING_CSS).toContain("#pause:checked~main .dot::after{display:none}");
+    expect(LANDING_CSS).toContain(
+      "#pause:checked~main *,#pause:checked~main *::after{animation-play-state:paused!important}",
+    );
+  });
+
+  it("RDS-15 the hero enters in order and the bars know their place in the week", () => {
+    const order = [...html.matchAll(/class="[^"]*\bin\b[^"]*"(?: style="--d:(\d)")?/g)].map((m) =>
+      Number(m[1] ?? 0),
+    );
+    expect(order).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(html).toContain(';--i:6"></i>');
+    expect(LANDING_CSS).toContain(".dash{view-timeline:--dash}");
   });
 
   it("RDS-12 the proof strip: text, no third-party logos, a link to the public repository", () => {
