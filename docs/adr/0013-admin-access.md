@@ -31,7 +31,7 @@ Two decisions: **who is admin** and **where the data lives**.
 Admin: **option 1** (table). Ledger: **option 1** (private repo).
 
 - `admins (user_id)`: RLS on, one `select` policy `user_id = auth.uid()`, no write grants to `anon` or `authenticated`; account deletion cascades (DATA-12 pattern). The `/admin` server layout checks `getClaims()` and the row before rendering or fetching anything, and calls `notFound()` otherwise (ADM-02). Same 404 for signed out and not admin, so the page reveals nothing beyond what the public code already shows.
-- Ledger: `vbenedito/careeros-ops` (private). Token: fine-grained, **Contents: read-only** on that repository only (it also reads public repos, which ADM-12 uses for issues and PRs), stored as the server-only `OPS_LEDGER_TOKEN` in Vercel (Production only), with an expiry the product owner chooses and a calendar reminder to rotate it. Files are fetched by blob SHA and cached forever; only the tree listing and the live GitHub reads are cached for `GITHUB_CACHE_S`.
+- Ledger: `vbenedito/careeros-ops` (private). Token: fine-grained, **Contents: read-only** on that repository only (it also reads public repos, which ADM-12 uses for issues and PRs; since #338 and #354 also Pull requests: read, Commit statuses: read and Actions: read on `careeros-ops`), stored as the server-only `OPS_LEDGER_TOKEN` in Vercel (Production only), with an expiry the product owner chooses and a calendar reminder to rotate it. Files are fetched by blob SHA and cached forever; only the tree listing and the live GitHub reads are cached for `GITHUB_CACHE_S`.
 - CI only: `OPS_GITHUB_API_STUB` (loopback `http://127.0.0.1:<port>`, needs `CI`, ignored on Vercel, a production build fails if it is set) points the GitHub reads at a local stub with invented data, so TEST-01 can render `/admin` (#232).
 - Writing: each session pushes its own file at the end (ADM-14). No workflow, no database write, no secret in CI.
 
@@ -39,7 +39,7 @@ Admin: **option 1** (table). Ledger: **option 1** (private repo).
 + No admin identity and no data in the public repo; the page code alone reveals nothing.
 + Authorization stays in the database, like the rest of the app, and is covered by pgTAP.
 + Running cost: one GitHub tree call per 10 minutes when the page is opened; no new service, table (besides `admins`) or job.
-− A leaked `OPS_LEDGER_TOKEN` exposes the ledger (token counts, issue numbers) and allows reading public repos; it cannot write. Accepted: low-value data, read-only, single repo, expiring.
+− A leaked `OPS_LEDGER_TOKEN` exposes the ledger (token counts, issue numbers) and allows reading public repos; since #338 and #354 it can also read the open PRs, commit statuses, workflow run logs and artifacts of `careeros-ops` (secrets are masked in logs); it cannot write. Accepted: low-value data, read-only, single repo, expiring.
 − Main-session tokens are only an estimate unless `/explain-usage` is run (A3).
 − A session that ends without pushing loses its record; the rule (ADM-14) and the last message to the product owner are the safeguards, not a check.
 − One more migration in `supabase/`; it waits until #178 is merged and applied (one area at a time).
