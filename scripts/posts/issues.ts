@@ -12,18 +12,12 @@ import {
 import type { GitHubApi, IssueInfo } from "./github.ts";
 import { errorInfo } from "./mask.ts";
 
-export type IssueKind =
-  | "post-alert"
-  | "post-reminder"
-  | "token-expiry"
-  | "post-metrics"
-  | "ops-security";
+export type IssueKind = "post-alert" | "post-reminder" | "token-expiry" | "ops-security";
 
 const KIND_TITLE: Record<IssueKind, string> = {
   "post-alert": "Post alert",
   "post-reminder": "Post reminder",
   "token-expiry": "Token expiry",
-  "post-metrics": "Post metrics",
   "ops-security": "Ops security",
 };
 
