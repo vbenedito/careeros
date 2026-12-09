@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "slug": "longest-no-repeat",
+  "date": "2030-01-02",
+  "time": "19:00",
+  "timezone": "America/Sao_Paulo",
+  "pillar": "spot-the-pattern",
+  "format": "drill",
+  "video": {
+    "release": "post-2030-01-02-longest-no-repeat",
+    "asset": "2030-01-02-longest-no-repeat.mp4",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "video_spec": {
+    "template": "sliding_window",
+    "hook": [
+      {
+        "text": "Longest",
+        "accent": false
+      },
+      {
+        "text": "substring,",
+        "accent": false
+      },
+      {
+        "text": "no repeats?",
+        "accent": true
+      }
+    ],
+    "word": "abcabcbb"
+  },
+  "music_license": "original:careeros_music:16",
+  "ai_label": false,
+  "platforms": {}
+}

@@ -1,0 +1,774 @@
+[
+  {
+    "name": "unknown template",
+    "video_spec": {
+      "template": "run_code",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "template missing",
+    "video_spec": {
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "not an object",
+    "video_spec": "two_pointers"
+  },
+  {
+    "name": "extra key with a path",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10,
+      "file": "/etc/passwd"
+    }
+  },
+  {
+    "name": "extra key with a url",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abcabcbb",
+      "url": "https://example.com/x.png"
+    }
+  },
+  {
+    "name": "hook missing",
+    "video_spec": {
+      "template": "two_pointers",
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook empty",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook 4 lines",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "a",
+          "accent": false
+        },
+        {
+          "text": "a",
+          "accent": false
+        },
+        {
+          "text": "a",
+          "accent": false
+        },
+        {
+          "text": "a",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook line of 14 characters",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "abcdefghijklmn",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook text with a backslash",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "a\\b",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook text with braces",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "{x}",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook text with a url",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "http://a.b",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook text with www",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "www.a.b",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook text with a double space",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "a  b",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook text with a newline",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "a\nb",
+          "accent": false
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook accent not a boolean",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "a",
+          "accent": "yes"
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "hook line with an extra key",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "a",
+          "accent": false,
+          "size": 300
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers unsorted",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [3, 1, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers 3 numbers",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 4, 6],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers 9 numbers",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers number over 99",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 100],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers negative number",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [-1, 3, 4, 6, 8, 11],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers fractional number",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 10.5],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers number as text",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, "11"],
+      "target": 10
+    }
+  },
+  {
+    "name": "two_pointers target without a pair",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 100
+    }
+  },
+  {
+    "name": "two_pointers target over 198",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": 199
+    }
+  },
+  {
+    "name": "two_pointers walk of 1 step",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 2, 3, 4],
+      "target": 5
+    }
+  },
+  {
+    "name": "two_pointers target as text",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "nums": [1, 3, 4, 6, 8, 11],
+      "target": "10"
+    }
+  },
+  {
+    "name": "sliding_window 4 letters",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abca"
+    }
+  },
+  {
+    "name": "sliding_window 11 letters",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abcabcbbabc"
+    }
+  },
+  {
+    "name": "sliding_window uppercase",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "ABCABCBB"
+    }
+  },
+  {
+    "name": "sliding_window digits",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abc1abc1"
+    }
+  },
+  {
+    "name": "sliding_window no repeat",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abcdefgh"
+    }
+  },
+  {
+    "name": "sliding_window best window of 1",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "aaaaaaa"
+    }
+  },
+  {
+    "name": "sliding_window five letters without a repeat",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abcde"
+    }
+  },
+  {
+    "name": "keyword_sheet 2 pairs",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "sorted array",
+          "pattern": "Binary search"
+        },
+        {
+          "keyword": "all subsets",
+          "pattern": "Backtracking"
+        }
+      ]
+    }
+  },
+  {
+    "name": "keyword_sheet 7 pairs",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "sorted array",
+          "pattern": "Binary search"
+        },
+        {
+          "keyword": "all subsets",
+          "pattern": "Backtracking"
+        },
+        {
+          "keyword": "k-th largest",
+          "pattern": "Heap"
+        },
+        {
+          "keyword": "sorted array",
+          "pattern": "Binary search"
+        },
+        {
+          "keyword": "all subsets",
+          "pattern": "Backtracking"
+        },
+        {
+          "keyword": "k-th largest",
+          "pattern": "Heap"
+        },
+        {
+          "keyword": "sorted array",
+          "pattern": "Binary search"
+        },
+        {
+          "keyword": "all subsets",
+          "pattern": "Backtracking"
+        },
+        {
+          "keyword": "k-th largest",
+          "pattern": "Heap"
+        }
+      ]
+    }
+  },
+  {
+    "name": "keyword_sheet keyword of 23 characters",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "aaaaaaaaaaaaaaaaaaaaaaa",
+          "pattern": "Heap"
+        },
+        {
+          "keyword": "aaaaaaaaaaaaaaaaaaaaaaa",
+          "pattern": "Heap"
+        },
+        {
+          "keyword": "aaaaaaaaaaaaaaaaaaaaaaa",
+          "pattern": "Heap"
+        }
+      ]
+    }
+  },
+  {
+    "name": "keyword_sheet pattern of 21 characters",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "abc",
+          "pattern": "bbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "bbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "bbbbbbbbbbbbbbbbbbbbb"
+        }
+      ]
+    }
+  },
+  {
+    "name": "keyword_sheet pattern with a url",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "abc",
+          "pattern": "see www.x.com"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "see www.x.com"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "see www.x.com"
+        }
+      ]
+    }
+  },
+  {
+    "name": "keyword_sheet pair with an extra key",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "abc",
+          "pattern": "Heap",
+          "note": "x"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "Heap",
+          "note": "x"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "Heap",
+          "note": "x"
+        }
+      ]
+    }
+  },
+  {
+    "name": "keyword_sheet empty keyword",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "",
+          "pattern": "Heap"
+        },
+        {
+          "keyword": "",
+          "pattern": "Heap"
+        },
+        {
+          "keyword": "",
+          "pattern": "Heap"
+        }
+      ]
+    }
+  },
+  {
+    "name": "binary_race size 999",
+    "video_spec": {
+      "template": "binary_race",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "size": 999
+    }
+  },
+  {
+    "name": "binary_race size over 10 million",
+    "video_spec": {
+      "template": "binary_race",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "size": 10000001
+    }
+  },
+  {
+    "name": "binary_race fractional size",
+    "video_spec": {
+      "template": "binary_race",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "size": 1000.5
+    }
+  },
+  {
+    "name": "binary_race size as text",
+    "video_spec": {
+      "template": "binary_race",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "size": "1000000"
+    }
+  },
+  {
+    "name": "binary_race param of another template",
+    "video_spec": {
+      "template": "binary_race",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "size": 1000000,
+      "word": "abcabcbb"
+    }
+  },
+  {
+    "name": "keyword_sheet pattern word of 13 characters",
+    "video_spec": {
+      "template": "keyword_sheet",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "pairs": [
+        {
+          "keyword": "abc",
+          "pattern": "Pneumonoultra"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "Pneumonoultra"
+        },
+        {
+          "keyword": "abc",
+          "pattern": "Pneumonoultra"
+        }
+      ]
+    }
+  }
+]
