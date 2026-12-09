@@ -770,5 +770,32 @@
         }
       ]
     }
+  },
+  {
+    "name": "sliding_window word with a trailing newline",
+    "video_spec": {
+      "template": "sliding_window",
+      "hook": [
+        {
+          "text": "Hook",
+          "accent": true
+        }
+      ],
+      "word": "abcab\n"
+    }
+  },
+  {
+    "name": "hook text with a trailing newline",
+    "video_spec": {
+      "template": "two_pointers",
+      "hook": [
+        {
+          "text": "ab\n",
+          "accent": false
+        }
+      ],
+      "nums": [3, 1, 4, 6, 8, 11],
+      "target": 10
+    }
   }
 ]

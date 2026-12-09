@@ -525,6 +525,19 @@ describe("PST-38 video_spec", () => {
     ]);
   });
 
+  it("PST-38 the music seed has at most 18 digits and a whole number may be written 1000.0", () => {
+    const spec = (readJson("binary-race.json") as { video_spec: unknown }).video_spec;
+    const seed = (n: string) => ({ music_license: `original:careeros_music:${n}` });
+    expect(codes(withSpec(spec, seed("9".repeat(18))))).toEqual([]);
+    expect(codes(withSpec(spec, seed("9".repeat(19))))).toEqual(["music-license"]);
+    expect(codes(withSpec(spec, seed("5\n")))).toEqual(["music-license"]);
+    // JSON 1000.0 parses to the number 1000; the Python validator accepts it the same way.
+    const parsed = JSON.parse(
+      '{"template":"binary_race","hook":[{"text":"Hook","accent":true}],"size":1000.0}',
+    );
+    expect(VideoSpecSchema.safeParse(parsed).success).toBe(true);
+  });
+
   it("PST-38 is strict: an unknown key inside the spec or a field of another template fails", () => {
     const base = { template: "binary_race", hook, size: 5000 };
     expect(VideoSpecSchema.safeParse(base).success).toBe(true);

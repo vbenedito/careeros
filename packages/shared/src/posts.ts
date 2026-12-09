@@ -53,7 +53,7 @@ export type EffectiveStatus = RecordStatus | StateStatus;
 /** PST-34: name of a render script in `scripts/video/`. */
 const RENDER_NAME = /^v\d{2}_[a-z0-9_]+$/;
 /** P8: music composed in code; the seed is digits. */
-const ORIGINAL_MUSIC = /^original:careeros_music:\d+$/;
+const ORIGINAL_MUSIC = /^original:careeros_music:\d{1,18}$/;
 
 /** P8: a non-empty license reference, or the original-music form with a digits seed. */
 export function isValidMusicLicense(value: string): boolean {

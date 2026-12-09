@@ -84,6 +84,27 @@ class SpecRules(unittest.TestCase):
                     load_record(write_record(tmp, spec, **over))
 
 
+    def test_PST_38_trailing_newline_non_ascii_digits_and_long_seeds_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = _load("binary-race.json")["video_spec"]
+            for over in ({"date": "2030-02-01\n"}, {"date": "2030-02-0\u0661"}, {"slug": "test-case\n"}, {"slug": "test-cas\u0435"}):
+                with self.subTest(over), self.assertRaises(SpecError):
+                    load_record(write_record(tmp, spec, **over))
+            for seed in ("5\n", "\u0665", "1" * 19):
+                with self.subTest(seed):
+                    rec = load_record(write_record(tmp, spec, music_license=f"original:careeros_music:{seed}"))
+                    self.assertIsNone(rec["seed"])
+            rec = load_record(write_record(tmp, spec, music_license="original:careeros_music:" + "9" * 18))
+            self.assertEqual(rec["seed"], int("9" * 18))
+
+    def test_PST_38_a_whole_number_written_1000_0_is_accepted_like_in_typescript(self):
+        spec = {"template": "binary_race", "hook": HOOK, "size": 1000.0}
+        self.assertEqual(validate_spec(spec)["size"], 1000)
+        self.assertIsInstance(validate_spec({"template": "binary_race", "hook": HOOK, "size": 1000.0})["size"], int)
+        with self.assertRaises(SpecError):
+            validate_spec({"template": "binary_race", "hook": HOOK, "size": 1000.5})
+
+
 class Cli(unittest.TestCase):
     def test_PST_38_check_passes_for_each_fixture(self):
         for p in RECORDS:

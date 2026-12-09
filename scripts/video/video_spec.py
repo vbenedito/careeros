@@ -13,12 +13,12 @@ import json
 import re
 
 TEMPLATES = ("two_pointers", "sliding_window", "keyword_sheet", "binary_race")
-VIDEO_TEXT = re.compile(r"^[A-Za-z0-9 .,:;!?'\"()\[\]+\-=*/<>%#&_]+$")
+VIDEO_TEXT = re.compile(r"[A-Za-z0-9 .,:;!?'\"()\[\]+\-=*/<>%#&_]+", re.ASCII)
 NOT_A_URL = re.compile(r"https?:|www\.|\.com\b|\.dev\b|\.io\b", re.I)
-MUSIC = re.compile(r"^original:careeros_music:(\d+)$")
-SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){1,3}$")
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-WORD = re.compile(r"^[a-z]{5,10}$")
+MUSIC = re.compile(r"original:careeros_music:(\d{1,18})", re.ASCII)
+SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+){1,3}", re.ASCII)
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
+WORD = re.compile(r"[a-z]{5,10}", re.ASCII)
 VIDEO_MIN_S, VIDEO_MAX_S = 20.0, 45.0
 
 
@@ -30,10 +30,24 @@ def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _norm(v):
+    """JSON `1000.0` is the number 1000 for the TypeScript schema; accept it the same way."""
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def _normalise(spec: dict) -> dict:
+    for k in ("target", "size"):
+        if k in spec:
+            spec[k] = _norm(spec[k])
+    if isinstance(spec.get("nums"), list):
+        spec["nums"] = [_norm(n) for n in spec["nums"]]
+    return spec
+
+
 def _text(v, path: str, max_len: int) -> None:
     if not isinstance(v, str) or not 1 <= len(v) <= max_len:
         raise SpecError(f"{path}: text of 1 to {max_len} characters")
-    if not VIDEO_TEXT.match(v):
+    if not VIDEO_TEXT.fullmatch(v):
         raise SpecError(f"{path}: use letters, digits, spaces and . , : ; ! ? ' \" ( ) [ ] + - = * / < > % # & _")
     if v != v.strip() or "  " in v:
         raise SpecError(f"{path}: no leading, trailing or double spaces")
@@ -95,6 +109,7 @@ def validate_spec(spec) -> dict:
     """Return the spec when valid; raise SpecError naming the field otherwise."""
     if not isinstance(spec, dict):
         raise SpecError("video_spec: must be an object")
+    spec = _normalise(spec)
     name = spec.get("template")
     if name not in TEMPLATES:
         raise SpecError(f"video_spec.template: one of {', '.join(TEMPLATES)}")
@@ -120,7 +135,7 @@ def validate_spec(spec) -> dict:
     elif name == "sliding_window":
         _keys(spec, "video_spec", base | {"word"})
         _hook(spec["hook"], "video_spec.hook")
-        if not isinstance(spec["word"], str) or not WORD.match(spec["word"]):
+        if not isinstance(spec["word"], str) or not WORD.fullmatch(spec["word"]):
             raise SpecError("video_spec.word: 5 to 10 lowercase letters")
         steps = sliding_window_steps(spec["word"])
         if not any(s[4] for s in steps) or steps[-1][2] < 2 or steps[-1][2] >= len(spec["word"]):
@@ -160,11 +175,11 @@ def load_record(path: str) -> dict:
     if "video_spec" not in rec:
         raise SpecError("record: no video_spec")
     date, slug = rec.get("date"), rec.get("slug")
-    if not isinstance(date, str) or not DATE.match(date):
+    if not isinstance(date, str) or not DATE.fullmatch(date):
         raise SpecError("record.date: YYYY-MM-DD")
-    if not isinstance(slug, str) or len(slug) > 30 or not SLUG.match(slug):
+    if not isinstance(slug, str) or len(slug) > 30 or not SLUG.fullmatch(slug):
         raise SpecError("record.slug: 2 to 4 lowercase words joined by hyphens, at most 30 characters")
     spec = validate_spec(rec["video_spec"])
-    m = MUSIC.match(rec.get("music_license") or "")
+    m = MUSIC.fullmatch(rec.get("music_license") or "")
     return {"date": date, "slug": slug, "stem": f"{date}-{slug}", "video_spec": spec,
             "seed": int(m.group(1)) if m else None}
