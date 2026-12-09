@@ -155,7 +155,7 @@ describe("landing page (LAND)", () => {
     expect(html).toContain('<body>\n<a class="skip" href="#main">Skip to content</a>');
     expect(html).toContain('<main id="main">');
     expect(LANDING_CSS).toContain("[id]{scroll-margin-top:96px}");
-    expect(html).toContain('<label for="pause" class="chip pausebtn">');
+    expect(html).toContain('<label for="pause" class="pausebtn" title="Pause animations">');
   });
 
   it("RDS-10 the privacy section adds the problem name to Counted only while problem tracking is live", () => {
@@ -549,8 +549,15 @@ describe("landing page (LAND)", () => {
     expect(LANDING_CSS).not.toMatch(/\.sect\{[^}]*border/);
   });
 
-  it("LAND-08 visitors can pause all motion", () => {
-    expect(html).toContain('<label for="pause" class="chip pausebtn">Pause animations</label>');
+  it("LAND-08 RDS-15 visitors can pause all motion with a small icon that keeps its name", () => {
+    const label = /<label for="pause"[\s\S]*?<\/label>/.exec(html)?.[0] ?? "";
+    // Icon only on screen; the checkbox keeps the accessible name "Pause animations" (WCAG 2.2.2).
+    expect(label).toContain('<span class="sr-only">Pause animations</span>');
+    expect(label).toContain('title="Pause animations"');
+    expect(label.match(/<svg [^>]*aria-hidden="true"/g)).toHaveLength(2);
+    expect(LANDING_CSS).toContain("#pause:checked~main .pausebtn .i-play{display:block}");
+    // 44 px touch target up to 768 px (RDS-06).
+    expect(LANDING_CSS).toContain("@media (max-width:768px){.pausebtn{width:44px;height:44px}}");
     expect(LANDING_CSS).toContain("#pause:checked~main *");
   });
 

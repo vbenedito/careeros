@@ -103,6 +103,12 @@ h1,h2,h3{margin:0;font-weight:600}
 .sr{position:absolute;opacity:0;width:1px;height:1px}
 #pause{position:fixed;top:0;left:0}
 .sr:checked+.chip{background:var(--sel);border-color:var(--primary)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pausebtn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:999px;border:1px solid var(--input);color:var(--muted-foreground);cursor:pointer}
+.pausebtn:hover{color:var(--foreground)}
+@media (max-width:768px){.pausebtn{width:44px;height:44px}}
+.pausebtn .i-play,#pause:checked~main .pausebtn .i-pause{display:none}
+#pause:checked~main .pausebtn .i-play{display:block}
 .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:24px;padding-top:88px;padding-bottom:56px}
 .badge{font-size:13px;color:var(--muted-foreground);border:1px solid var(--border);background:var(--card);border-radius:999px;padding:6px 14px}
 h1{font-size:clamp(40px,6.4vw,72px);line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
@@ -386,7 +392,7 @@ export function renderLanding({
 <div class="live-head">
 <span class="tabs" aria-hidden="true"><span class="on">leetcode.com</span><span>neetcode.io</span><span>youtube.com</span></span>
 <span class="sample">Sample data</span>
-<label for="pause" class="chip pausebtn">Pause animations</label>
+<label for="pause" class="pausebtn" title="Pause animations"><svg class="i-pause" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg><svg class="i-play" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 2.5v11a1 1 0 0 0 1.5.86l9-5.5a1 1 0 0 0 0-1.72l-9-5.5A1 1 0 0 0 4 2.5z" fill="currentColor"/></svg><span class="sr-only">Pause animations</span></label>
 </div>
 <div class="live-body" role="img" aria-label="Sample data: counting on leetcode.com, session 26 minutes. Today ${today}. This week ${weekTotal}, most on ${topDayName}. ${saved}">
 <div>
