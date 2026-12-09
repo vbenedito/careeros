@@ -69,7 +69,7 @@ Mockups: Landing — desktop, Landing — phone. Still static HTML with its own 
 
   Product-owner feedback (2026-12-09, after the first preview): "the bars could be more animated" — hence the spring, the stagger, the light band and the bar hover.
 
-  Rules: keyframes move only `transform` and `opacity`; transitions may also change colour, and 5 changes height because the visitor asked for it; no glow, blur, gradient or parallax (RDS-01); with no animation support, and in print, every element shows its final state; everything is inside `@media (prefers-reduced-motion: no-preference)`; "Pause animations" (WCAG 2.2.2) freezes the timer, hides the dot ring and the light band, and shows every other moment in its final state, and unpausing after the entrance has finished does not replay it. Text fades from opacity 0.01, so the headline stays the LCP element. No new dependency.
+  Rules: keyframes move only `transform` and `opacity`; transitions may also change colour, and 5 changes height because the visitor asked for it; no glow, blur, gradient or parallax (RDS-01); with no animation support, and in print, every element shows its final state; everything is inside `@media (prefers-reduced-motion: no-preference)`; "Pause animations" (WCAG 2.2.2; since #360 a small pause/play icon in the live panel corner, 36 px, 44 px up to 768 px, with "Pause animations" as its accessible name and tooltip) freezes the timer, hides the dot ring and the light band, and shows every other moment in its final state, and unpausing after the entrance has finished does not replay it. Text fades from opacity 0.01, so the headline stays the LCP element. No new dependency.
 
 ## 5. User dashboard (RDS-c)
 
