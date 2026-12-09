@@ -338,7 +338,7 @@ describe("landing page (LAND)", () => {
         // Outside the guard, motion may only be stopped: by the pause rules or for print.
         const allowed =
           (prelude.startsWith("#pause:checked") &&
-            /^(animation-play-state:paused!important|animation-delay:-3s!important|animation:none!important)$/.test(
+            /^(animation-play-state:paused!important|animation-delay:-3s!important|animation:none!important|animation-name:pop,none!important)$/.test(
               decl,
             )) ||
           (prelude === "@media print" && /^(animation|transition):none!important$/.test(decl));
@@ -392,6 +392,14 @@ describe("landing page (LAND)", () => {
       `#pause:checked~main :is(.bars i,.track i,${REVEAL}){animation:none!important}`,
     );
     expect(LANDING_CSS).toContain("#pause:checked~main :is(.dot,.bars i)::after{display:none}");
+    // The hidden checkbox stays in the viewport, so clicking the label does not scroll to the top.
+    expect(LANDING_CSS).toContain("#pause{position:fixed;top:0;left:0}");
+    // The live bars keep `pop` (so unpausing does not replay it) and drop the scroll grow.
+    expect(LANDING_CSS).toContain(
+      "#pause:checked~main .live .bars .col i{animation-name:pop,none!important;animation-delay:-3s!important}",
+    );
+    // Bars fully on screen are at full height: the scroll range ends inside `entry`.
+    expect(LANDING_CSS).toContain("entry calc(10% + var(--i)*8%) entry calc(52% + var(--i)*8%)");
     // Every animated selector in the guard is covered by one of those rules.
     const guard = blocks(LANDING_CSS).find(
       (x) => x.prelude === "@media (prefers-reduced-motion:no-preference)",

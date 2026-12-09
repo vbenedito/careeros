@@ -101,6 +101,7 @@ h1,h2,h3{margin:0;font-weight:600}
 .btn-line{border:1px solid var(--input);color:var(--foreground)}.btn-line:hover{border-color:var(--foreground)}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--input);cursor:pointer;font-size:14px;user-select:none}
 .sr{position:absolute;opacity:0;width:1px;height:1px}
+#pause{position:fixed;top:0;left:0}
 .sr:checked+.chip{background:var(--sel);border-color:var(--primary)}
 .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:24px;padding-top:88px;padding-bottom:56px}
 .badge{font-size:13px;color:var(--muted-foreground);border:1px solid var(--border);background:var(--card);border-radius:999px;padding:6px 14px}
@@ -229,7 +230,7 @@ ${REVEAL}{animation:rise var(--ease) both;animation-timeline:view();animation-ra
 .steps li:nth-child(2),.callouts li:nth-child(2),.privacy-grid>div:nth-child(2){--d:1}
 .steps li:nth-child(3),.callouts li:nth-child(3){--d:2}
 .live .bars{view-timeline:--live}
-.live .bars .col i{animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both,grow var(--spring) both;animation-timeline:auto,--live;animation-range:normal,entry calc(20% + var(--i)*12%) cover calc(22% + var(--i)*2%)}
+.live .bars .col i{animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both,grow var(--spring) both;animation-timeline:auto,--live;animation-range:normal,entry calc(10% + var(--i)*8%) entry calc(52% + var(--i)*8%)}
 .dash{view-timeline:--dash}
 .dash .bars .col i{transform-origin:bottom;animation:grow var(--spring) both;animation-timeline:--dash;animation-range:entry calc(25% + var(--i)*7%) entry calc(65% + var(--i)*7%)}
 .dash .track i{transform-origin:left;animation:fill var(--ease) both;animation-timeline:--dash;animation-range:entry calc(40% + var(--i,0)*8%) cover calc(45% + var(--i,0)*8%)}
@@ -240,6 +241,7 @@ ${REVEAL}{animation:rise var(--ease) both;animation-timeline:view();animation-ra
 #pause:checked~main :is(.in,.arc,.live){animation-delay:-3s!important}
 #pause:checked~main :is(.bars i,.track i,${REVEAL}){animation:none!important}
 #pause:checked~main :is(.dot,.bars i)::after{display:none}
+#pause:checked~main .live .bars .col i{animation-name:pop,none!important;animation-delay:-3s!important}
 @media (prefers-reduced-motion:reduce){.pausebtn{display:none}}
 @media print{*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
