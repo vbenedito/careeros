@@ -7,7 +7,8 @@
  * the last 14 days relative to the run, issue numbers that do not exist): nothing here comes from
  * the private ledger. Long goals, file names and skills are deliberate: they stress the tables' and
  * charts' width. The sessions span all six kinds of work and several models and days, and the six
- * workflows of ADM-18 answer with a mix of statuses, so the screenshots show filled charts.
+ * workflows of ADM-18 answer with a mix of statuses (and the four posts workflows of RDS-31 (4)
+ * all pass), so the screenshots show filled charts.
  *
  * RDS-52, RDS-54: it also answers the two admin post actions (PUT contents, POST labels) when the
  * request carries `Bearer <OPS_POSTS_WRITE_TOKEN>` (default: the ledger token), and keeps the
@@ -348,6 +349,14 @@ const WORKFLOW_RUNS: Record<string, { latest: unknown | null; success?: unknown 
   "codeql.yml": { latest: completed("cancelled", 120) },
 };
 
+/** RDS-31 (4): the posts workflows of the ops repository, all passing at different ages. */
+const OPS_WORKFLOW_RUNS: Record<string, { latest: unknown | null; success?: unknown | null }> = {
+  "posts-publish.yml": { latest: completed("success", 5) },
+  "posts-auto-merge.yml": { latest: completed("success", 7) },
+  "posts-daily.yml": { latest: completed("success", 10) },
+  "posts-pr.yml": { latest: completed("success", 30) },
+};
+
 /**
  * RDS-41: open record PRs in the ops repository, dated in the future so they are Upcoming. 8101:
  * check passed and approved. 8102: the same with the `hold` label. 8103: check pending, no
@@ -622,9 +631,11 @@ createServer(async (req, res) => {
   }
   if (path === `${PUBLIC}/issues`) return json(res, 200, issues);
   if (path === `${PUBLIC}/pulls`) return json(res, 200, pulls);
-  const runs = /^\/repos\/vbenedito\/careeros\/actions\/workflows\/([a-z.]+)\/runs$/.exec(path);
+  const runs = /^\/repos\/vbenedito\/careeros(-ops)?\/actions\/workflows\/([a-z.-]+)\/runs$/.exec(
+    path,
+  );
   if (runs) {
-    const entry = WORKFLOW_RUNS[runs[1] ?? ""];
+    const entry = (runs[1] ? OPS_WORKFLOW_RUNS : WORKFLOW_RUNS)[runs[2] ?? ""];
     if (!entry) return json(res, 404, { message: "Not Found" });
     const run =
       url.searchParams.get("status") === "success" ? (entry.success ?? entry.latest) : entry.latest;

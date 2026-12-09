@@ -20,15 +20,35 @@ const row = (over: Record<string, WorkflowResult>, file: string) =>
   buildHealth(inputs(over), NOW).rows.find((r) => r.file === file);
 
 describe("production health view (ADM-18)", () => {
-  it("ADM-18 six workflows in the written order, with their names", () => {
-    expect(buildHealth(inputs({}), NOW).rows.map((r) => [r.file, r.name])).toEqual([
-      ["smoke.yml", "Site check"],
-      ["health.yml", "Daily health check"],
-      ["backup.yml", "Weekly backup"],
-      ["migrate.yml", "Database migrations"],
-      ["ci.yml", "CI"],
-      ["codeql.yml", "Code scanning"],
+  it("ADM-18 RDS-31 six public workflows then four posts workflows, in the written order", () => {
+    expect(buildHealth(inputs({}), NOW).rows.map((r) => [r.file, r.name, r.repo])).toEqual([
+      ["smoke.yml", "Site check", "public"],
+      ["health.yml", "Daily health check", "public"],
+      ["backup.yml", "Weekly backup", "public"],
+      ["migrate.yml", "Database migrations", "public"],
+      ["ci.yml", "CI", "public"],
+      ["codeql.yml", "Code scanning", "public"],
+      ["posts-publish.yml", "Posts: publish", "ops"],
+      ["posts-auto-merge.yml", "Posts: auto-merge", "ops"],
+      ["posts-daily.yml", "Posts: daily job", "ops"],
+      ["posts-pr.yml", "Posts: record check", "ops"],
     ]);
+  });
+
+  it("RDS-31 the daily posts workflows are stale after 36 hours; the record check has no limit", () => {
+    for (const file of ["posts-publish.yml", "posts-auto-merge.yml", "posts-daily.yml"]) {
+      expect(row({ [file]: run("success", 35) }, file)?.status).toBe("passing");
+      expect(row({ [file]: run("success", 37) }, file)).toMatchObject({
+        status: "stale",
+        limit: "limit 36 hours",
+      });
+    }
+    expect(row({ "posts-pr.yml": run("success", 500) }, "posts-pr.yml")).toMatchObject({
+      status: "passing",
+      limit: null,
+      barPercent: null,
+      note: "Runs on post record pull requests",
+    });
   });
 
   it("ADM-18 conclusions map to Passing, Failing, Cancelled and Unknown", () => {
@@ -52,7 +72,7 @@ describe("production health view (ADM-18)", () => {
       }),
       NOW,
     );
-    expect(view.rows.map((r) => r.word)).toEqual([
+    expect(view.rows.slice(0, 6).map((r) => r.word)).toEqual([
       "Passing",
       "Failing",
       "Stale",
@@ -61,7 +81,14 @@ describe("production health view (ADM-18)", () => {
       "Unknown",
     ]);
     expect(view.rows[5]?.httpNote).toBe("HTTP 403");
-    expect(view.rows.map((r) => r.needsAttention)).toEqual([false, true, true, true, true, true]);
+    expect(view.rows.slice(0, 6).map((r) => r.needsAttention)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
   });
 
   it("ADM-18 the age is now minus updated_at, written in plain words", () => {
@@ -140,21 +167,37 @@ describe("production health view (ADM-18)", () => {
   });
 
   it("ADM-18 headline: all fine, or the count and the names in row order", () => {
-    expect(buildHealth(inputs({}), NOW).headline).toBe("All 6 checks are fine");
+    expect(buildHealth(inputs({}), NOW).headline).toBe("All 10 checks are fine");
     const two = buildHealth(
       inputs({ "smoke.yml": run("failure", 1), "backup.yml": run("failure", 1) }),
       NOW,
     );
-    expect(two.headline).toBe("2 of 6 need attention: Site check, Weekly backup");
+    expect(two.headline).toBe("2 of 10 need attention: Site check, Weekly backup");
     expect(buildHealth(inputs({ "ci.yml": run("failure", 1) }), NOW).headline).toBe(
-      "1 of 6 needs attention: CI",
+      "1 of 10 needs attention: CI",
     );
   });
 
   it("ADM-18 ADM-17 one failing request leaves the other rows; all failing makes the card unavailable", () => {
     const one = buildHealth(inputs({ "ci.yml": { ok: false, httpStatus: 500 } }), NOW);
     expect(one.unavailable).toBeNull();
-    expect(one.rows.filter((r) => r.status === "passing")).toHaveLength(5);
+    expect(one.rows.filter((r) => r.status === "passing")).toHaveLength(9);
+    // Before the token has Actions: read on careeros-ops, only the posts rows fail.
+    const ops = buildHealth(
+      inputs(
+        Object.fromEntries(
+          WORKFLOWS.filter((w) => w.repo === "ops").map((w) => [
+            w.file,
+            { ok: false, httpStatus: 403 } as const,
+          ]),
+        ),
+      ),
+      NOW,
+    );
+    expect(ops.unavailable).toBeNull();
+    expect(ops.headline).toBe(
+      "4 of 10 need attention: Posts: publish, Posts: auto-merge, Posts: daily job, Posts: record check",
+    );
     const all = buildHealth(
       WORKFLOWS.map((w) => ({ file: w.file, result: { ok: false, httpStatus: 403 } as const })),
       NOW,

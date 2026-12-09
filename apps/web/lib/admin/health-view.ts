@@ -1,12 +1,24 @@
 /**
- * ADM-18: view model of the production health card. Pure functions over the last completed run
- * of six workflows; nothing here calls production, and only `status`, `conclusion` and
- * `updated_at` are kept (ADM-07).
+ * ADM-18, RDS-31 (4): view model of the production health card. Pure functions over the last
+ * completed run of six workflows of the public repository and four posts workflows of the ops
+ * repository; nothing here calls production, and only `status`, `conclusion` and `updated_at`
+ * are kept (ADM-07).
  */
+
+/** Where a workflow lives: `PUBLIC_REPO` or `OPS_REPO` (`careeros-ops`, private). */
+export type WorkflowRepo = "public" | "ops";
+
+export const GROUP_TITLES: Record<WorkflowRepo, string> = {
+  public: "Site and code",
+  ops: "Posts pipeline",
+};
 
 export interface WorkflowSpec {
   file: string;
   name: string;
+  repo: WorkflowRepo;
+  /** Read only runs on `main` (scheduled and push runs); false for pull-request workflows. */
+  mainOnly: boolean;
   /** Hours after which a passing run is stale; `null` = no limit and no bar. */
   limitHours: number | null;
   /** Shown instead of a bar when there is no limit. */
@@ -14,21 +26,87 @@ export interface WorkflowSpec {
 }
 
 export const WORKFLOWS: readonly WorkflowSpec[] = [
-  { file: "smoke.yml", name: "Site check", limitHours: 36, note: null },
-  { file: "health.yml", name: "Daily health check", limitHours: 36, note: null },
-  { file: "backup.yml", name: "Weekly backup", limitHours: 8 * 24, note: null },
+  {
+    file: "smoke.yml",
+    name: "Site check",
+    repo: "public",
+    mainOnly: true,
+    limitHours: 36,
+    note: null,
+  },
+  {
+    file: "health.yml",
+    name: "Daily health check",
+    repo: "public",
+    mainOnly: true,
+    limitHours: 36,
+    note: null,
+  },
+  {
+    file: "backup.yml",
+    name: "Weekly backup",
+    repo: "public",
+    mainOnly: true,
+    limitHours: 8 * 24,
+    note: null,
+  },
   {
     file: "migrate.yml",
     name: "Database migrations",
+    repo: "public",
+    mainOnly: true,
     limitHours: null,
     note: "Runs when a migration is merged",
   },
-  { file: "ci.yml", name: "CI", limitHours: null, note: "Runs on pushes and pull requests" },
+  {
+    file: "ci.yml",
+    name: "CI",
+    repo: "public",
+    mainOnly: true,
+    limitHours: null,
+    note: "Runs on pushes and pull requests",
+  },
   {
     file: "codeql.yml",
     name: "Code scanning",
+    repo: "public",
+    mainOnly: true,
     limitHours: null,
     note: "Runs on pushes, pull requests and weekly",
+  },
+  // RDS-31 (4): the posts workflows of OPS_REPO. A post goes out every day (PST P13), so the
+  // publish run, the auto-merge and the daily job (06:47 and 22:47) each run at least daily.
+  {
+    file: "posts-publish.yml",
+    name: "Posts: publish",
+    repo: "ops",
+    mainOnly: true,
+    limitHours: 36,
+    note: null,
+  },
+  {
+    file: "posts-auto-merge.yml",
+    name: "Posts: auto-merge",
+    repo: "ops",
+    mainOnly: true,
+    limitHours: 36,
+    note: null,
+  },
+  {
+    file: "posts-daily.yml",
+    name: "Posts: daily job",
+    repo: "ops",
+    mainOnly: true,
+    limitHours: 36,
+    note: null,
+  },
+  {
+    file: "posts-pr.yml",
+    name: "Posts: record check",
+    repo: "ops",
+    mainOnly: false,
+    limitHours: null,
+    note: "Runs on post record pull requests",
   },
 ];
 
@@ -100,6 +178,7 @@ export function formatLimit(hours: number): string {
 export interface HealthRow {
   file: string;
   name: string;
+  repo: WorkflowRepo;
   status: HealthStatus;
   word: string;
   /** "HTTP 403" next to an Unknown word; null otherwise. */
@@ -141,6 +220,7 @@ function buildRow(spec: WorkflowSpec, result: WorkflowResult | undefined, now: D
   const base = {
     file: spec.file,
     name: spec.name,
+    repo: spec.repo,
     httpNote: null,
     age: null,
     finished: null,
