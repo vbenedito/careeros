@@ -37,6 +37,16 @@ vi.mock("@/lib/admin/posts", () => ({
   },
 }));
 
+const recordPrs = vi.hoisted(() => ({
+  result: { status: "unavailable", httpStatus: null } as unknown,
+}));
+vi.mock("@/lib/admin/record-prs", () => ({
+  loadRecordPrs: async () => {
+    guard.order.push("record-prs");
+    return recordPrs.result;
+  },
+}));
+
 vi.mock("@/lib/admin/repo", () => ({
   loadRepo: async () => {
     guard.order.push("repo");
@@ -58,6 +68,7 @@ beforeEach(() => {
   repo.result = { status: "unavailable", httpStatus: null };
   posts.result = { status: "ok", posts: [], invalid: [] };
   workflows.result = { status: "unavailable" };
+  recordPrs.result = { status: "unavailable", httpStatus: null };
   vi.stubEnv("OPS_LEDGER_TOKEN", TOKEN);
 });
 
@@ -70,8 +81,8 @@ const html = (node: ReactNode) =>
   renderToStaticMarkup(<SidebarProvider>{node}</SidebarProvider>).replaceAll("<!-- -->", "");
 
 const PAGES = [
-  ["overview", AdminOverviewPage, ["posts", "workflows"]],
-  ["posts", AdminPostsPage, []],
+  ["overview", AdminOverviewPage, ["posts", "workflows", "record-prs"]],
+  ["posts", AdminPostsPage, ["posts", "record-prs"]],
   ["engineering", AdminEngineeringPage, ["ledger", "repo"]],
   ["cost", AdminCostPage, ["ledger"]],
   ["docs", AdminDocsPage, ["ledger"]],
@@ -211,10 +222,14 @@ describe("admin tabs (RDS-30, ADM-02, ADM-16)", () => {
     }
   });
 
-  it("RDS-30 the Posts tab is a shell: a heading, a line, no GitHub read", async () => {
+  it("RDS-40 RDS-41 the Posts tab lists posts; open PRs down leaves the posts on main and says so", async () => {
     const markup = html(await AdminPostsPage());
     expect(markup).toContain(">Posts</h2>");
-    expect(guard.order).toEqual(["guard"]);
+    expect(markup).toContain("No upcoming posts.");
+    expect(markup).toContain("Open pull requests unavailable");
+    expect(guard.order).toEqual(["guard", "posts", "record-prs"]);
+    posts.result = { status: "unavailable", httpStatus: 502 };
+    expect(html(await AdminPostsPage())).toContain("Posts unavailable (HTTP 502)");
   });
 });
 

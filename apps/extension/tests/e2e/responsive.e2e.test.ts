@@ -232,6 +232,14 @@ describe("app pages responsive layout (TEST-01)", () => {
       details: 2,
     },
     { name: "posts", path: "/admin/posts", headings: ["Posts"], details: 0 },
+    // RDS-40, RDS-42: a post view from the stub (a merged post on main, `?post=<stem>`). Below
+    // RAIL_MIN the list is hidden and the post is its own view, so no list heading is awaited.
+    {
+      name: "posts-view",
+      path: "/admin/posts?show=all&post=2030-01-02-fixture-live",
+      headings: ["Fixture live post"],
+      details: 0,
+    },
     {
       name: "engineering",
       path: "/admin/engineering",

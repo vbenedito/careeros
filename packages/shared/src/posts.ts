@@ -207,6 +207,23 @@ export function effectiveStatus(
   return fromState ?? record.platforms[platform]?.status ?? null;
 }
 
+/** PST-37 (T13): the first line of the owner's marketing review approval comment. */
+export const REVIEW_MARKER = "<!-- posts-marketing-review: approved -->";
+/** The commit status context of the record check (PST-35). */
+export const CHECK_CONTEXT = "posts/check";
+
+/** True for a comment that approves exactly this head SHA (T13). Pure; shared by the auto-merge workflow and the admin. */
+export function isApprovalComment(
+  comment: { body: string; login: string },
+  headSha: string,
+  ownerLogin: string,
+): boolean {
+  const firstLine = comment.body.split(/\r?\n/, 1)[0]?.trim();
+  return (
+    comment.login === ownerLogin && firstLine === REVIEW_MARKER && comment.body.includes(headSha)
+  );
+}
+
 // --- Time zone math (no date library) -------------------------------------------------------
 
 /** The wall-clock time of `instant` in `timeZone`, read back as if it were UTC. */
