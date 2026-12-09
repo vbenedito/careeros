@@ -148,7 +148,11 @@ function PostView({ post }: { post: PostDetail }) {
         </dl>
         <div className="flex min-w-0 flex-[2_1_18rem] flex-col gap-4">
           {(post.editor !== null || post.hold !== null) && (
-            <PostEditor editor={post.editor} hold={post.hold} />
+            <PostEditor
+              key={`${post.editor?.headSha ?? "read-only"}-${post.hold?.headSha ?? ""}`}
+              editor={post.editor}
+              hold={post.hold}
+            />
           )}
           {post.editor === null && (
             <nav aria-label="Network" className="flex flex-wrap gap-1 border-b border-border pb-3">

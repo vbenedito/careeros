@@ -8,7 +8,7 @@
  * this component: the props are the record's own texts and public SHAs.
  */
 import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { EditorData, EditorNetwork, HoldTarget } from "@/lib/admin/posts-tab-view";
 
@@ -88,6 +88,22 @@ function StopControl({ hold, onDone }: { hold: HoldTarget; onDone: (m: Message) 
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
+  const textId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  // The confirm step takes focus (Cancel, the safe choice); closing it gives focus back to Stop.
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      stopRef.current?.focus();
+    }
+  }, [confirming]);
+  const close = () => {
+    returnFocus.current = true;
+    setConfirming(false);
+  };
   const stop = async () => {
     setBusy(true);
     const { status, data } = await post(`/admin/posts/${hold.stem}/hold`, {
@@ -95,13 +111,14 @@ function StopControl({ hold, onDone }: { hold: HoldTarget; onDone: (m: Message) 
       headSha: hold.headSha,
     });
     setBusy(false);
-    setConfirming(false);
+    close();
     onDone({ tone: data.ok === true ? "ok" : "error", text: textOf(status, data) });
     if (data.ok === true) router.refresh();
   };
   if (!confirming)
     return (
       <Button
+        ref={stopRef}
         type="button"
         variant="outline"
         className="min-h-11 rounded-full border-destructive/60 px-5 text-destructive hover:bg-destructive/10"
@@ -114,9 +131,15 @@ function StopControl({ hold, onDone }: { hold: HoldTarget; onDone: (m: Message) 
     <div
       role="alertdialog"
       aria-label="Stop this post"
+      aria-describedby={textId}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !busy) close();
+      }}
       className="flex basis-full flex-col gap-3 rounded-lg border border-destructive/60 p-3"
     >
-      <p className="text-sm">{STOP_CONFIRM}</p>
+      <p id={textId} className="text-sm">
+        {STOP_CONFIRM}
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -128,11 +151,12 @@ function StopControl({ hold, onDone }: { hold: HoldTarget; onDone: (m: Message) 
           {busy ? "Stopping…" : "Yes, stop it"}
         </Button>
         <Button
+          ref={cancelRef}
           type="button"
           variant="ghost"
           className="min-h-11 rounded-full px-5"
           disabled={busy}
-          onClick={() => setConfirming(false)}
+          onClick={close}
         >
           Cancel
         </Button>
@@ -261,14 +285,13 @@ export function PostEditor({
         <div className="flex flex-wrap gap-2">
           <StopControl hold={hold} onDone={setMessage} />
         </div>
-        {message && (
-          <p
-            role="status"
-            className={`text-sm ${message.tone === "error" ? "text-destructive" : ""}`}
-          >
-            {message.text}
-          </p>
-        )}
+        {/* Always in the DOM, so screen readers announce the text when it is filled in. */}
+        <p
+          role="status"
+          className={`text-sm ${message?.tone === "error" ? "text-destructive" : ""}`}
+        >
+          {message?.text}
+        </p>
       </div>
     );
 
@@ -323,22 +346,26 @@ export function PostEditor({
         </Button>
         {hold2 && <StopControl hold={hold2} onDone={setMessage} />}
       </div>
-      {message && (
-        <div role="status" className="flex flex-col gap-1 text-sm">
-          <p className={message.tone === "error" ? "font-medium text-destructive" : "font-medium"}>
-            {message.text}
-          </p>
-          {message.failures && message.failures.length > 0 && (
-            <ul className="list-inside list-disc text-xs text-muted-foreground">
-              {message.failures.map((f) => (
-                <li key={f} className="break-words">
-                  {f}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <div role="status" className="flex flex-col gap-1 text-sm empty:hidden">
+        {message && (
+          <>
+            <p
+              className={message.tone === "error" ? "font-medium text-destructive" : "font-medium"}
+            >
+              {message.text}
+            </p>
+            {message.failures && message.failures.length > 0 && (
+              <ul className="list-inside list-disc text-xs text-muted-foreground">
+                {message.failures.map((f) => (
+                  <li key={f} className="break-words">
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
 
       <fieldset className="flex flex-wrap gap-1 border-b border-border pb-3">
         <legend className="sr-only">Network</legend>
@@ -400,7 +427,7 @@ export function PostEditor({
               aria-invalid={net.limit !== null && cur.caption.length > net.limit ? true : undefined}
               className={`${FIELD} resize-y py-2 leading-relaxed text-foreground`}
             />
-            <span className="self-end tabular-nums" aria-live="polite">
+            <span className="self-end tabular-nums">
               {net.limit === null
                 ? `${cur.caption.length} characters`
                 : `${cur.caption.length} / ${net.limit}${cur.caption.length > net.limit ? ", over the limit" : ""}`}

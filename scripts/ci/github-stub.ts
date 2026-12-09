@@ -452,6 +452,8 @@ const MERGED_PR = {
   html_url: "https://github.com/vbenedito/careeros-ops/pull/8100",
   created_at: hoursAgo(30),
   merged_at: hoursAgo(20),
+  merge_commit_sha: prSha(8097),
+  base: { ref: "main" },
   labels: [] as { name: string }[],
   head: {
     sha: prSha(8100),
@@ -548,6 +550,16 @@ createServer(async (req, res) => {
   }
   if (path === `${OPS}/pulls`)
     return json(res, 200, url.searchParams.get("state") === "closed" ? [MERGED_PR] : openPrList());
+  // RDS-54: the scheduler's way to the merged PR of a record (last commit on main, then its PRs).
+  if (path === `${OPS}/commits` && url.searchParams.get("sha") === "main")
+    return json(
+      res,
+      200,
+      url.searchParams.get("path") === "posts/2030/2030-01-09-fixture-next.json"
+        ? [{ sha: prSha(8097) }]
+        : [],
+    );
+  if (path === `${OPS}/commits/${prSha(8097)}/pulls`) return json(res, 200, [MERGED_PR]);
   const onePull = new RegExp(`^${OPS}/pulls/(\\d+)$`).exec(path);
   if (onePull) {
     const n = Number(onePull[1]);

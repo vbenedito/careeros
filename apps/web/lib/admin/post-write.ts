@@ -165,11 +165,13 @@ const PullSchema = z.object({
   title: z.string(),
   merged_at: z.string().nullable(),
   labels: z.array(z.object({ name: z.string() })),
+  merge_commit_sha: z.string().nullable().optional(),
   head: z.object({
     sha: z.string().regex(SHA),
     ref: z.string().min(1),
     repo: z.object({ full_name: z.string() }).nullable(),
   }),
+  base: z.object({ ref: z.string() }),
 });
 type Pull = z.infer<typeof PullSchema>;
 const PullListSchema = z.array(PullSchema);
@@ -194,8 +196,12 @@ async function parsed<T>(res: Response, schema: z.ZodType<T>): Promise<T | null>
   return out.success ? out.data : null;
 }
 
+/** A record PR of this repository, from a branch that is not `main` into `main` ("never main"). */
 const isRecordPull = (pull: Pull) =>
-  pull.title.startsWith("post:") && pull.head.repo?.full_name === LEDGER_REPO;
+  pull.title.startsWith("post:") &&
+  pull.head.repo?.full_name === LEDGER_REPO &&
+  pull.base.ref === "main" &&
+  pull.head.ref !== "main";
 
 /** The one record file of the PR, when it is this stem's record; else an outcome to answer. */
 async function recordFile(
@@ -307,7 +313,8 @@ async function save(deps: WriteDeps, token: string, stem: string, raw: unknown):
     sha: blobSha,
     branch: pull.head.ref,
   });
-  if (put?.status === 409 || put?.status === 422) return refuse(409, "STALE", STALE_MESSAGE, pr);
+  // 409: the blob SHA no longer matches (someone pushed). A 422 is another error: shown as such.
+  if (put?.status === 409) return refuse(409, "STALE", STALE_MESSAGE, pr);
   if (!put?.ok) return githubFailed(put, pr);
   const written = await parsed(put, PutSchema);
   deps.revalidate();
@@ -341,14 +348,19 @@ async function hold(deps: WriteDeps, token: string, stem: string, raw: unknown):
     if (pull?.state === "open" && pull.head.sha !== body.data.headSha)
       return refuse(409, "STALE", STALE_MESSAGE, body.data.pr);
   } else {
-    // A merged post: the newest merged record PR whose title names the stem.
-    const res = await gh.get("pulls?state=closed&sort=updated&direction=desc&per_page=50");
+    // A merged post: the PR the scheduler reads for `hold` (T14, scripts/posts/approval.ts): the
+    // merged PR of the record's last commit on `main`.
+    const path = `posts/${stem.slice(0, 4)}/${stem}.json`;
+    const commits = await gh.get(`commits?path=${encodeURIComponent(path)}&sha=main&per_page=1`);
+    if (!commits?.ok) return githubFailed(commits, null);
+    const last = (await parsed(commits, z.array(z.object({ sha: z.string().regex(SHA) }))))?.[0];
+    if (!last) return refuse(409, "NO_PR", NO_PR_MESSAGE);
+    const res = await gh.get(`commits/${last.sha}/pulls`);
     if (!res?.ok) return githubFailed(res, null);
-    const list = (await parsed(res, PullListSchema)) ?? [];
     pull =
-      list
-        .filter((p) => p.merged_at !== null && isRecordPull(p) && p.title.includes(stem))
-        .sort((a, b) => b.number - a.number)[0] ?? null;
+      ((await parsed(res, PullListSchema)) ?? []).find(
+        (p) => p.merged_at !== null && p.merge_commit_sha === last.sha,
+      ) ?? null;
     if (pull === null) return refuse(409, "NO_PR", NO_PR_MESSAGE);
   }
   const pr = pull?.number ?? body.data.pr;
@@ -357,8 +369,10 @@ async function hold(deps: WriteDeps, token: string, stem: string, raw: unknown):
   if (pull.state !== "open" && pull.merged_at === null)
     return refuse(409, "CLOSED", "This pull request was closed without a merge.", pr);
 
-  const file = await recordFile(gh, pull.number, stem);
-  if ("status" in file) return file;
+  if (body.data.pr !== null) {
+    const file = await recordFile(gh, pull.number, stem);
+    if ("status" in file) return file;
+  }
 
   const entry = ((await deps.mainPosts()) ?? []).find((p) => p.stem === stem);
   if (entry && allOut(entry)) return refuse(409, "ALL_OUT", ALL_OUT_MESSAGE, pull.number);

@@ -73,6 +73,7 @@ const pullOf = (over: Record<string, unknown> = {}) => ({
   merged_at: null,
   labels: [],
   head: { sha: HEAD, ref: `post/${STEM}`, repo: { full_name: "vbenedito/careeros-ops" } },
+  base: { ref: "main" },
   ...over,
 });
 
@@ -491,25 +492,38 @@ describe("RDS-54 Stop this post", () => {
     expect(writes(held.calls)).toEqual([]);
   });
 
-  it("RDS-54 T14 a merged post: the merged record PR is found and labelled", async () => {
-    const merged = pullOf({ state: "closed", merged_at: "2030-01-08T20:00:00Z" });
+  it("RDS-54 T14 a merged post: the PR of the record's last commit on main is labelled", async () => {
+    const MERGE = "9".repeat(40);
     const gh = fakeGithub({
-      "GET pulls?state=closed&sort=updated&direction=desc&per_page=50": () =>
+      [`GET commits?path=${encodeURIComponent(PATH)}&sha=main&per_page=1`]: () =>
+        json([{ sha: MERGE }]),
+      [`GET commits/${MERGE}/pulls`]: () =>
         json([
-          pullOf({
-            number: 40,
-            title: "post: 2030-01-07-other-post",
-            state: "closed",
-            merged_at: "x",
-          }),
-          merged,
-          pullOf({ number: 39, state: "closed", merged_at: null }),
+          pullOf({ number: 44, state: "open" }),
+          pullOf({ state: "closed", merged_at: "2030-01-08T20:00:00Z", merge_commit_sha: MERGE }),
         ]),
     });
     const res = await handleWrite("hold", holdReq({ pr: null, headSha: null }), STEM, depsOf(gh));
     expect(res.status).toBe(200);
     expect(writes(gh.calls).map((c) => c.path)).toEqual(["issues/41/labels"]);
     expect(gh.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it("RDS-52 never main: a PR from main, or into another branch, is refused", async () => {
+    for (const over of [
+      { head: { ...pullOf().head, ref: "main" } },
+      { base: { ref: "release" } },
+    ]) {
+      const gh = fakeGithub({ "GET pulls/41": () => json(pullOf(over)) });
+      expect((await handleWrite("save", request(saveBody()), STEM, depsOf(gh))).status).toBe(409);
+      expect(writes(gh.calls)).toEqual([]);
+    }
+  });
+
+  it("RDS-52 a GitHub 422 on the write is a GitHub error, not a stale post", async () => {
+    const gh = fakeGithub({ [`PUT contents/${PATH}`]: () => json({ message: "invalid" }, 422) });
+    const res = await handleWrite("save", request(saveBody()), STEM, depsOf(gh));
+    expect(res.status).toBe(502);
   });
 
   it("RDS-54 a post out on every network cannot be stopped; no merged PR found answers 409", async () => {
@@ -553,7 +567,7 @@ describe("RDS-54 Stop this post", () => {
     expect(res.status).toBe(409);
     expect(writes(gh.calls)).toEqual([]);
     const none = fakeGithub({
-      "GET pulls?state=closed&sort=updated&direction=desc&per_page=50": () => json([]),
+      [`GET commits?path=${encodeURIComponent(PATH)}&sha=main&per_page=1`]: () => json([]),
     });
     expect(
       (await handleWrite("hold", holdReq({ pr: null, headSha: null }), STEM, depsOf(none))).status,
