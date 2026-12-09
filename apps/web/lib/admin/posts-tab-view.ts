@@ -304,7 +304,9 @@ export function buildPostsTab(input: {
   const { params } = input;
   const today = todayInSaoPaulo(input.now);
   const { entries, unmergedStems } = mergeEntries(input.main, input.prs);
-  const prByStem = new Map(input.prs.map((p) => [p.stem, p]));
+  // Same PR as `mergeEntries` keeps: the first one for a stem (the newest, RDS-41 order).
+  const prByStem = new Map<string, RecordPr>();
+  for (const p of input.prs) if (!prByStem.has(p.stem)) prByStem.set(p.stem, p);
   const entryByStem = new Map(entries.map((e) => [e.stem, e]));
   const base = buildPosts(entries);
 

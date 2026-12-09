@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { isApproved, latestCheckState, loadRecordPrs, OPS_OWNER } from "./record-prs";
+import {
+  isApproved,
+  latestCheckState,
+  loadRecordPrs,
+  MAX_RECORD_PRS,
+  OPS_OWNER,
+} from "./record-prs";
 
 const TOKEN = "test-token-not-real";
 const SHA = (n: number) => String(n).padStart(40, "0");
@@ -138,6 +144,22 @@ describe("RDS-41 open record PRs", () => {
       prs: [],
       invalid: [`PR #1 ${PATH}`, "PR #2 (HTTP 502)"],
     });
+  });
+
+  it("RDS-41 ADM-16 reads at most MAX_RECORD_PRS record PRs, newest first, and names the rest", async () => {
+    const numbers = Array.from({ length: MAX_RECORD_PRS + 2 }, (_, i) => i + 1);
+    const { fetcher, calls } = fakeFetch({
+      "pulls?state=open&per_page=100": json(numbers.map((n) => pull(n))),
+      ...Object.assign({}, ...numbers.map((n) => okRoutes(n))),
+    });
+    const load = await loadRecordPrs({ token: TOKEN, fetcher });
+    if (load.status !== "ok") throw new Error("expected ok");
+    expect(load.prs.map((p) => p.number)).toEqual(numbers.slice(2).reverse());
+    expect(load.invalid).toEqual([
+      `PR #1 (not read: more than ${MAX_RECORD_PRS} open record PRs)`,
+      `PR #2 (not read: more than ${MAX_RECORD_PRS} open record PRs)`,
+    ]);
+    expect(calls.some((c) => /\/pulls\/[12]\/files/.test(c.url))).toBe(false);
   });
 
   it("RDS-41 a record whose stem differs from its date and slug is invalid", async () => {

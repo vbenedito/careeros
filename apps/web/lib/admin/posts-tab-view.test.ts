@@ -231,6 +231,19 @@ describe("RDS-42 post view", () => {
     expect(v?.readOnlyLine).toBeNull();
   });
 
+  it("RDS-41 RDS-42 two open PRs for one stem: the record and the steps come from the same (first) PR", () => {
+    const v = buildPostsTab({
+      main: [],
+      prs: [prOf(OPEN, { number: 20 }), prOf(OPEN, { number: 19, held: true, check: "failure" })],
+      invalid: [],
+      now: NOW,
+      params: params({ post: OPEN.stem }),
+    }).selected;
+    expect(v?.prUrl).toBe("https://github.com/vbenedito/careeros-ops/pull/11");
+    expect(v?.steps[1]?.word).toBe("Passed");
+    expect(v?.steps[3]?.word).toBe("Waiting");
+  });
+
   it("RDS-42 a pending check without approval, a failed check and a missing check use their words", () => {
     const words = (over: Partial<RecordPr>) =>
       selected(OPEN, over)

@@ -25,6 +25,12 @@ import { type PostEntry, parsePostFiles } from "./posts";
 export const OPS_OWNER = LEDGER_REPO.split("/")[0] ?? "";
 
 /** The newest `posts/check` status of the head commit. */
+/**
+ * ADM-16 budget: each record PR costs 3 requests per GITHUB_CACHE_S (files, statuses, comments)
+ * plus one record read cached for good; the listing costs 1. At most this many PRs are read.
+ */
+export const MAX_RECORD_PRS = 10;
+
 export type CheckState = "success" | "pending" | "failure" | "error" | "missing";
 
 export interface RecordPr {
@@ -238,11 +244,17 @@ export async function loadRecordPrs(deps: Deps = {}): Promise<RecordPrsLoad> {
       ...("reason" in listing && listing.reason ? { reason: listing.reason } : {}),
     };
   }
-  const candidates = listing.value.filter((p) => p.title.startsWith(TITLE_PREFIX));
-  const results = await mapLimit(candidates, BLOB_CONCURRENCY, (p) => readOne(token, p, fetcher));
+  // ADM-16: newest first, at most MAX_RECORD_PRS read; the rest are named, not read.
+  const candidates = listing.value
+    .filter((p) => p.title.startsWith(TITLE_PREFIX))
+    .sort((a, b) => b.number - a.number);
+  const read = candidates.slice(0, MAX_RECORD_PRS);
+  const results = await mapLimit(read, BLOB_CONCURRENCY, (p) => readOne(token, p, fetcher));
 
   const prs: RecordPr[] = [];
-  const invalid: string[] = [];
+  const invalid: string[] = candidates
+    .slice(MAX_RECORD_PRS)
+    .map((p) => `PR #${p.number} (not read: more than ${MAX_RECORD_PRS} open record PRs)`);
   for (const r of results) {
     if (r.kind === "pr") prs.push(r.pr);
     else if (r.kind === "invalid") invalid.push(r.name);
