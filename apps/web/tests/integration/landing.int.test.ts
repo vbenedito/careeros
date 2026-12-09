@@ -21,7 +21,7 @@ describe("landing page (integration)", () => {
     // RDS-11: the h1 splits its two lines into spans; the text stays the same.
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toContain(
-      '<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>',
+      '<h1><span class="l1 in" style="--d:1">See where your study</span> <span class="in" style="--d:2">time really goes</span></h1>',
     );
     // No executable script (Web Analytics is off outside Vercel production): only JSON-LD.
     expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script type="application/ld+json">']);

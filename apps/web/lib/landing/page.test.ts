@@ -15,7 +15,7 @@ import {
   TITLE,
 } from "./content";
 import { buildLandingCsp, LANDING_STYLE_HASH } from "./csp";
-import { LANDING_CSS, renderLanding } from "./page";
+import { LANDING_CSS, REVEAL, renderLanding } from "./page";
 
 const html = renderLanding({
   siteUrl: "https://careeros.example/",
@@ -283,9 +283,9 @@ describe("landing page (LAND)", () => {
   });
 
   it("RDS-11 hero: badge, two-line h1, sentence, both buttons, sign-in line, horizon arc", () => {
-    expect(html).toContain('<span class="badge">Study time tracker for interview prep</span>');
+    expect(html).toContain('<span class="badge in">Study time tracker for interview prep</span>');
     expect(html).toContain(
-      '<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>',
+      '<h1><span class="l1 in" style="--d:1">See where your study</span> <span class="in" style="--d:2">time really goes</span></h1>',
     );
     expect(html).toContain("Sign in with Google or GitHub. Chrome on desktop.");
     expect(html).toContain('<a class="btn btn-light" href="/sign-in">Get started — it\'s free</a>');
@@ -324,6 +324,134 @@ describe("landing page (LAND)", () => {
     expect(LANDING_CSS).toContain(
       "@media (prefers-reduced-motion:reduce){.pausebtn{display:none}}",
     );
+  });
+
+  it("RDS-15 every animation and transition sits inside the reduced-motion guard", () => {
+    const top = blocks(LANDING_CSS);
+    const guards = top.filter((x) => x.prelude === "@media (prefers-reduced-motion:no-preference)");
+    expect(guards).toHaveLength(1);
+    const MOTION = /(?:^|[;{])\s*(?:animation|transition)(?:-[a-z-]+)?\s*:\s*([^;}]*)/g;
+    for (const { prelude, body } of top) {
+      if (guards.some((g) => g.prelude === prelude)) continue;
+      for (const m of body.matchAll(MOTION)) {
+        const decl = m[0].replace(/^[;{\s]+/, "");
+        // Outside the guard, motion may only be stopped: by the pause rules or for print.
+        const allowed =
+          (prelude.startsWith("#pause:checked") &&
+            /^(animation-play-state:paused!important|animation-delay:-3s!important|animation:none!important|animation-name:pop,none!important)$/.test(
+              decl,
+            )) ||
+          (prelude === "@media print" && /^(animation|transition):none!important$/.test(decl));
+        expect(allowed, `${prelude} { ${decl} }`).toBe(true);
+      }
+    }
+    for (const name of ["rise", "lift", "arc", "grow", "pop", "fill", "pulse", "sweep"]) {
+      expect(guards[0]?.body).toContain(`@keyframes ${name}{`);
+    }
+  });
+
+  it("RDS-15 print shows the final state of every moment", () => {
+    expect(LANDING_CSS).toContain(
+      "@media print{*,*::before,*::after{animation:none!important;transition:none!important}}",
+    );
+  });
+
+  it("RDS-15 content is visible without animation support: keyframes only start from hidden", () => {
+    // Every keyframe sets only its `from` state, so the resting (and unsupported) state is
+    // the normal layout; scroll reveals exist only under @supports (animation-timeline:view()).
+    const keyframes =
+      LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|pop|fill)\{[^}]*\}\}/g) ?? [];
+    expect(keyframes).toHaveLength(6);
+    for (const k of keyframes) expect(k).not.toContain("to{");
+    const supports = LANDING_CSS.indexOf("@supports (animation-timeline:view()){");
+    expect(supports).toBeGreaterThan(0);
+    expect(LANDING_CSS.indexOf("animation-timeline:view()")).toBeGreaterThan(supports);
+  });
+
+  it("RDS-15 transform and opacity only; no glow, blur or parallax", () => {
+    const keyframes =
+      LANDING_CSS.match(/@keyframes (rise|lift|arc|grow|pop|fill|pulse|sweep)\{.*?\}\}/g) ?? [];
+    expect(keyframes).toHaveLength(8);
+    for (const k of keyframes) {
+      const props = [...k.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
+      expect(props.every((p) => p === "opacity" || p === "transform" || p === "scale")).toBe(true);
+    }
+    expect(LANDING_CSS).not.toMatch(/blur\(|box-shadow|background-attachment:fixed/);
+  });
+
+  it("RDS-15 Pause animations stops every moment and shows its final state", () => {
+    // Time-based entrances jump to their end (no replay when unpaused); scroll-driven ones and
+    // the bars are removed (final state); the loops freeze and their rings are hidden.
+    expect(LANDING_CSS).toContain(
+      "#pause:checked~main *,#pause:checked~main *::after{animation-play-state:paused!important}",
+    );
+    expect(LANDING_CSS).toContain(
+      "#pause:checked~main :is(.in,.arc,.live){animation-delay:-3s!important}",
+    );
+    expect(LANDING_CSS).toContain(
+      `#pause:checked~main :is(.bars i,.track i,${REVEAL}){animation:none!important}`,
+    );
+    expect(LANDING_CSS).toContain("#pause:checked~main :is(.dot,.bars i)::after{display:none}");
+    // The hidden checkbox stays in the viewport, so clicking the label does not scroll to the top.
+    expect(LANDING_CSS).toContain("#pause{position:fixed;top:0;left:0}");
+    // The live bars keep `pop` (so unpausing does not replay it) and drop the scroll grow.
+    expect(LANDING_CSS).toContain(
+      "#pause:checked~main .live .bars .col i{animation-name:pop,none!important;animation-delay:-3s!important}",
+    );
+    // Bars fully on screen are at full height: the scroll range ends inside `entry`.
+    expect(LANDING_CSS).toContain("entry calc(10% + var(--i)*8%) entry calc(52% + var(--i)*8%)");
+    // Every animated selector in the guard is covered by one of those rules.
+    const guard = blocks(LANDING_CSS).find(
+      (x) => x.prelude === "@media (prefers-reduced-motion:no-preference)",
+    );
+    const animated = flatten(guard?.body ?? "")
+      .filter(
+        (r) => /(?:^|;)animation(?:-name)?:/.test(r.body) && !r.prelude.startsWith("@keyframes"),
+      )
+      .flatMap((r) => r.prelude.split(","));
+    expect(animated.length).toBeGreaterThan(5);
+    const reveal = REVEAL.split(",");
+    for (const sel of animated) {
+      const covered =
+        sel === ".timer" ||
+        [".in", ".arc", ".live"].includes(sel) ||
+        reveal.includes(sel) ||
+        /(\.bars .*|\.track )i$/.test(sel) ||
+        /(\.dot|\.bars .*i)::after$/.test(sel);
+      expect(covered, sel).toBe(true);
+    }
+  });
+
+  it("RDS-15 the hero enters in order and the bars know their place in the week", () => {
+    const order = [...html.matchAll(/class="[^"]*\bin\b[^"]*"(?: style="--d:(\d)")?/g)].map((m) =>
+      Number(m[1] ?? 0),
+    );
+    expect(order).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(html).toContain(';--i:6"></i>');
+    expect(LANDING_CSS).toContain(".dash{view-timeline:--dash}");
+  });
+
+  it("RDS-15 bars: spring growth one after another, a live sweep on today, staggered switch", () => {
+    expect(LANDING_CSS).toContain("animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both");
+    // A view timeline follows the nearest scroll container; overflow:hidden on the hero stage or
+    // panel would make that the panel itself, and the bars would never grow (review of #359).
+    expect(LANDING_CSS).toMatch(/\.stage\{[^}]*overflow:clip/);
+    expect(LANDING_CSS).toMatch(/\.live\{position[^}]*overflow:clip/);
+    expect(LANDING_CSS).not.toMatch(/\.(stage|live)\{[^}]*overflow:hidden/);
+    expect(LANDING_CSS).toContain(".live .bars .col.today i::after{");
+    // Where scroll timelines exist, the hero bars grow as they come into view (often below the fold).
+    const supports = LANDING_CSS.slice(
+      LANDING_CSS.indexOf("@supports (animation-timeline:view()){"),
+    );
+    expect(supports).toContain(".live .bars{view-timeline:--live}");
+    // On load they grow with `scale` (seen on tall screens), on scroll with `transform`.
+    expect(supports).toContain("animation-timeline:auto,--live");
+    expect(LANDING_CSS).toContain("animation:sweep 2.4s ease-in-out 1.6s infinite");
+    expect(LANDING_CSS).toContain("transition:height .55s var(--spring) calc(var(--i)*50ms)");
+    expect(html).toMatch(/--hm:\d+px;--i:6"><\/i>/);
+    // Hover colour only on hover devices.
+    const hover = LANDING_CSS.slice(LANDING_CSS.indexOf("@media (hover:hover){"));
+    expect(hover).toContain(".bars .col:hover i{background:");
   });
 
   it("RDS-12 the proof strip: text, no third-party logos, a link to the public repository", () => {
@@ -490,3 +618,31 @@ describe("landing limit numbers (ENT-10)", () => {
     expect(html).toContain(`Any site you add, up to ${limit}.`);
   });
 });
+
+/** Top-level CSS blocks (`prelude { body }`), found by brace depth. */
+function blocks(css: string): Array<{ prelude: string; body: string }> {
+  const out: Array<{ prelude: string; body: string }> = [];
+  let depth = 0;
+  let start = 0;
+  let open = 0;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === "{") {
+      if (depth === 0) open = i;
+      depth++;
+    } else if (css[i] === "}") {
+      depth--;
+      if (depth === 0) {
+        out.push({ prelude: css.slice(start, open).trim(), body: css.slice(open + 1, i) });
+        start = i + 1;
+      }
+    }
+  }
+  return out;
+}
+
+/** Every plain rule inside nested at-rules (`@media`, `@supports`). */
+function flatten(css: string): Array<{ prelude: string; body: string }> {
+  return blocks(css).flatMap((b) =>
+    b.prelude.startsWith("@media") || b.prelude.startsWith("@supports") ? flatten(b.body) : [b],
+  );
+}

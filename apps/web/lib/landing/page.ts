@@ -2,7 +2,8 @@
  * The public landing page (LAND-01..08, ADR-0009): one static HTML document with its CSS inline
  * and no JavaScript of its own; when enabled, the only script is Vercel Web Analytics (SEC-15).
  * Interactions are native checkboxes and radios styled with CSS; motion is CSS only (the hero
- * timer) and stops under prefers-reduced-motion or "Pause animations" (RDS-04, RDS-11).
+ * timer, the entrance, scroll reveals and transitions of RDS-15) and stops under
+ * prefers-reduced-motion or "Pause animations" (RDS-04, RDS-11, RDS-15).
  * RDS-01, RDS-02: the palette repeats the dark values of packages/shared/theme/tokens.css (a unit
  * test compares them); the font is self-hosted IBM Plex Sans.
  */
@@ -63,6 +64,13 @@ const duration = (min: number) =>
   min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : `${min}m`;
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
+/**
+ * RDS-15 (3): the elements that rise in on scroll. One list feeds the reveal rule and the pause
+ * rule, so a new reveal cannot be left running under "Pause animations".
+ */
+export const REVEAL =
+  ".sect>h2,.hours .copy>h2,.faq>h2,.steps li,.callouts li,.dash,.hours .card,.privacy-grid>div";
+
 export const LANDING_CSS = `
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
@@ -93,6 +101,7 @@ h1,h2,h3{margin:0;font-weight:600}
 .btn-line{border:1px solid var(--input);color:var(--foreground)}.btn-line:hover{border-color:var(--foreground)}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--input);cursor:pointer;font-size:14px;user-select:none}
 .sr{position:absolute;opacity:0;width:1px;height:1px}
+#pause{position:fixed;top:0;left:0}
 .sr:checked+.chip{background:var(--sel);border-color:var(--primary)}
 .hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:24px;padding-top:88px;padding-bottom:56px}
 .badge{font-size:13px;color:var(--muted-foreground);border:1px solid var(--border);background:var(--card);border-radius:999px;padding:6px 14px}
@@ -102,9 +111,9 @@ h1 span{display:block}h1 .l1{color:var(--muted-foreground)}
 .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 @media (max-width:480px){.ctas{width:100%}.ctas .btn{flex:1 1 100%}}
 .small{margin:0;font-size:13px;color:var(--muted-foreground)}
-.stage{position:relative;overflow:hidden;padding:56px 24px 0}
+.stage{position:relative;overflow:clip;padding:56px 24px 0}
 .arc{position:absolute;left:50%;top:24px;width:2400px;height:2400px;margin-left:-1200px;border-radius:50%;border-top:1px solid color-mix(in oklab,var(--primary) 50%,transparent);pointer-events:none}
-.live{position:relative;max-width:1080px;margin:0 auto;border:1px solid var(--border);border-radius:20px;background:var(--card);overflow:hidden}
+.live{position:relative;max-width:1080px;margin:0 auto;border:1px solid var(--border);border-radius:20px;background:var(--card);overflow:clip}
 .live-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--border)}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
 .tabs span{padding:6px 12px;border-radius:8px;color:var(--muted-foreground)}.tabs .on{background:var(--muted);color:var(--foreground)}
@@ -122,7 +131,7 @@ h1 span{display:block}h1 .l1{color:var(--muted-foreground)}
 .bars{display:flex;align-items:flex-end;gap:10px;height:140px}
 .bars .col{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;height:100%}
 .bars .col i{display:block;width:100%;max-width:36px;border-radius:6px 6px 2px 2px;background:var(--muted)}
-.bars .col.today i{background:var(--primary)}
+.bars .col.today i{background:var(--primary);position:relative;overflow:hidden}
 .bars .col span{font-size:12px;color:var(--muted-foreground)}
 .bars .col b{white-space:nowrap;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
 .proof{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 32px;padding:56px 24px;color:var(--muted-foreground);font-size:15px}
@@ -189,13 +198,52 @@ details p{margin:6px 0 0;font-size:15px;color:var(--muted-foreground)}
 @property --ts{syntax:"<integer>";inherits:false;initial-value:0}
 .timer{--tm:26;--ts:8;counter-reset:tm var(--tm) ts var(--ts)}
 .timer::after{content:counter(tm,decimal-leading-zero) ":" counter(ts,decimal-leading-zero)}
+.dot{position:relative}
 @media (prefers-reduced-motion:no-preference){
+html{--ease:cubic-bezier(.2,.7,.2,1);--spring:cubic-bezier(.34,1.3,.64,1)}
 .timer{animation:ts 60s steps(60,end) -8s infinite,tm 3600s steps(60,end) -1568s infinite}
 @keyframes ts{from{--ts:0}to{--ts:60}}
 @keyframes tm{from{--tm:0}to{--tm:60}}
+.in{animation:rise .6s var(--ease) calc(var(--d,0)*70ms) both}
+.arc{animation:arc 1s var(--ease) .2s both}
+.live{animation:lift .8s var(--ease) .35s both}
+.live .bars .col i{transform-origin:bottom;animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both}
+.live .bars .col.today i::after{content:"";position:absolute;left:0;right:0;bottom:0;height:35%;border-radius:inherit;background:color-mix(in oklab,var(--foreground) 22%,transparent);opacity:0;transform:translateY(100%);animation:sweep 2.4s ease-in-out 1.6s infinite}
+.dot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;animation:pulse 2.4s ease-out 1.4s infinite both}
+.hbars .col i{transition:height .55s var(--spring) calc(var(--i)*50ms),background-color .3s,border-color .3s}
+@keyframes rise{from{opacity:.01;transform:translateY(14px)}}
+@keyframes lift{from{opacity:.01;transform:translateY(32px)}}
+@keyframes arc{from{opacity:0;transform:scaleX(.6)}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes pop{from{scale:1 0}}
+@keyframes fill{from{transform:scaleX(0)}}
+@keyframes sweep{from{opacity:0;transform:translateY(100%)}30%,70%{opacity:1}to{opacity:0;transform:translateY(-200%)}}
+@keyframes pulse{from{opacity:.5;transform:scale(1)}to{opacity:0;transform:scale(2.6)}}
+@media (hover:hover){
+.btn{transition:transform .15s var(--ease),background-color .15s,border-color .15s}.btn:hover{transform:translateY(-1px)}
+.steps li,.privacy-grid>div{transition:border-color .2s}
+.steps li:hover,.privacy-grid>div:hover{border-color:color-mix(in oklab,var(--primary) 45%,var(--border))}
+:is(.live,.dash) .bars .col i{transition:background-color .2s}:is(.live,.dash) .bars .col:hover i{background:color-mix(in oklab,var(--primary) 55%,var(--muted))}:is(.live,.dash) .bars .col.today:hover i{background:color-mix(in oklab,var(--primary) 80%,var(--foreground))}:is(.live,.dash) .bars .col:hover span{color:var(--foreground)}
+}
+@supports (animation-timeline:view()){
+${REVEAL}{animation:rise var(--ease) both;animation-timeline:view();animation-range:entry calc(5% + var(--d,0)*12%) entry calc(70% + var(--d,0)*12%)}
+.steps li:nth-child(2),.callouts li:nth-child(2),.privacy-grid>div:nth-child(2){--d:1}
+.steps li:nth-child(3),.callouts li:nth-child(3){--d:2}
+.live .bars{view-timeline:--live}
+.live .bars .col i{animation:pop .7s var(--spring) calc(.6s + var(--i)*70ms) both,grow var(--spring) both;animation-timeline:auto,--live;animation-range:normal,entry calc(10% + var(--i)*8%) entry calc(52% + var(--i)*8%)}
+.dash{view-timeline:--dash}
+.dash .bars .col i{transform-origin:bottom;animation:grow var(--spring) both;animation-timeline:--dash;animation-range:entry calc(25% + var(--i)*7%) entry calc(65% + var(--i)*7%)}
+.dash .track i{transform-origin:left;animation:fill var(--ease) both;animation-timeline:--dash;animation-range:entry calc(40% + var(--i,0)*8%) cover calc(45% + var(--i,0)*8%)}
+.sites li:nth-child(2) .track i{--i:1}.sites li:nth-child(3) .track i{--i:2}
+}
 }
 #pause:checked~main *,#pause:checked~main *::after{animation-play-state:paused!important}
+#pause:checked~main :is(.in,.arc,.live){animation-delay:-3s!important}
+#pause:checked~main :is(.bars i,.track i,${REVEAL}){animation:none!important}
+#pause:checked~main :is(.dot,.bars i)::after{display:none}
+#pause:checked~main .live .bars .col i{animation-name:pop,none!important;animation-delay:-3s!important}
 @media (prefers-reduced-motion:reduce){.pausebtn{display:none}}
+@media print{*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
 export function renderLanding({
@@ -229,7 +277,7 @@ export function renderLanding({
   const bars = (px: number, withTotal: boolean) =>
     SAMPLE_WEEK.map(
       (m, i) =>
-        `<div class="col${i === todayIndex ? " today" : ""}">${withTotal && i === todayIndex ? `<b>${today}</b>` : ""}<i style="height:${Math.max(2, Math.round((m / max) * px))}px"></i><span>${days[i]}</span></div>`,
+        `<div class="col${i === todayIndex ? " today" : ""}">${withTotal && i === todayIndex ? `<b>${today}</b>` : ""}<i style="height:${Math.max(2, Math.round((m / max) * px))}px;--i:${i}"></i><span>${days[i]}</span></div>`,
     ).join("");
   const steps = STEPS.map(
     (s, i) => `<li><span class="n">${i + 1}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p></li>`,
@@ -247,7 +295,7 @@ export function renderLanding({
   const px = (m: number) => `${Math.round((m / hmax) * 150)}px`;
   const hours = SAMPLE_WEEK.map(
     (m, i) =>
-      `<div class="col"><i style="--hr:${px(REMEMBERED_WEEK[i] ?? 0)};--hm:${px(m)}"></i><span>${days[i]}</span></div>`,
+      `<div class="col"><i style="--hr:${px(REMEMBERED_WEEK[i] ?? 0)};--hm:${px(m)};--i:${i}"></i><span>${days[i]}</span></div>`,
   ).join("");
   const remembered = duration(sum(REMEMBERED_WEEK));
   const measured = duration(sum(SAMPLE_WEEK));
@@ -325,11 +373,11 @@ export function renderLanding({
 </div></header>
 <main id="main">
 <section class="wrap hero">
-<span class="badge">Study time tracker for interview prep</span>
-<h1><span class="l1">See where your study</span> <span>time really goes</span></h1>
-<p class="lede">CareerOS counts your time on the sites you choose, like LeetCode and NeetCode, pauses when you step away, and ignores everything else.</p>
-<div class="ctas"><a class="btn btn-light" href="/sign-in">Get started — it's free</a><a class="btn btn-line" href="${esc(installUrl)}">Add to Chrome</a></div>
-<p class="small">Sign in with Google or GitHub. Chrome on desktop.</p>
+<span class="badge in">Study time tracker for interview prep</span>
+<h1><span class="l1 in" style="--d:1">See where your study</span> <span class="in" style="--d:2">time really goes</span></h1>
+<p class="lede in" style="--d:3">CareerOS counts your time on the sites you choose, like LeetCode and NeetCode, pauses when you step away, and ignores everything else.</p>
+<div class="ctas in" style="--d:4"><a class="btn btn-light" href="/sign-in">Get started — it's free</a><a class="btn btn-line" href="${esc(installUrl)}">Add to Chrome</a></div>
+<p class="small in" style="--d:5">Sign in with Google or GitHub. Chrome on desktop.</p>
 </section>
 
 <div class="stage">
