@@ -105,7 +105,7 @@ Layout inside the safe box:
 ### 1.6 Captions, alt text and screen readers
 
 - The text on screen is the caption (voice, section 5). There is no speech, so there is no auto-caption step.
-- Every video has a text version: the screen texts in order, one per line. Paste it at the end of the caption (YouTube: description; TikTok: caption; LinkedIn: add as "Text version" or in the alt text field if the upload screen has one). It is the same message in plain words (voice, section 5).
+- Every video has a text version: the screen texts in order, one per line. Paste it at the end of the caption (YouTube: description; TikTok: caption; LinkedIn: add as "Text version" or in the alt text field if the upload screen has one). It is the same message in plain words (voice, section 5). No `<` or `>` in it: YouTube rejects them (section 4.6, item 21a).
 - Alt text for a chart: one sentence that says what the chart shows, then the values with units, then "Sample data". Example in section 5.
 - Save the text version as `<file name>.txt` next to the video (section 4.3).
 
@@ -307,6 +307,7 @@ For the pillars of content pillars §0 (spot the pattern, can you solve it). Cod
 
 - **Background:** the style B gradient with a weaker glow (10% instead of 30%) and a faint code grid (`primary` at 7%, 60 px) that drifts 18 px a second. The weaker glow lets `muted-foreground`, `primary` and the answer colours sit on the bare background at 4.5:1 or more (measured by `check`).
 - **Type:** Mona Sans for words; **JetBrains Mono** (SIL OFL 1.1, `scripts/video/fonts/`) for code, arrays, counters and equations. Code lines are 36 px or more; the line numbers are `muted-foreground`, keywords `primary`.
+- **Code in the text version:** on screen, code keeps `<` and `>`. The text version built from the screens writes them as `≤`, `≥`, `→` or words (`while lo ≤ hi`), because YouTube rejects `<` and `>` (section 4.6, item 21a).
 - **Pace and reading time:** something changes every 1.2 to 3 seconds (a pointer moves, a counter ticks, a line lights up). Text screens follow the timing rule of 1.1 (`words / 2 + 1` seconds, at least 2.5 s), counting only the words that are new to the video: a label already read on an earlier beat ("If the problem says") and the digits of a counter or a computed list do not count again. A step of a visual walk-through or a race may last 1.2 s because the motion carries it; such a step shows at most 8 words. 20 to 32 seconds in total.
 - **Answer colours:** `ok` (#4ADE80) and `bad` (#F87171), only for right and wrong answers and always with a written check or cross badge or the words "found it" / "too big", so the meaning never rests on colour alone. These are not the product's status tokens and are used only in style D.
 - **Counters are allowed** in style D (unlike style B) when they show a real computed count, such as checks in a search.
@@ -470,6 +471,8 @@ Run it for every video. One "no" means: fix the video first.
 
 20. One caption for each app, not pasted from another app. 3 to 5 topic hashtags where the app uses them, checked on the app. At most one link, with `utm_*`.
 21. YouTube: no link in the description. TikTok: link in bio. LinkedIn: link in the post only in the link test weeks.
+
+21a. YouTube title and description (caption, hashtags and text version): no `<` or `>` in any symbol (`<`, `<=`, `>`, `>=`, `->`, `=>`, `<div>`, `List<int>`). Title at most 100 characters, description at most 5,000. The YouTube API rejects them and the post does not go out on YouTube. Write `≤`, `≥`, `→` or the words ("less than"). Instagram and TikTok are not known to reject these characters, but the text version is pasted in every app, so write it without them.
 22. The text version is in the caption or the description. The alt text is added where the app has the field.
 
 ## 5. Example scripts
