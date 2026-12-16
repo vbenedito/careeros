@@ -90,6 +90,8 @@ export interface SchedulerDeps {
   approverLogin: string | null;
   dryRun: boolean;
   out: Out;
+  /** PST-15, #375: platforms whose AI label the pipeline sets (default `AI_LABEL_PLATFORMS`). */
+  aiLabelPlatforms?: readonly PostPlatform[];
   /**
    * What the daily steps need besides the clients above (PST-11: every run reconciles, so a
    * scheduler run does the daily steps that have not run today). Without it only the cancelled
@@ -135,18 +137,50 @@ export function textsOf(record: PostRecord, platform: PostPlatform): string {
 }
 
 /**
- * PST-15, PST-17: is this platform of the record in reminder mode (a person posts by hand)?
- * `ai_label: true` means a reminder, except on YouTube: the pipeline always sends
- * `status.containsSyntheticMedia: true` there, so YouTube posts automatically. The other APIs have
- * no such field. LinkedIn is not part of the pipeline (product owner decision 2026-12-09, #270).
+ * PST-15, #375: the platforms whose API sets the platform's own AI label. YouTube
+ * `status.containsSyntheticMedia` (always true), Instagram `is_ai_generated` (the "AI info"
+ * label), TikTok `post_info.is_aigc`. The ops variable `POSTS_AI_LABEL_PLATFORMS` (a comma list)
+ * can narrow it, e.g. to `youtube` if a platform starts to refuse its field: that platform is then
+ * a reminder again for `ai_label: true` records.
  */
-export function isReminderPlatform(record: PostRecord, platform: PostPlatform): boolean {
-  return record.ai_label && platform !== "youtube";
+export const AI_LABEL_PLATFORMS: readonly PostPlatform[] = ["youtube", "instagram", "tiktok"];
+
+/** `POSTS_AI_LABEL_PLATFORMS`: unset or empty is the default; unknown names are an error. */
+export function parseAiLabelPlatforms(value: string | undefined): readonly PostPlatform[] {
+  if (!value?.trim()) return AI_LABEL_PLATFORMS;
+  const names = value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const n of names) {
+    if (!(AI_LABEL_PLATFORMS as readonly string[]).includes(n)) {
+      throw new Error(`POSTS_AI_LABEL_PLATFORMS: unknown platform ${n}`);
+    }
+  }
+  return names as PostPlatform[];
+}
+
+/**
+ * PST-15, PST-17: is this platform of the record in reminder mode (a person posts by hand)?
+ * Only for an `ai_label: true` record on a platform whose AI label the pipeline cannot set
+ * (`labeled`). LinkedIn is not part of the pipeline (product owner decision 2026-12-09, #270).
+ */
+export function isReminderPlatform(
+  record: PostRecord,
+  platform: PostPlatform,
+  labeled: readonly PostPlatform[] = AI_LABEL_PLATFORMS,
+): boolean {
+  return record.ai_label && !labeled.includes(platform);
 }
 
 /** PST-15, PST-17: the platforms of a record that are in reminder mode. */
-export function reminderPlatforms(record: PostRecord): PostPlatform[] {
-  return AUTOMATIC_PLATFORMS.filter((p) => record.platforms[p] && isReminderPlatform(record, p));
+export function reminderPlatforms(
+  record: PostRecord,
+  labeled: readonly PostPlatform[] = AI_LABEL_PLATFORMS,
+): PostPlatform[] {
+  return AUTOMATIC_PLATFORMS.filter(
+    (p) => record.platforms[p] && isReminderPlatform(record, p, labeled),
+  );
 }
 
 /**
@@ -197,6 +231,8 @@ export interface ReminderDeps {
   now: Date;
   dryRun: boolean;
   out: Out;
+  /** PST-15, #375: platforms whose AI label the pipeline sets (default `AI_LABEL_PLATFORMS`). */
+  aiLabelPlatforms?: readonly PostPlatform[];
 }
 
 /** The set key of a reminder that was ensured in this run. */
@@ -219,7 +255,7 @@ export async function reconcileReminders(
   let opened = 0;
   const oldest = d.now.getTime() - REMINDER_LOOKBACK_H * 3_600_000;
   for (const { file, record, stem } of records) {
-    const platforms = reminderPlatforms(record);
+    const platforms = reminderPlatforms(record, d.aiLabelPlatforms);
     if (platforms.length === 0) continue;
     if (slotInstant(record.date, record.time, record.timezone).getTime() < oldest) continue;
     const state = await d.store.read(stem);
@@ -439,6 +475,7 @@ async function reconcile(
           secrets: daily.secrets,
           dryRun: d.dryRun,
           out: d.out,
+          ...(d.aiLabelPlatforms ? { aiLabelPlatforms: d.aiLabelPlatforms } : {}),
           fromScheduler: true,
         }),
     ]);
@@ -654,7 +691,7 @@ class PlatformRun {
     const { record } = this.#j;
     // Reminder mode (PST-15): the product owner posts by hand. The reminder issue is ensured by
     // the reconcile of every run (PST-11, PST-17); the status stays as it is.
-    if (isReminderPlatform(record, this.#j.platform)) return;
+    if (isReminderPlatform(record, this.#j.platform, this.#d.aiLabelPlatforms)) return;
     const cur = this.#cur;
     if (cur?.status === "queued" && cur.platform_id && !this.#d.dryRun) {
       try {
@@ -765,7 +802,7 @@ class PlatformRun {
         what: `${verdict.reason}${codes ? ` (${codes})` : ""}. Nothing was published.`,
         next: "Fix the record through a new merged PR for a new slot.",
       });
-      if (isReminderPlatform(record, platform))
+      if (isReminderPlatform(record, platform, this.#d.aiLabelPlatforms))
         await closeReminder(this.#d.gh, this.#stem, platform);
       await this.#commit(
         {
@@ -779,7 +816,7 @@ class PlatformRun {
       return;
     }
 
-    if (isReminderPlatform(record, platform)) {
+    if (isReminderPlatform(record, platform, this.#d.aiLabelPlatforms)) {
       // PST-15: no automatic post when the platform API has no AI-label field (YouTube has one).
       this.#log("ai_label is true, reminder issue instead of an automatic post");
       if (this.#d.dryRun) return;
@@ -953,6 +990,7 @@ class PlatformRun {
           containerId = await ig.createReelContainer({
             videoUrl: url,
             caption: instagramCaption(entry),
+            aiGenerated: this.#j.record.ai_label, // a reminder otherwise (isReminderPlatform)
           });
           // PST-13: queued with the container id is pushed before the container is published.
           await this.#commit(
@@ -1266,7 +1304,11 @@ class PlatformRun {
     }
     let init: { publishId: string; uploadUrl: string };
     try {
-      init = await tt.initPost(token, { title, size: job.bytes.byteLength });
+      init = await tt.initPost(token, {
+        title,
+        size: job.bytes.byteLength,
+        aiGenerated: this.#j.record.ai_label,
+      });
     } catch (error) {
       if (errorInfo(error).code === PRIVATE_ACCOUNT_CODE) {
         return this.#fail({

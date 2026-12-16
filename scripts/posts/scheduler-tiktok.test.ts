@@ -393,8 +393,14 @@ describe("PST-12 the window on TikTok", () => {
 });
 
 describe("PST-15 and PST-13 around TikTok", () => {
-  it("PST-15 an ai_label record is a reminder for TikTok too, not an automatic post", async () => {
+  it("PST-15 #375 an ai_label record posts to TikTok automatically with the AI label", async () => {
     await run(5, {}, { ...makeTiktokRecord(), ai_label: true });
+    expect(tt.count("init")).toBe(1);
+    expect(tt.aiFlags).toEqual([true]);
+  });
+
+  it("PST-15 with POSTS_AI_LABEL_PLATFORMS=youtube an ai_label record is a reminder for TikTok", async () => {
+    await run(5, { aiLabelPlatforms: ["youtube"] }, { ...makeTiktokRecord(), ai_label: true });
     expect(tt.calls).toEqual([]);
     expect(must(reminder()).body).toContain("AI label");
   });

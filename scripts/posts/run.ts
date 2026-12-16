@@ -23,7 +23,7 @@ import { InstagramClient } from "./instagram.ts";
 import { errorInfo, mask } from "./mask.ts";
 import { ffprobeVideo } from "./probe.ts";
 import { readRecords } from "./records.ts";
-import { runScheduler } from "./scheduler.ts";
+import { parseAiLabelPlatforms, runScheduler } from "./scheduler.ts";
 import { GhSecretWriter } from "./secrets.ts";
 import { GitStateStore } from "./state.ts";
 import { TiktokClient } from "./tiktok.ts";
@@ -120,6 +120,7 @@ async function main(
       secrets: dailySecrets(env),
       dryRun: args.dryRun,
       out,
+      aiLabelPlatforms: parseAiLabelPlatforms(env.POSTS_AI_LABEL_PLATFORMS),
     });
     if (args.dryRun) out("dry run: nothing was written or published");
     return report.errors > 0 ? 1 : 0;
@@ -157,6 +158,7 @@ async function main(
       clock: args.nowGiven ? () => args.now : () => new Date(),
       dryRun: args.dryRun,
       out,
+      aiLabelPlatforms: parseAiLabelPlatforms(env.POSTS_AI_LABEL_PLATFORMS),
       daily: { fetch: globalThis.fetch, workflowText, secrets: dailySecrets(env) },
     });
     if (args.dryRun) out("dry run: nothing was written or published");

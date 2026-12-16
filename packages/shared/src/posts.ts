@@ -551,7 +551,12 @@ export const POST_FAILURE_CODES = [
   "render",
   "video-spec",
   "music-license",
+  "ai-label",
+  "made-with-ai",
 ] as const;
+
+/** #375: the caption words every post with the AI voice carries (brand profile §10). */
+export const MADE_WITH_AI = "Made with AI";
 export type PostFailureCode = (typeof POST_FAILURE_CODES)[number];
 
 export interface PostFailure {
@@ -661,6 +666,23 @@ export function validateRecord(input: unknown, context: ValidateRecordContext): 
         fail("link", "YouTube has no link in the description (PST-05)", platform);
       } else if (entry.link !== buildUtmLink(platform, record.slug)) {
         fail("link", "link differs from the generated buildUtmLink value", platform);
+      }
+    }
+  }
+
+  // #375 (2026-12-16): a `video_spec` video is narrated by an AI voice, so the record is labeled:
+  // `ai_label: true` (platform AI labels, PST-15) and "Made with AI" in every ready caption (brand §10).
+  if (record.video_spec) {
+    if (!record.ai_label)
+      fail("ai-label", "a video_spec video has an AI voice: ai_label must be true");
+    for (const platform of POST_PLATFORMS) {
+      const entry = record.platforms[platform];
+      if (entry?.status === "ready" && !entry.caption.includes(MADE_WITH_AI)) {
+        fail(
+          "made-with-ai",
+          `caption must contain "${MADE_WITH_AI}" (AI voice, brand §10)`,
+          platform,
+        );
       }
     }
   }

@@ -27,6 +27,6 @@
     "target": 10
   },
   "music_license": "original:careeros_music:15",
-  "ai_label": false,
+  "ai_label": true,
   "platforms": {}
 }

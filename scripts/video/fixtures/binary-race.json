@@ -30,6 +30,6 @@
     "size": 1000000
   },
   "music_license": "original:careeros_music:12",
-  "ai_label": false,
+  "ai_label": true,
   "platforms": {}
 }
