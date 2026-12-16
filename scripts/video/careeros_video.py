@@ -560,8 +560,10 @@ def save_cover(img: Image.Image, path: str):
 
 
 def render_video(module_name: str, style: str, scenes: list[float], out_dir: str, stem: str,
-                 music_seed: Optional[int] = 1, jobs: int = 2, cover_t: Optional[float] = None) -> str:
+                 music_seed: Optional[int] = 1, jobs: int = 2, cover_t: Optional[float] = None,
+                 audio: Optional[str] = None) -> str:
     """Render one file per scene in parallel, then join them and add the music (or silence).
+    `audio` (a ready WAV, e.g. the narration mix of narrate.py) replaces the music.
     With `cover_t`, also write `<stem>.cover.jpg` (the frame at that time) first: a failed cover
     stops before any MP4, and a failed render removes the cover again."""
     os.makedirs(out_dir, exist_ok=True)
@@ -572,7 +574,7 @@ def render_video(module_name: str, style: str, scenes: list[float], out_dir: str
         mod = importlib.import_module(module_name)
         save_cover(mod.frame_fn(style)(cover_t), cover)
     try:
-        return _render_parts(module_name, style, scenes, out_dir, stem, music_seed, jobs)
+        return _render_parts(module_name, style, scenes, out_dir, stem, music_seed, jobs, audio)
     except BaseException:
         if cover_t is not None and os.path.exists(cover):
             os.remove(cover)  # no cover without its MP4
@@ -580,14 +582,13 @@ def render_video(module_name: str, style: str, scenes: list[float], out_dir: str
 
 
 def _render_parts(module_name: str, style: str, scenes: list[float], out_dir: str, stem: str,
-                  music_seed: Optional[int], jobs: int) -> str:
+                  music_seed: Optional[int], jobs: int, audio: Optional[str] = None) -> str:
     from multiprocessing import Pool
 
     parts = [os.path.join(out_dir, f"{style}-scene{k + 1}.mp4") for k in range(len(scenes) - 1)]
     with Pool(jobs) as pool:
         pool.starmap(_scene_job, [(module_name, style, scenes[k], scenes[k + 1], parts[k]) for k in range(len(parts))])
-    audio = None
-    if music_seed is not None:
+    if audio is None and music_seed is not None:
         import careeros_music
 
         audio = os.path.join(out_dir, f"{stem}-music.wav")

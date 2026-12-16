@@ -24,6 +24,20 @@ sys.path.insert(0, HERE)
 from video_spec import SpecError, load_record, validate_spec  # noqa: E402
 
 
+WIDE = [{"text": "Wide hook", "accent": True}]
+EXTREMES = [
+    {"template": "two_pointers", "hook": WIDE, "nums": [10, 20, 30, 40, 50, 60, 70, 99], "target": 100},
+    {"template": "two_pointers", "hook": WIDE, "nums": [0, 1, 2, 3, 4, 5, 6, 99], "target": 105},
+    {"template": "sliding_window", "hook": WIDE, "word": "abcdefghia"},
+    {"template": "keyword_sheet", "hook": WIDE,
+     "pairs": [{"keyword": "longest unique stretch", "pattern": "Dynamic programming"}] * 3},
+    {"template": "keyword_sheet", "hook": WIDE,
+     "pairs": [{"keyword": "number of ways to sum", "pattern": "Backtracking pass"}] * 6},
+    {"template": "binary_race", "hook": WIDE, "size": 1000},
+    {"template": "binary_race", "hook": WIDE, "size": 10_000_000},
+]
+
+
 def run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, os.path.join(HERE, "render.py"), *args], cwd=HERE, capture_output=True,
                           text=True, timeout=600)
@@ -146,18 +160,7 @@ class Cli(unittest.TestCase):
             self.assertIn("video_spec", r.stderr)
 
     def test_PST_38_the_extremes_of_each_template_fit_the_screen(self):
-        wide = [{"text": "Wide hook", "accent": True}]
-        specs = [
-            {"template": "two_pointers", "hook": wide, "nums": [10, 20, 30, 40, 50, 60, 70, 99], "target": 100},
-            {"template": "two_pointers", "hook": wide, "nums": [0, 1, 2, 3, 4, 5, 6, 99], "target": 105},
-            {"template": "sliding_window", "hook": wide, "word": "abcdefghia"},
-            {"template": "keyword_sheet", "hook": wide,
-             "pairs": [{"keyword": "longest unique stretch", "pattern": "Dynamic programming"}] * 3},
-            {"template": "keyword_sheet", "hook": wide,
-             "pairs": [{"keyword": "number of ways to sum", "pattern": "Backtracking pass"}] * 6},
-            {"template": "binary_race", "hook": wide, "size": 1000},
-            {"template": "binary_race", "hook": wide, "size": 10_000_000},
-        ]
+        specs = EXTREMES
         with tempfile.TemporaryDirectory() as tmp:
             for spec in specs:
                 with self.subTest(json.dumps(spec)[:90]):
@@ -173,7 +176,7 @@ class Cli(unittest.TestCase):
         runs = []
         for _ in range(2):
             with tempfile.TemporaryDirectory() as out:
-                r = run("render", "--record", p, "--out", out, "--no-music")
+                r = run("render", "--record", p, "--out", out, "--no-music", "--no-voice")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 mp4 = [f for f in os.listdir(out) if f.endswith(".mp4") and f.startswith("2030-01-04-")]
                 self.assertEqual(mp4, ["2030-01-04-million-or-twenty.mp4"])
@@ -189,6 +192,84 @@ class Cli(unittest.TestCase):
                 runs.append(np.frombuffer(raw, dtype=np.uint8).astype(int))
         self.assertEqual(runs[0].shape, runs[1].shape)
         self.assertLessEqual(np.abs(runs[0] - runs[1]).max(), 12)
+
+
+class Narration(unittest.TestCase):
+    """#375: narrated videos. These tests use a timing without the voice (narrate.fake_timing), so they need
+    no Kokoro model; the last one renders with the real voice when the model files are there."""
+
+    def _video(self, spec):
+        import narrate
+        from video_templates import build
+
+        built = build(validate_spec(spec))
+        return built, narrate.apply(built, narrate.fake_timing(built))
+
+    def test_PST_38_every_template_has_one_line_per_scene_and_ends_on_the_end_line(self):
+        import narrate
+
+        for p in RECORDS:
+            with self.subTest(os.path.basename(p)):
+                from video_templates import build
+
+                built = build(load_record(p)["video_spec"])
+                lines = narrate.lines_of(built)
+                self.assertEqual(len(lines), len(built.scenes) - 1)
+                self.assertEqual(lines[-1], narrate.END_LINE)
+                self.assertIsNotNone(lines[0], "the hook scene is spoken")
+
+    def test_PST_38_plan_fits_pst_09_length_and_keeps_scene_order(self):
+        import narrate
+
+        S = [0.0, 3.0, 10.0, 12.0]
+        N = narrate.plan(S, [1.0, None, 1.0])
+        self.assertAlmostEqual(N[-1], narrate.MIN_TOTAL, delta=0.05)  # short: stretched to the minimum
+        self.assertEqual(N, sorted(N))
+        with self.assertRaises(ValueError):
+            narrate.plan(S, [50.0, None, 1.0])
+        N = narrate.plan(S, [10.0, 8.0, 6.0])
+        self.assertAlmostEqual(narrate.warp(N[1], S, N), S[1], places=4)
+        self.assertAlmostEqual(narrate.warp((N[1] + N[2]) / 2, S, N), (S[1] + S[2]) / 2, places=4)
+
+    def test_PST_38_narrated_frames_fit_the_safe_box_and_captions_touch_nothing(self):
+        specs = [load_record(p)["video_spec"] for p in RECORDS] + EXTREMES
+        for spec in specs:
+            with self.subTest(json.dumps(spec)[:90]):
+                _built, video = self._video(spec)
+                self.assertTrue(20 <= video.scenes[-1] <= 45, video.scenes[-1])
+                n = round(video.scenes[-1] * 30)
+                for i in range(0, n, 6):
+                    video.frame_fn(i / 30)  # raises on the safe box or on a caption overlap
+
+    def test_PST_38_render_without_the_voice_model_exits_1_with_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as out:
+            env = {**os.environ, "CAREEROS_TTS_DIR": os.path.join(out, "none")}
+            r = subprocess.run([sys.executable, os.path.join(HERE, "render.py"), "render", "--record",
+                                os.path.join(FIX, "binary-race.json"), "--out", out], cwd=HERE, capture_output=True,
+                               text=True, timeout=600, env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("voice error", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertFalse(any(f.endswith(".mp4") or f.endswith(".wav") for f in os.listdir(out)))
+
+    def test_PST_38_frame_0_is_the_template_cover(self):
+        import numpy as np
+
+        built, video = self._video(load_record(RECORDS[0])["video_spec"])
+        a = np.asarray(built.frame_fn(0.0), dtype=int)
+        b = np.asarray(video.frame_fn(0.0), dtype=int)
+        self.assertEqual(np.abs(a - b).max(), 0)
+
+    @unittest.skipUnless(os.path.exists(os.path.join(os.environ.get("CAREEROS_TTS_DIR", os.path.join(HERE, ".cache", "tts")),
+                                                     "kokoro-v1.0.onnx")), "Kokoro model files not here")
+    def test_PST_38_render_with_the_voice_makes_one_mp4_with_speech(self):
+        with tempfile.TemporaryDirectory() as out:
+            r = run("render", "--record", os.path.join(FIX, "binary-race.json"), "--out", out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            mp4 = [f for f in os.listdir(out) if f.endswith(".mp4") and f.startswith("2030-01-04-")]
+            self.assertEqual(mp4, ["2030-01-04-million-or-twenty.mp4"])
+            self.assertTrue(os.path.exists(os.path.join(out, "2030-01-04-million-or-twenty.narration.json")))
+            self.assertFalse(any(f.endswith("-voice.wav") for f in os.listdir(out)))
 
 
 if __name__ == "__main__":

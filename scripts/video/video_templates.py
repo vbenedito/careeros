@@ -25,6 +25,13 @@ class Built:
     hook: list  # [[(text, accent)]] lines, as careeros_bold wants them
     hook_px: float
     times: list[float]  # default stills
+    lines: list = None  # narration: per scene (say, show) or None; the last one is set by narrate.py
+
+
+# Letter names for the voice (a single letter alone is often read as a word: "a", "I").
+LETTER = dict(zip("abcdefghijklmnopqrstuvwxyz", ["ay", "bee", "see", "dee", "ee", "ef", "jee", "aitch", "eye", "jay",
+                                                    "kay", "el", "em", "en", "oh", "pee", "cue", "ar", "ess", "tee",
+                                                    "you", "vee", "double you", "ex", "why", "zee"]))
 
 
 def _hook(spec) -> tuple[list, float]:
@@ -82,7 +89,7 @@ def build_two_pointers(spec) -> Built:
                 k = i
         return k
 
-    def frame(t: float, check: bool = True):
+    def frame(t: float, check: bool = True, overlay=None):
         fr = Frame(d.background(t), t)
         d.hook(fr, hook, hook_px, 330, S[1])
         walk_a = 1.0 if t < T_RULE else 1 - clamp01((t - T_RULE) / 0.3)
@@ -117,17 +124,32 @@ def build_two_pointers(spec) -> Built:
                     msg, col = "found it", d.OK
                 d.text(fr, msg, 490, 620, 56, 700, col, "mm", eq_a, use_mono=True, label="verdict")
                 if s == TARGET:
-                    d.badge(fr, True, 490, 1260, 90, eq_a, ease_out_back(clamp01((t - found_t - 0.45) / 0.35)))
+                    d.badge(fr, True, 490, 1210, 90, eq_a, ease_out_back(clamp01((t - found_t - 0.45) / 0.35)))
         d.caption(fr, [[("Too big?", False), ("R moves left.", True)], [("Too small?", False), ("L moves right.", True)]],
                   420, S[-3], S[-2], 76)
         a = d.window(t, S[-3] + 1.6, S[-2])
         d.text(fr, "O(1) extra space.", 80, 860, 72, 800, C["primary"], "lm", a, label="rule:1")
         d.end_card(fr, S[-2])
+        if overlay:
+            overlay(fr)  # narration captions (narrate.py), drawn last and checked against the boxes above
         if check:
             fr.check_safe()
         return fr.img
 
-    return Built(frame, S, hook, hook_px, _times(S))
+    lines = [(f"Find two numbers that add up to {TARGET}. No hash map.",) * 2]
+    for i, (l, r, s_) in enumerate(STEPS):
+        a, b_ = NUMS[l], NUMS[r]
+        lead = "One pointer at each end. " if i == 0 else ""
+        if s_ > TARGET:
+            tail = "Too big. Move the right one in." if i < 2 else "Too big."
+        elif s_ < TARGET:
+            tail = "Too small. Move the left one in." if i < 2 else "Too small."
+        else:
+            tail = "Found it."
+        lines.append((f"{lead}{a} plus {b_} is {s_}. {tail}",) * 2)
+    lines.append(("Too big, move the right one in. Too small, move the left one in. No extra memory.",) * 2)
+    lines.append(None)  # end card: narrate.END_LINE
+    return Built(frame, S, hook, hook_px, _times(S), lines)
 
 
 # ---------------------------------------------------------------- sliding_window (v16)
@@ -160,7 +182,7 @@ def build_sliding_window(spec) -> Built:
         p = ease_in_out(clamp01((t - S[1 + k]) / 0.35))
         return l0 + (l1 - l0) * p, r0 + (r1 - r0) * p
 
-    def frame(t: float, check: bool = True):
+    def frame(t: float, check: bool = True, overlay=None):
         fr = Frame(d.background(t), t)
         d.hook(fr, hook, hook_px, 300, S[1])
         if t < T_RULE + 0.3:
@@ -203,11 +225,23 @@ def build_sliding_window(spec) -> Built:
         a = d.window(t, S[-3] + 1.6, S[-2])
         d.text(fr, "One pass: O(n).", 80, 860, 72, 800, C["primary"], "lm", a, label="rule:1")
         d.end_card(fr, S[-2])
+        if overlay:
+            overlay(fr)  # narration captions (narrate.py), drawn last and checked against the boxes above
         if check:
             fr.check_safe()
         return fr.img
 
-    return Built(frame, S, hook, hook_px, _times(S))
+    lines = [("Find the longest run of letters with no repeat. One pass.",) * 2]
+    for i, (l, r, _best, _bs, jumped) in enumerate(STEPS):
+        ch = WORD[r]
+        if jumped:
+            lines.append((f"{LETTER[ch].capitalize()} repeats. Move the left edge.", f"{ch} repeats. Move the left edge."))
+        else:
+            lines.append((f"Add {LETTER[ch]}.", f"Add {ch}."))
+    lines.append((f"The longest run is {BEST} letters.",) * 2)
+    lines.append(("A repeat inside the window? Move the left edge. One pass.",) * 2)
+    lines.append(None)
+    return Built(frame, S, hook, hook_px, _times(S), lines)
 
 
 # ---------------------------------------------------------------- keyword_sheet (v14)
@@ -244,6 +278,7 @@ def build_keyword_sheet(spec) -> Built:
             big.append((lines, b.fit_size(lines, 120, min_px=80)))
         except AssertionError as e:
             raise SpecError(f"video_spec.pairs.{i}.pattern: {e}") from e
+    PITCH = min(140, (1280 - 540) // n)  # rows end above the caption band (narrate.CAP_Y)
     sheet = []  # per pair: (keyword size, pattern size) on the sheet, shrunk together to fit one row
     avail = 872 - 108 - 28
     for i, (q, pat) in enumerate(PAIRS):
@@ -283,13 +318,13 @@ def build_keyword_sheet(spec) -> Built:
         d.text(fr, "one screen.", 80, 420, 76, 800, C["primary"], "lm", a, label="s:2")
         for i, (quote, pat) in enumerate(PAIRS):
             ai = a * clamp01((t - S[-3] - 0.1 * i) / 0.25)
-            y = 540 + i * 140
-            d.rrect(fr, (80, y, 900, y + 118), fill=C["card"], outline=C["border"], width=3, radius=22, alpha=ai)
-            d.text(fr, quote.strip('"'), 108, y + 59, sheet[i][0], 700, C["fg"], "lm", ai, use_mono=True,
+            y = 540 + i * PITCH
+            d.rrect(fr, (80, y, 900, y + PITCH - 22), fill=C["card"], outline=C["border"], width=3, radius=22, alpha=ai)
+            d.text(fr, quote.strip('"'), 108, y + (PITCH - 22) / 2, sheet[i][0], 700, C["fg"], "lm", ai, use_mono=True,
                    label=f"s:q{i}")
-            d.text(fr, pat, 872, y + 59, sheet[i][1], 800, C["primary"], "rm", ai, label=f"s:p{i}")
+            d.text(fr, pat, 872, y + (PITCH - 22) / 2, sheet[i][1], 800, C["primary"], "rm", ai, label=f"s:p{i}")
 
-    def frame(t: float, check: bool = True):
+    def frame(t: float, check: bool = True, overlay=None):
         fr = Frame(d.background(t), t)
         d.hook(fr, hook, hook_px, 330, S[1])
         if t < S[1]:  # cover subject: the first keyword already on screen
@@ -301,11 +336,18 @@ def build_keyword_sheet(spec) -> Built:
             beat(fr, i)
         sheet_screen(fr)
         d.end_card(fr, S[-2])
+        if overlay:
+            overlay(fr)  # narration captions (narrate.py), drawn last and checked against the boxes above
         if check:
             fr.check_safe()
         return fr.img
 
-    return Built(frame, S, hook, hook_px, _times(S))
+    lines = [(f"{NUMBER_WORDS[n].capitalize()} words that give the pattern away.",) * 2]
+    for i, (q, pat) in enumerate(PAIRS):
+        lines.append((f"If it says {q.strip(chr(34))}, think {pat}.",) * 2)
+    lines.append((f"All {NUMBER_WORDS[n]} on one screen. Save it.",) * 2)
+    lines.append(None)
+    return Built(frame, S, hook, hook_px, _times(S), lines)
 
 
 # ---------------------------------------------------------------- binary_race (v12)
@@ -391,18 +433,18 @@ def build_binary_race(spec) -> Built:
                                                              ("found", STEPS)]
             for j, (s, i) in enumerate(rows):
                 aj = a * clamp01((t - S[3] - 1.6 - j * 0.25) / 0.25)
-                y = 720 + j * 84
+                y = 720 + j * 80
                 d.text(fr, s, 120, y, 60, 800, d.OK if i == STEPS else C["fg"], "lm", aj, use_mono=True,
                        label=f"rule:{j}")
                 if i is not None:
                     lab = "start" if i == 0 else f"after check {i}"
                     d.text(fr, lab, 860, y, 44, 600, C["muted"], "rm", aj, use_mono=True, label=f"rule:s{j}")
-            d.text(fr, "Each check cuts it in half.", 80, 1350, 52, 700, C["primary"], "lm",
+            d.text(fr, "Each check cuts it in half.", 80, 1270, 52, 700, C["primary"], "lm",
                    a * clamp01((t - S[3] - 3.2) / 0.3), label="rule:half")
 
     sub2 = f"sorted list of {N:,}."
 
-    def frame(t: float, check: bool = True):
+    def frame(t: float, check: bool = True, overlay=None):
         fr = Frame(d.background(t), t)
         d.hook(fr, hook, hook_px, 330, S[1])
         if t < S[1]:
@@ -413,11 +455,18 @@ def build_binary_race(spec) -> Built:
         result(fr)
         rule(fr)
         d.end_card(fr, S[4])
+        if overlay:
+            overlay(fr)  # narration captions (narrate.py), drawn last and checked against the boxes above
         if check:
             fr.check_safe()
         return fr.img
 
-    return Built(frame, S, hook, hook_px, _times(S))
+    lines = [(f"Find one number in a sorted list of {N:,}.",) * 2,
+             (f"A loop may check all {N:,}. Binary search cuts the list in half each time.",) * 2,
+             (f"{STEPS} checks at most. Not {N:,}.",) * 2,
+             ("Sorted input? Think binary search.",) * 2,
+             None]
+    return Built(frame, S, hook, hook_px, _times(S), lines)
 
 
 BUILDERS = {

@@ -70,6 +70,21 @@ python3 -m unittest -v test_render                                              
 
 The fixtures to copy from are in [`fixtures/`](fixtures/): one record per template.
 
+## Narration (#375)
+
+`render.py render` narrates every `video_spec` video (product owner, 2026-12-16, after the pilot #373). Each template gives one spoken line per scene, built from the spec data like its steps (`Built.lines` in `video_templates.py`); the last scene always says the end line of `narrate.py`. [`narrate.py`](narrate.py) speaks each line with the free voice of [`careeros_voice.py`](careeros_voice.py) (Kokoro-82M, Apache 2.0), makes each scene as long as its line (at least 55 % of the template time, PST-09 length 20 to 45 s) and time-warps the template's animation of that scene to fit. Captions show the line a few words at a time, the spoken word in `primary`, in a band at the bottom of the safe box; a caption that touches anything readable fails the render. The music bed stays under the voice (-24 dB, ducked). `--no-voice` renders a template as before #375.
+
+`render` also writes `<stem>.narration.json` (scene times and estimated word times); `check` and `stills` take it with `--timing` to look at the narrated frames without the voice. A post with this voice has `ai_label: true` and "Made with AI" in its captions (brand profile §10, #375).
+
+The voice needs `pip install kokoro-onnx==0.6.1 soundfile==0.14.0` and the two model files of the kokoro-onnx GitHub release [`model-files-v1.0`](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0), in `scripts/video/.cache/tts/` or the folder in `CAREEROS_TTS_DIR`:
+
+| File | SHA-256 |
+|---|---|
+| `kokoro-v1.0.onnx` | `7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5` |
+| `voices-v1.0.bin` | `bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d` |
+
+The tests (`python3 -m unittest -v test_render`) need no model: they use a timing without the voice (`narrate.fake_timing`); one test renders with the voice when the files are there.
+
 ## Setup (once)
 
 - Python 3.11 or later, ffmpeg, `rsvg-convert` (librsvg, for the logo SVG).
