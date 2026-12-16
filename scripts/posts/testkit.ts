@@ -261,8 +261,15 @@ export class FakeInstagram implements InstagramApi {
   count(name: string): number {
     return this.calls.filter((c) => c === name).length;
   }
-  async createReelContainer(input: { videoUrl: string; caption: string }): Promise<string> {
+  /** The `aiGenerated` flag of every container created (#375). */
+  aiFlags: (boolean | undefined)[] = [];
+  async createReelContainer(input: {
+    videoUrl: string;
+    caption: string;
+    aiGenerated?: boolean;
+  }): Promise<string> {
     this.calls.push("create");
+    this.aiFlags.push(input.aiGenerated);
     if (input.videoUrl !== SECRETS.signedUrl) throw new Error("unexpected url");
     if (this.createFails) throw this.createFails;
     const id = `container-${++this.#n}`;
@@ -377,12 +384,15 @@ export class FakeTiktok implements TiktokApi {
     this.#maybeFail("creator");
     return this.creator;
   }
+  /** The `aiGenerated` flag of every init (#375). */
+  aiFlags: (boolean | undefined)[] = [];
   async initPost(
     token: string,
-    input: { title: string; size: number },
+    input: { title: string; size: number; aiGenerated?: boolean },
   ): Promise<{ publishId: string; uploadUrl: string }> {
     this.onInit?.();
     this.calls.push("init");
+    this.aiFlags.push(input.aiGenerated);
     if (token !== SECRETS.ttAccess) throw new Error("bad token");
     this.initTitles.push(input.title);
     this.#maybeFail("init");

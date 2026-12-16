@@ -103,6 +103,8 @@ export interface DailyDeps {
   secrets: DailySecrets;
   dryRun: boolean;
   out: Out;
+  /** PST-15, #375: platforms whose AI label the pipeline sets (default `AI_LABEL_PLATFORMS`). */
+  aiLabelPlatforms?: readonly PostPlatform[];
   /**
    * True for the pass inside a scheduler run (PST-11): the caller already ran the always-on
    * reconcile steps (cancelled runs, missing reminders), only steps not marked today run, and
@@ -531,7 +533,7 @@ async function missedSlots(
     let errored = false;
     for (const platform of AUTOMATIC_PLATFORMS) {
       if (!record.platforms[platform]) continue;
-      if (isReminderPlatform(record, platform)) continue;
+      if (isReminderPlatform(record, platform, d.aiLabelPlatforms)) continue;
       const status = effectiveStatus(record, state, platform);
       if (status !== "ready" && status !== "queued") continue;
       const cur: StateEntry | null = state.platforms[platform] ?? null;

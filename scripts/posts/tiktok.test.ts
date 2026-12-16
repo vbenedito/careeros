@@ -179,9 +179,18 @@ describe("PST-16 the endpoints", () => {
         disable_stitch: false,
         brand_content_toggle: false,
         brand_organic_toggle: false,
+        is_aigc: false,
       },
       source_info: { source: "FILE_UPLOAD", video_size: 8, chunk_size: 8, total_chunk_count: 1 },
     });
+  });
+
+  it("PST-15 #375 init of an AI-generated video sends post_info.is_aigc true", async () => {
+    const { client, calls } = make(
+      ok({ publish_id: "v_pub_9", upload_url: "https://upload.example.test/x?sig=S" }),
+    );
+    await client.initPost(ACCESS, { title: "t", size: 8, aiGenerated: true });
+    expect(JSON.parse(String(calls[0]?.init.body)).post_info.is_aigc).toBe(true);
   });
 
   it("PST-16 init reports the API error code (private account) with the HTTP status, never the message", async () => {

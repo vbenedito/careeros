@@ -3,11 +3,17 @@ import {
   cronLines,
   POST_DAYS,
   POST_TIMEZONE,
+  type PostPlatform,
   type PostRecord,
 } from "../../packages/shared/src/posts.ts";
 import type { WorkflowRun } from "./github.ts";
 import { ApiError } from "./mask.ts";
-import { runScheduler, type SchedulerDeps, type SchedulerReport } from "./scheduler.ts";
+import {
+  parseAiLabelPlatforms,
+  runScheduler,
+  type SchedulerDeps,
+  type SchedulerReport,
+} from "./scheduler.ts";
 import { MemoryStateStore, StatePushError } from "./state.ts";
 import {
   at,
@@ -30,6 +36,8 @@ let ig: FakeInstagram;
 let yt: FakeYoutube;
 let tt: FakeTiktok;
 let log: string[];
+/** PST-15: AI-label platforms for the tests of the reminder fallback (POSTS_AI_LABEL_PLATFORMS). */
+let labelApi: PostPlatform[] | null = null;
 
 beforeEach(() => {
   gh = new FakeGitHub();
@@ -38,6 +46,7 @@ beforeEach(() => {
   yt = new FakeYoutube();
   tt = new FakeTiktok();
   log = [];
+  labelApi = null;
 });
 
 const run = (
@@ -59,6 +68,7 @@ const run = (
     approverLogin: "github-actions[bot]",
     dryRun: false,
     out: (line) => log.push(line),
+    ...(labelApi ? { aiLabelPlatforms: labelApi } : {}),
     ...over,
   });
 
@@ -349,7 +359,31 @@ describe("PST-36 hold", () => {
   });
 });
 
+describe("PST-15 #375 AI labels set by the APIs", () => {
+  it("PST-15 #375 ai_label true posts Instagram automatically with the AI info label", async () => {
+    await run(5, {}, makeRecord({ ai_label: true }));
+    expect(ig.count("create")).toBe(1);
+    expect(ig.aiFlags).toEqual([true]);
+  });
+
+  it("PST-15 #375 ai_label false sends no AI flag", async () => {
+    await run(5, {}, makeRecord());
+    expect(ig.aiFlags).toEqual([false]);
+  });
+
+  it("PST-15 #375 POSTS_AI_LABEL_PLATFORMS: unset is all three, a list narrows it, unknown names fail", () => {
+    expect(parseAiLabelPlatforms(undefined)).toEqual(["youtube", "instagram", "tiktok"]);
+    expect(parseAiLabelPlatforms(" ")).toEqual(["youtube", "instagram", "tiktok"]);
+    expect(parseAiLabelPlatforms("youtube, tiktok")).toEqual(["youtube", "tiktok"]);
+    expect(() => parseAiLabelPlatforms("youtube,linkedin")).toThrow(/unknown platform linkedin/);
+  });
+});
+
 describe("PST-15 AI label guard", () => {
+  // The reminder fallback: Instagram and TikTok without their API AI labels (#375).
+  beforeEach(() => {
+    labelApi = ["youtube"];
+  });
   it("PST-15 ai_label true opens a reminder for Instagram with the label step first and does not publish it", async () => {
     await run(5, {}, makeRecord({ ai_label: true }));
     expect(ig.calls).toEqual([]);
@@ -707,6 +741,10 @@ const reminderTitles = (): string[] =>
     .sort();
 
 describe("PST-11 every run reconciles (acceptance 10)", () => {
+  // The reminder fallback: Instagram and TikTok without their API AI labels (#375).
+  beforeEach(() => {
+    labelApi = ["youtube"];
+  });
   it("PST-11 acceptance 10: after a cancelled merge-reminder run and a cancelled daily run, the next run opens the reminders, does the daily steps once and one alert per cancelled run; a second run changes nothing", async () => {
     gh.workflowRuns.set("posts-auto-merge.yml", [cancelled(31)]);
     gh.workflowRuns.set("posts-daily.yml", [cancelled(32)]);
@@ -801,6 +839,10 @@ describe("PST-11 every run reconciles (acceptance 10)", () => {
 });
 
 describe("PST-15 and PST-12 ai_label on a missed slot", () => {
+  // The reminder fallback: Instagram and TikTok without their API AI labels (#375).
+  beforeEach(() => {
+    labelApi = ["youtube"];
+  });
   it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, keeps the status and never repeats", async () => {
     const record = igOnly({ ai_label: true });
     await run(120, {}, record);
@@ -838,6 +880,10 @@ describe("PST-15 and PST-12 ai_label on a missed slot", () => {
 });
 
 describe("PST-17 PST-10 reminders are checked and ensured once per run", () => {
+  // The reminder fallback: Instagram and TikTok without their API AI labels (#375).
+  beforeEach(() => {
+    labelApi = ["youtube"];
+  });
   it("PST-17 a due ai_label run searches for each reminder once (the reconcile ensured it, the due path does not)", async () => {
     let searches = 0;
     const find = gh.findIssueByTitle.bind(gh);

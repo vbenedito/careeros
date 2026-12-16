@@ -440,9 +440,17 @@ describe("PST-38 video_spec", () => {
     (name) => name.endsWith(".json") && name !== "invalid-specs.json",
   );
   type Rec = ReturnType<typeof valid> & { video_spec?: unknown; render?: string };
+  /** A narrated record (#375): AI label on and "Made with AI" in the ready captions. */
+  const labeled = () => {
+    const r = valid();
+    r.ai_label = true;
+    r.platforms.instagram.caption = "c Made with AI";
+    r.platforms.youtube.caption = "c Made with AI";
+    return r;
+  };
   const withSpec = (spec: unknown, extra: Record<string, unknown> = {}): Rec =>
     ({
-      ...valid(),
+      ...labeled(),
       music_license: "original:careeros_music:7",
       video_spec: spec,
       ...extra,
@@ -536,6 +544,21 @@ describe("PST-38 video_spec", () => {
       '{"template":"binary_race","hook":[{"text":"Hook","accent":true}],"size":1000.0}',
     );
     expect(VideoSpecSchema.safeParse(parsed).success).toBe(true);
+  });
+
+  it("PST-38 #375 a narrated video_spec record needs ai_label and Made with AI in ready captions", () => {
+    const spec = (readJson("binary-race.json") as { video_spec: unknown }).video_spec;
+    expect(codes(withSpec(spec))).toEqual([]);
+    expect(codes(withSpec(spec, { ai_label: false }))).toEqual(["ai-label"]);
+    const plain = valid();
+    const rec = withSpec(spec, { platforms: plain.platforms });
+    // instagram and youtube are ready with caption "c"; linkedin is a draft, so it is not checked
+    expect(validateRecord(rec, context()).map((f) => [f.code, f.platform])).toEqual([
+      ["made-with-ai", "instagram"],
+      ["made-with-ai", "youtube"],
+    ]);
+    // a record without video_spec (a render script or an uploaded asset) is not narrated
+    expect(codes(valid())).toEqual([]);
   });
 
   it("PST-38 is strict: an unknown key inside the spec or a field of another template fails", () => {

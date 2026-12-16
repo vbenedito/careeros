@@ -11,7 +11,12 @@ export const GRAPH_VERSION = "v23.0";
 export type ContainerStatus = "IN_PROGRESS" | "FINISHED" | "PUBLISHED" | "ERROR" | "EXPIRED";
 
 export interface InstagramApi {
-  createReelContainer(input: { videoUrl: string; caption: string }): Promise<string>;
+  /** `aiGenerated` sets `is_ai_generated` (the "AI info" label, #375, PST-15). */
+  createReelContainer(input: {
+    videoUrl: string;
+    caption: string;
+    aiGenerated?: boolean;
+  }): Promise<string>;
   containerStatus(containerId: string): Promise<ContainerStatus>;
   /** Polls until `FINISHED`/`PUBLISHED`; throws `ContainerFailedError` on ERROR or EXPIRED. */
   waitUntilReady(containerId: string): Promise<ContainerStatus>;
@@ -98,12 +103,17 @@ export class InstagramClient implements InstagramApi {
     return body.id;
   }
 
-  async createReelContainer(input: { videoUrl: string; caption: string }): Promise<string> {
+  async createReelContainer(input: {
+    videoUrl: string;
+    caption: string;
+    aiGenerated?: boolean;
+  }): Promise<string> {
     const body = await this.#call("POST", `${this.#o.userId}/media`, {
       media_type: "REELS",
       video_url: input.videoUrl,
       caption: input.caption,
       share_to_feed: "true",
+      ...(input.aiGenerated ? { is_ai_generated: "true" } : {}),
     });
     return this.#idOf(body);
   }

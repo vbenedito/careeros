@@ -30,6 +30,6 @@
     "word": "abcabcbb"
   },
   "music_license": "original:careeros_music:16",
-  "ai_label": false,
+  "ai_label": true,
   "platforms": {}
 }

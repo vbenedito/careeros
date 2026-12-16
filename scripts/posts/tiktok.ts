@@ -54,7 +54,7 @@ export interface TiktokApi {
   /** Init of a FILE_UPLOAD private post; the caller masks `uploadUrl`. */
   initPost(
     token: string,
-    input: { title: string; size: number },
+    input: { title: string; size: number; aiGenerated?: boolean },
   ): Promise<{ publishId: string; uploadUrl: string }>;
   /** Sends every chunk to the upload URL. */
   upload(uploadUrl: string, bytes: Uint8Array): Promise<void>;
@@ -252,7 +252,7 @@ export class TiktokClient implements TiktokApi {
 
   async initPost(
     token: string,
-    input: { title: string; size: number },
+    input: { title: string; size: number; aiGenerated?: boolean },
   ): Promise<{ publishId: string; uploadUrl: string }> {
     const plan = planChunks(input.size);
     const { data } = await this.#call("/v2/post/publish/video/init/", token, {
@@ -264,6 +264,7 @@ export class TiktokClient implements TiktokApi {
         disable_stitch: false,
         brand_content_toggle: false,
         brand_organic_toggle: false,
+        is_aigc: input.aiGenerated === true, // the "AI-generated" label (#375, PST-15)
       },
       source_info: {
         source: "FILE_UPLOAD",

@@ -3,6 +3,7 @@ import {
   cronLines,
   POST_DAYS,
   POST_TIMEZONE,
+  type PostPlatform,
   type PostRecord,
 } from "../../packages/shared/src/posts.ts";
 import { type DailyDeps, type DailyReport, extractCronLines, runDaily } from "./daily.ts";
@@ -93,6 +94,8 @@ let yt: FakeYoutube;
 let tt: FakeTiktok;
 let net: StubNet;
 let log: string[];
+/** PST-15: AI-label platforms for the tests of the reminder fallback (POSTS_AI_LABEL_PLATFORMS). */
+let labelApi: PostPlatform[] | null = null;
 
 beforeEach(() => {
   gh = new FakeGitHub();
@@ -102,6 +105,7 @@ beforeEach(() => {
   tt = new FakeTiktok();
   net = new StubNet();
   log = [];
+  labelApi = null;
 });
 
 const goodWorkflow = (now = NOW): string =>
@@ -137,6 +141,7 @@ const run = (
     },
     dryRun: false,
     out: (line) => log.push(line),
+    ...(labelApi ? { aiLabelPlatforms: labelApi } : {}),
     ...over,
   });
 
@@ -689,6 +694,10 @@ describe("PST-11 and PST-23 the once-a-day marker", () => {
 });
 
 describe("PST-15 and PST-12 ai_label in the daily job", () => {
+  // The reminder fallback: Instagram and TikTok without their API AI labels (#375).
+  beforeEach(() => {
+    labelApi = ["youtube"];
+  });
   it("PST-15 PST-12 a missed ai_label slot ensures one reminder per platform, writes no state, and a second run of the same day writes nothing", async () => {
     const record = igOnly({ ai_label: true });
     await run({}, record);
