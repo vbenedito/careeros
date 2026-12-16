@@ -65,34 +65,48 @@ def _weight(w: str) -> tuple[float, float]:
     return syll + 0.15 * len(core), pause
 
 
-def build(beats: list[Beat], lead: float = 0.0) -> tuple[np.ndarray, list[Beat]]:
-    """Synthesize every beat, place them one after another and estimate word times.
-    Returns the mono voice track at 48 kHz and the beats with times filled in."""
+def word_times(show: str, dur: float, t0: float = 0.0) -> list[Word]:
+    """Estimated word times of `show` spoken over `dur` seconds from `t0` (by length and pauses)."""
+    words = show.split()
+    ws = [_weight(w) for w in words]
+    total = sum(a + p for a, p in ws) - ws[-1][1]
+    span = dur - 0.09
+    pos = t0 + 0.03
+    out = []
+    for i, (w, (a, p)) in enumerate(zip(words, ws)):
+        d0 = span * a / total
+        out.append(Word(w, pos, pos + d0))
+        pos += d0 + (span * p / total if i < len(words) - 1 else 0)
+    return out
+
+
+def synth(says: list[str]) -> list[np.ndarray]:
+    """One trimmed mono clip at 48 kHz per line (speech start to speech end, small margins)."""
     from scipy.signal import resample_poly
 
     k = _tts()
+    out = []
+    for say in says:
+        x, sr = k.create(say, voice=VOICE, speed=SPEED, lang="en-us")
+        x = resample_poly(np.asarray(x, np.float64), SR_OUT, sr).astype(np.float32)
+        s0, s1 = _speech_span(x, SR_OUT)
+        out.append(x[max(0, int((s0 - 0.03) * SR_OUT)): int((s1 + 0.06) * SR_OUT)])
+    return out
+
+
+def build(beats: list[Beat], lead: float = 0.0) -> tuple[np.ndarray, list[Beat]]:
+    """Synthesize every beat, place them one after another and estimate word times.
+    Returns the mono voice track at 48 kHz and the beats with times filled in."""
+    clips = synth([b.say for b in beats])
     chunks, t = [], lead
     if lead > 0:
         chunks.append(np.zeros(int(lead * SR_OUT), np.float32))
-    for b in beats:
+    for b, x in zip(beats, clips):
         if not b.show:
             b.show = b.say
-        x, sr = k.create(b.say, voice=VOICE, speed=SPEED, lang="en-us")
-        x = resample_poly(np.asarray(x, np.float64), SR_OUT, sr).astype(np.float32)
-        s0, s1 = _speech_span(x, SR_OUT)
-        x = x[max(0, int((s0 - 0.03) * SR_OUT)): int((s1 + 0.06) * SR_OUT)]
         dur = len(x) / SR_OUT
         b.t0, b.t1 = t, t + dur
-        words = b.show.split()
-        ws = [_weight(w) for w in words]
-        total = sum(a + p for a, p in ws) - ws[-1][1]
-        span = dur - 0.09
-        pos = t + 0.03
-        b.words = []
-        for i, (w, (a, p)) in enumerate(zip(words, ws)):
-            d0 = span * a / total
-            b.words.append(Word(w, pos, pos + d0))
-            pos += d0 + (span * p / total if i < len(words) - 1 else 0)
+        b.words = word_times(b.show, dur, t)
         chunks.append(x)
         chunks.append(np.zeros(int(GAP * SR_OUT), np.float32))
         t = b.t1 + GAP

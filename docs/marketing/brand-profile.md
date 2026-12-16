@@ -2,6 +2,8 @@
 
 Type: living · Owner: product owner · Last reviewed: 2026-11-18
 
+Amended 2026-12-16 (#375): section 9, videos are narrated by a free AI voice (D13 test passed, #373).
+
 Amended 2026-11-22 (#258): coding-problems wording after extension 0.3.1 (live in the Chrome Web Store). Changed: sections 3, 6, 10 and 11 (11 is now "Live in v1").
 
 This is the first marketing document (issue #185, step 1 of the marketing process in [v1 discovery](../../specs/v1/00-discovery.md) D18). Every later marketing document and every post reads it first: persona (#186), voice (#187), platform study (#188), content pillars (#189), video formats (#190), goals and calendar (#191).
@@ -91,7 +93,7 @@ The full voice comes in #187. Until then:
 
 - A faceless **CareerOS brand account**; no personal face (D8).
 - English only (D10).
-- Videos start as **text on screen + music**, no voice. An AI voice may be tested later (D13).
+- Videos start as **text on screen + music**, no voice. An AI voice may be tested later (D13). *(2026-12-16, product owner, #373, #375: the test passed. Videos are narrated by a free AI voice in English, with word-by-word captions and the music under the voice. Every such post is labeled (section 10).)*
 - **Free tools only** at the start. Fewer posts, good quality, measured (D14).
 - Platforms are chosen by the platform study (D9, #188).
 - Every social link carries `utm_*` parameters; no GA4 (D25).
