@@ -130,7 +130,7 @@ def draw_captions(fr: Frame, t: float, caps):
         return
 
 
-def fake_timing(built, sec_per_char: float = 0.062) -> dict:
+def fake_timing(built, sec_per_char: float = 0.075) -> dict:
     """Timing without the voice (tests, CI): each line lasts about as long as Kokoro speaks it."""
     import careeros_voice as vo
 

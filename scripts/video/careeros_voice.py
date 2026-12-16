@@ -39,11 +39,21 @@ class Beat:
     words: list[Word] = field(default_factory=list)
 
 
-def _tts():
-    from kokoro_onnx import Kokoro
+class VoiceUnavailable(RuntimeError):
+    """The TTS package or its model files are missing (render.py prints this and exits 1)."""
 
+
+def _tts():
     d = os.environ.get("CAREEROS_TTS_DIR", os.path.join(os.path.dirname(__file__), ".cache", "tts"))
-    return Kokoro(os.path.join(d, "kokoro-v1.0.onnx"), os.path.join(d, "voices-v1.0.bin"))
+    files = [os.path.join(d, "kokoro-v1.0.onnx"), os.path.join(d, "voices-v1.0.bin")]
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        raise VoiceUnavailable(f"voice model files not found: {', '.join(missing)} (see scripts/video/README.md)")
+    try:
+        from kokoro_onnx import Kokoro
+    except ImportError as e:
+        raise VoiceUnavailable("kokoro-onnx is not installed (pip install kokoro-onnx soundfile)") from e
+    return Kokoro(*files)
 
 
 def _speech_span(x: np.ndarray, sr: int) -> tuple[float, float]:

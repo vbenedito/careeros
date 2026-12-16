@@ -104,15 +104,23 @@ def main(argv=None) -> int:
                 os.makedirs(a.out, exist_ok=True)
                 timing = os.path.join(a.out, f"{rec['stem']}.narration.json")
                 wav = os.path.join(a.out, f"{rec['stem']}-voice.wav")
+                import careeros_voice
+
                 try:
-                    narrate.make(built, timing, wav, seed)
-                except ValueError as e:  # too long for PST-09
-                    raise SpecError(f"video_spec: {e}") from e
-                os.environ[ENV_TIMING] = timing
-                video = _video(path)
-                print(cv.render_video("render", STYLE, video.scenes, a.out, rec["stem"], seed, a.jobs, cover_t=0.0,
-                                      audio=wav))
-                os.remove(wav)
+                    try:
+                        narrate.make(built, timing, wav, seed)
+                    except ValueError as e:  # too long for PST-09
+                        raise SpecError(f"video_spec: {e}") from e
+                    except careeros_voice.VoiceUnavailable as e:
+                        print(f"voice error: {e}", file=sys.stderr)
+                        return 1
+                    os.environ[ENV_TIMING] = timing
+                    video = _video(path)
+                    print(cv.render_video("render", STYLE, video.scenes, a.out, rec["stem"], seed, a.jobs,
+                                          cover_t=0.0, audio=wav))
+                finally:
+                    if os.path.exists(wav):
+                        os.remove(wav)
     except SpecError as e:
         print(f"video_spec error: {e}", file=sys.stderr)
         return 1

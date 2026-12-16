@@ -241,6 +241,17 @@ class Narration(unittest.TestCase):
                 for i in range(0, n, 6):
                     video.frame_fn(i / 30)  # raises on the safe box or on a caption overlap
 
+    def test_PST_38_render_without_the_voice_model_exits_1_with_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as out:
+            env = {**os.environ, "CAREEROS_TTS_DIR": os.path.join(out, "none")}
+            r = subprocess.run([sys.executable, os.path.join(HERE, "render.py"), "render", "--record",
+                                os.path.join(FIX, "binary-race.json"), "--out", out], cwd=HERE, capture_output=True,
+                               text=True, timeout=600, env=env)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("voice error", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertFalse(any(f.endswith(".mp4") or f.endswith(".wav") for f in os.listdir(out)))
+
     def test_PST_38_frame_0_is_the_template_cover(self):
         import numpy as np
 
