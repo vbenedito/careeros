@@ -159,6 +159,7 @@ describe("PST-14 Instagram client", () => {
       caption: "hi",
       share_to_feed: "true",
     });
+    expect(body.has("is_ai_generated")).toBe(false); // no AI flag unless the record sets it
   });
   it("PST-15 #375 an AI-generated container sends is_ai_generated=true (the AI info label)", async () => {
     const { ig, calls } = make([json({ id: "c1" })]);
