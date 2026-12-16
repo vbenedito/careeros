@@ -38,19 +38,6 @@ class Beat:
     t1: float = 0.0
     words: list[Word] = field(default_factory=list)
 
-    def word_t(self, i: int) -> float:
-        return self.words[min(i, len(self.words) - 1)].t0
-
-    def find(self, token: str, nth: int = 0) -> float:
-        """Start time of the nth word that starts with `token` (case-insensitive)."""
-        k = 0
-        for w in self.words:
-            if re.sub(r"[^a-z0-9]", "", w.text.lower()).startswith(token.lower()):
-                if k == nth:
-                    return w.t0
-                k += 1
-        raise KeyError(f"{token!r} not in {self.show!r}")
-
 
 def _tts():
     from kokoro_onnx import Kokoro
@@ -70,7 +57,7 @@ def _speech_span(x: np.ndarray, sr: int) -> tuple[float, float]:
     return on[0] * hop / sr, (on[-1] + 1) * hop / sr
 
 
-def _weight(w: str) -> float:
+def _weight(w: str) -> tuple[float, float]:
     core = re.sub(r"[^A-Za-z0-9]", "", w)
     digits = sum(c.isdigit() for c in core)
     syll = max(1, len(re.findall(r"[aeiouy]+", core.lower()))) + digits * 1.5
@@ -128,8 +115,8 @@ def mix(voice: np.ndarray, music: np.ndarray | None, music_db: float = -24.0) ->
         env = np.abs(v)
         n = len(env) // hop + 1
         env = np.pad(env, (0, n * hop - len(env))).reshape(n, hop).max(axis=1)
-        duck = np.repeat(np.where(env > 0.05, 0.5, 1.0), hop)[: len(out)]
-        duck = np.convolve(duck, np.ones(hop * 5) / (hop * 5), mode="same")
+        g = np.convolve(np.where(env > 0.05, 0.5, 1.0), np.ones(5) / 5, mode="same")  # 100 ms smoothing per hop
+        duck = np.interp(np.arange(len(out)), np.arange(n) * hop + hop / 2, g)
         m = m / (np.abs(m).max() + 1e-9) * (10 ** (music_db / 20)) * duck[:, None]
         out = out + m
     return (out / (np.abs(out).max() + 1e-9) * 0.89).astype(np.float32)

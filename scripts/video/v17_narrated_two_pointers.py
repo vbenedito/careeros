@@ -53,14 +53,14 @@ def script() -> list[dict]:
     for i, (l, r, s) in enumerate(STEPS):
         a, b = NUMS[l], NUMS[r]
         if s > TARGET:
-            tail = "Too big. Move right in." if i < 2 else "Too big."
+            tail = "Too big. Move the right one in." if i < 2 else "Too big."
         elif s < TARGET:
-            tail = "Too small. Move left in." if i < 2 else "Too small."
+            tail = "Too small. Move the left one in." if i < 2 else "Too small."
         else:
             tail = "Found it."
         show = f"{a} plus {b} is {s}. {tail}"
         beats.append({"say": f"{WORD[a]} plus {WORD[b]} is {WORD[s]}. {tail}", "show": show, "kind": "step", "i": i})
-    beats.append({"say": "Too big, move right. Too small, move left. No extra memory.", "kind": "rule"})
+    beats.append({"say": "Too big, move the right one in. Too small, move the left one in. No extra memory.", "kind": "rule"})
     beats.append({"say": "Career O S counts your LeetCode time. Free Chrome extension.",
                   "show": "CareerOS counts your LeetCode time. Free Chrome extension.", "kind": "end"})
     return beats
@@ -74,6 +74,12 @@ CAP_PX = 74
 
 
 # ---------------------------------------------------------------- timing
+def script_hash() -> str:
+    import hashlib
+
+    return hashlib.sha256(json.dumps(script(), sort_keys=True).encode()).hexdigest()[:16]
+
+
 def timing_path(out_dir: str) -> str:
     return os.path.join(out_dir, f"{STEM}.timing.json")
 
@@ -90,7 +96,7 @@ def make_voice(out_dir: str) -> str:
     music = careeros_music.render(end, 17)
     wav = os.path.join(out_dir, f"{STEM}-voice.wav")
     vo.write_wav(wav, vo.mix(voice, music))
-    data = {"end": end, "beats": [
+    data = {"script": script_hash(), "end": end, "beats": [
         {**s, "show": b.show, "t0": b.t0, "t1": b.t1, "words": [[w.text, w.t0, w.t1] for w in b.words]}
         for s, b in zip(sc, beats)]}
     with open(timing_path(out_dir), "w") as fh:
@@ -220,16 +226,23 @@ def frame_fn(style_name: str = "narrated"):
             a = d.window(t, t_no, setup["t0"])
             d.badge(fr, False, 820, 760, 80, a, ease_out_back(clamp01((t - t_no) / 0.3)))
 
-        cells_in = T_.word(setup, "array")
-        walk_a = d.ramp(t, cells_in, 0.3) * (1 - clamp01((t - rule["t0"]) / 0.3))
-        if t >= cells_in - 0.05 and t < rule["t0"] + 0.35:
+        # cover (frame 0) already shows the subject: chip, the puzzle line, the array and both pointers
+        walk_a = 1 - clamp01((t - rule["t0"]) / 0.3)
+        if t < setup["t0"] + 0.1:
+            a = d.window(t, -1, setup["t0"])
+            d.chip(fr, "Two pointers", alpha=a)
+            sc = 1 + 0.06 * pulse(t, T_.word(hook_b, "ten"), 0.3)
+            d.rrect(fr, (490 - 340 * sc, 1145 - 78 * sc, 490 + 340 * sc, 1145 + 78 * sc), fill=C["primary"], radius=40,
+                    alpha=a)
+            d.text(fr, "? + ? = 10", 490, 1145, 108, 800, C["primary_fg"], "mm", a, use_mono=True, label="puzzle",
+                   scale=sc)
+        if t < rule["t0"] + 0.35:
             sorted_t = T_.word(setup, "sorted")
             found_t = T_.word(steps[-1], "found")
             states = []
             for i in range(len(NUMS)):
                 st = d.CellState()
                 # cells drop in one after another, then a sweep lights them on "sorted"
-                st.lift = -40 * (1 - ease_out_back(clamp01((t - cells_in - i * 0.06) / 0.3)))
                 st.hi = max(st.hi, 0.85 * pulse(t, sorted_t + i * 0.07, 0.35))
                 if t >= found_t and i in (STEPS[-1][0], STEPS[-1][1]):
                     st.ok = d.ramp(t, found_t, 0.25)
@@ -239,14 +252,16 @@ def frame_fn(style_name: str = "narrated"):
                     st.hi = 0.85
                 states.append(st)
             CELLS.draw(fr, states, walk_a)
-            d.text(fr, f"target = {TARGET}", 90, 740, 50, 700, C["muted"], "lm", walk_a * d.ramp(t, cells_in + 0.3),
+            d.text(fr, f"target = {TARGET}", 90, 740, 50, 700, C["muted"], "lm", walk_a * d.ramp(t, setup["t0"], 0.3),
                    use_mono=True, label="target")
             t_end = T_.word(setup, "end")
-            if t >= t_end - 0.05:
-                a = walk_a * d.ramp(t, t_end, 0.25)
-                pop = ease_out_back(clamp01((t - t_end) / 0.35))
-                CELLS.pointer(fr, pointer_pos(t, 0), "L", C["primary"], a * pop)
-                CELLS.pointer(fr, pointer_pos(t, 1), "R", C["primary"], a * pop)
+            sc = 1 + 0.25 * pulse(t, t_end, 0.35)  # pointers bounce on "each end"
+            CELLS.pointer(fr, pointer_pos(t, 0), "L", C["primary"], walk_a)
+            CELLS.pointer(fr, pointer_pos(t, 1), "R", C["primary"], walk_a)
+            if sc > 1.01:
+                for i in (STEPS[0][0], STEPS[0][1]):
+                    d.rrect(fr, (CELLS.cx(i) - 70 * sc, CELLS.y - 10, CELLS.cx(i) + 70 * sc, CELLS.y + CELLS.ch + 10),
+                            outline=C["primary"], width=6, radius=26, alpha=(sc - 1) * 4)
             # current step: chip, sum built word by word, verdict
             k = None
             for i, s in enumerate(steps):
@@ -318,7 +333,11 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tp = timing_path(a.out)
-    if a.cmd == "voice" or not os.path.exists(tp):
+    stale = True
+    if os.path.exists(tp):
+        with open(tp) as fh:
+            stale = json.load(fh).get("script") != script_hash()  # narration changed: rebuild the voice
+    if a.cmd == "voice" or stale:
         print(make_voice(a.out))
         if a.cmd == "voice":
             return 0
