@@ -218,6 +218,15 @@ class Narration(unittest.TestCase):
                 self.assertEqual(lines[-1], narrate.END_LINE)
                 self.assertIsNotNone(lines[0], "the hook scene is spoken")
 
+    def test_PST_38_no_template_narrates_a_call_to_action(self):
+        """Content pillars §0, video formats §2.7: the end card is the only call to action."""
+        from video_templates import build
+        for path in RECORDS:
+            with self.subTest(os.path.basename(path)):
+                text = " ".join(part for line in build(_load(os.path.basename(path))["video_spec"]).lines if line
+                                for part in line)
+                self.assertNotRegex(text.lower(), r"\b(save|follow|comment|share|subscribe|like) (it|this|us|me|for|below)\b")
+
     def test_PST_38_plan_fits_pst_09_length_and_keeps_scene_order(self):
         import narrate
 

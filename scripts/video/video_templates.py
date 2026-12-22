@@ -345,7 +345,7 @@ def build_keyword_sheet(spec) -> Built:
     lines = [(f"{NUMBER_WORDS[n].capitalize()} words that give the pattern away.",) * 2]
     for i, (q, pat) in enumerate(PAIRS):
         lines.append((f"If it says {q.strip(chr(34))}, think {pat}.",) * 2)
-    lines.append((f"All {NUMBER_WORDS[n]} on one screen. Save it.",) * 2)
+    lines.append((f"All {NUMBER_WORDS[n]} on one screen.",) * 2)
     lines.append(None)
     return Built(frame, S, hook, hook_px, _times(S), lines)
 
