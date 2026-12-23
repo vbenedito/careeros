@@ -66,9 +66,23 @@ erDiagram
     integer max_tracked_domains "12 for free"
     integer max_problem_rules "5 for free"
   }
+  PROBLEM_TOPICS {
+    text slug PK
+    text name
+  }
+  PROBLEM_CATALOG {
+    text slug PK
+    integer frontend_id
+    text difficulty "Easy, Medium or Hard"
+    text_array topic_slugs "slugs of PROBLEM_TOPICS, no FK"
+    boolean paid
+    boolean neetcode_150
+    boolean neetcode_250
+    text neetcode_slug "only when it differs"
+  }
 ```
 
-`auth.users` belongs to Supabase Auth. `link_requests` lives in the `private` schema, which PostgREST does not expose. `plans` belongs to no user: it has no foreign key, and in v1 every account is on `free` through `private.plan_of` (no per-account plan record yet, ENT-02).
+`auth.users` belongs to Supabase Auth. `link_requests` lives in the `private` schema, which PostgREST does not expose. `plans` belongs to no user: it has no foreign key, and in v1 every account is on `free` through `private.plan_of` (no per-account plan record yet, ENT-02). `problem_topics` and `problem_catalog` belong to no user either: they are reference data (DATA-19).
 
 ## Tables and types
 
@@ -82,6 +96,8 @@ erDiagram
 | `public.problem_rules` | A user's problem rules (PSR-22): domain, literal path prefix (1–3 segments), id kind (`slug` or `id`), label, `confirmed_at`. A removed rule is a tombstone: `removed_at` set, `prefix` and `label` null. No FK from `domain` to `tracked_domains` | Checks on kind, segment pattern and length, prefix count, label length; an active row has prefix and label, a tombstone neither; partial unique index on `(user_id, domain, prefix)` where `removed_at is null`; trigger `problem_rules_limit` (cap from `plans`, error hint `PSR-15`). Written only by `add_problem_rule`, `remove_problem_rule` and `delete_problem_history` | PSR-01, PSR-09, PSR-15, PSR-22, DATA-18 |
 | `public.plans` | One row per plan, one column per limit; v1 has `free` with `max_tracked_domains = 12` and `max_problem_rules = 5` (#285). Changed only by a migration (`update public.plans set ... where id = 'free'`) | `id` primary key, `max_tracked_domains > 0`, `max_problem_rules > 0` (not null) | ENT-01 |
 | `public.admins` | Users who may open `/admin`. A row means admin; rows are added **by hand in the Supabase SQL editor** by the project owner (no client role can write; no seed, no user id in the repository) | `user_id` primary key → `auth.users` on delete cascade | ADM-01, ADM-02 |
+| `public.problem_topics` | LeetCode topic tags: slug and display name | `slug` primary key (`PROBLEM_SLUG_PATTERN`, ≤ 100); name 1–60 chars. Changed only by a migration | DGN-15, DATA-19 |
+| `public.problem_catalog` | One row per LeetCode problem: frontend id, slug, difficulty, topics, paid flag, NeetCode 150/250 membership, NeetCode slug when it differs. No problem text. **Empty until the data migration** of [`scripts/catalog`](../../scripts/catalog/README.md) (waits for V6) | `slug` primary key; difficulty list; every topic matches the slug pattern (no FK from an array: the build script and pgTAP check that it exists); `neetcode_slug` unique and different from `slug`. Changed only by a migration | DGN-15..19, DATA-19 |
 | `private.link_requests` | Rate-limit log for extension links | Rows older than 1 hour pruned on each call | AUTH-08 |
 
 `packages/shared/src/db-parity.test.ts` fails if the `hostname` regex or limits drift from `isValidDomain()` in `packages/shared/src/domain.ts`, (ENT-11) if the `free` row set by the last migration differs from `ENTITLEMENTS` in `packages/shared`, (PSR-15) if `max_problem_rules` of the `free` row differs from `ENTITLEMENTS`, (PSR-06, PSR-07, PSR-01) if the rule limits in `problem_rules` and `add_problem_rule` differ from `PROBLEMS`, and (PRB-05, PRB-18, PSR-24) if the slug or id pattern and length in the parser, the trigger and the stored-id check differ from `PROBLEMS`, or `private.problem_domains()` differs from `PROBLEM_DOMAINS` and `BUILT_IN_PROBLEM_RULES` (the literal domain CHECK was replaced by a trigger in #285, so there is one list in SQL; the parser and the trigger call the function and hold no domain literal).
@@ -94,6 +110,7 @@ Deny by default: the first migration revokes every client privilege and forces R
 |---|---|---|
 | `tracked_domains` | `select`, `delete`, `insert (domain)` only | `*_select_own`, `*_insert_own`, `*_delete_own`: `user_id = (select auth.uid())`; restrictive `tracked_domains_no_anonymous` |
 | `plans` | `select` only (no write grant, no write policy) | `plans_select_all` (`using (true)`: no user data); restrictive `plans_no_anonymous` |
+| `problem_topics`, `problem_catalog` | `select` only (no write grant, no write policy; `service_role` cannot write either) | `*_select_all` (`using (true)`: no user data); restrictive `*_no_anonymous` |
 | `admins` | `select` only (no write grant, no write policy) | `admins_select_own`: `user_id = (select auth.uid())`; restrictive `admins_no_anonymous` |
 | `study_sessions` | `select` only | `study_sessions_select_own`; restrictive `study_sessions_no_anonymous` |
 | `account_settings` | `select` only | `account_settings_select_own`; restrictive `account_settings_no_anonymous` |
@@ -192,6 +209,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261120100000_problem_domains.sql` | Expand step of NeetCode problems: `private.problem_domains()`, the widened domain check, the v2 element parser reads the list, `get_problem_totals_v2`; `get_problem_totals` unchanged until the contract step (#237, #233, PRB-18..20) |
 | `20261127100000_drop_get_problem_totals.sql` | Contract step: drops `get_problem_totals(date, date, text)`; `get_problem_totals_v2` is the only per-problem totals function (#241, NC-e, DATA-15a) |
 | `20261127200000_problem_rules.sql` | Expand step of user problem rules: `plans.max_problem_rules`, `problem_rules` and its RPCs (add, remove, per-domain history delete), the cap trigger, the widened stored-id check, the insert trigger that replaces the domain CHECK, the v2 parser checks ids by rule (#285, PS-a, PSR-15..25) |
+| `20261223100000_problem_catalog.sql` | `problem_topics` and `problem_catalog`, empty: read-only for signed-in users, no client or `service_role` write (#319, DGN-15..19, DATA-19) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 
@@ -210,13 +228,14 @@ How they reach production: [release process](../process/release.md#database-migr
 | `050_link_quota` | Link rate limit (AUTH-08) |
 | `060_security` | Caps, overlaps, payload size, anonymous callers, catalog-wide exposure checks |
 | `070_domain_limit` | 12-site limit; lists over the limit can delete, not insert (DATA-01, #145) |
-| `090_rls_policies` | Every policy ties access to the caller; `plans` is the one read-only reference exception (SEC-07, ENT-01) |
+| `090_rls_policies` | Every policy ties access to the caller; `plans`, `problem_topics` and `problem_catalog` are the read-only reference exceptions (SEC-07, ENT-01, DGN-19) |
 | `100_entitlements` | `plans`, `plan_of`, limit from the plan, error code, hint and details, changed `free` row (ENT-01..06) |
 | `110_ingest_v2` | ADR-0011 compatibility plan items 1–3, 6, 7: old contract, v2 reasons and slugs, shared rules and caps for pure retries, grants, setting and history delete, problem totals (DATA-06b, DATA-09b, DATA-13..17) |
 | `120_admins` | `admins`: own row only, no client insert, update or delete, anonymous refusal, cascade (ADM-01) |
 | `130_problem_domains` | The widened check and the one list, v2 ingest of `neetcode.io` and of domains outside the list (only that element `invalid`), old clients (0.2.3, 0.3.0), `get_problem_totals_v2` with two sites and its grants (invoker, authenticated only), the old function is gone, RLS, history delete across sites (PRB-16, PRB-18..20, DATA-15a) |
 | `140_problem_rules` | Rule insert checks (tracked, built-in, lookalike, prefix, kind, label, confirmation, duplicate), cap and `PSR-15` error, grants, RLS, tombstone and re-add, per-domain delete, ingest by rule (the five cases of PSR-23), the insert trigger, account deletion, extension 0.2.3 / 0.3.0 / 0.3.1 fixtures (PSR-01..25, PRB-20) |
+| `150_problem_catalog` | Exact columns, checks, grants (also `service_role`), read by every signed-in user, anonymous refusal, account deletion leaves it unchanged; shipped rows are consistent (DGN-15..19, DATA-19) |
 
 ## Backups
 
-Weekly data-only dump of `auth.users`, `auth.identities`, `tracked_domains`, `study_sessions`, `account_settings`, `study_session_problems`, `problem_rules` and `admins` (`plans` comes from the migrations), encrypted with age; restore = migrations + dump. Procedure and checks: [operations §4](../operations.md#4-backups).
+Weekly data-only dump of `auth.users`, `auth.identities`, `tracked_domains`, `study_sessions`, `account_settings`, `study_session_problems`, `problem_rules` and `admins` (`plans`, `problem_topics` and `problem_catalog` come from the migrations), encrypted with age; restore = migrations + dump. Procedure and checks: [operations §4](../operations.md#4-backups).

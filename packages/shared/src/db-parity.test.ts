@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CATALOG_DIFFICULTIES, CATALOG_TOPIC_NAME_MAX } from "./catalog";
 import { DATA, ENTITLEMENTS, PROBLEMS, SYNC, TRACKING } from "./constants";
 import { DOMAIN_PATTERN } from "./domain";
 import { isValidProblemForDomain } from "./problems";
@@ -405,6 +406,31 @@ describe("database parity: problem rules", () => {
   });
 });
 
+/** DATA-19: the catalog repeats the slug pattern and lengths, the difficulties and the name limit. */
+describe("database parity: problem catalog", () => {
+  const sql = readFileSync(resolve(migrationsDir, "20261223100000_problem_catalog.sql"), "utf8");
+
+  it("DATA-19 DGN-15 every slug check equals PROBLEM_SLUG_PATTERN and PROBLEM_SLUG_MAX", () => {
+    const pattern = PROBLEMS.PROBLEM_SLUG_PATTERN.source;
+    expect(occurrences(sql, /slug ~ '([^']+)'/g)).toEqual([pattern, pattern, pattern]);
+    const max = `${PROBLEMS.PROBLEM_SLUG_MAX}`;
+    expect(occurrences(sql, /char_length\(\w*slug\) <= (\d+)/g)).toEqual([max, max, max]);
+    // The topic list is the same pattern, repeated with ','.
+    const one = pattern.slice(1, -1);
+    expect(occurrences(sql, /array_to_string\(topic_slugs, ','\) ~ '([^']+)'/g)).toEqual([
+      `^${one}(?:,${one})*$`,
+    ]);
+  });
+
+  it("DATA-19 the difficulties and the topic name limit equal packages/shared", () => {
+    const list = /difficulty in \(([^)]+)\)/.exec(sql)?.[1] ?? "";
+    expect(occurrences(list, /'([^']+)'/g)).toEqual([...CATALOG_DIFFICULTIES]);
+    expect(occurrences(sql, /char_length\(name\) between 1 and (\d+)/g)).toEqual([
+      `${CATALOG_TOPIC_NAME_MAX}`,
+    ]);
+  });
+});
+
 /**
  * #178 escaped defect: two new user-data tables were not in the backup dump. Every public table
  * a migration creates must be dumped by scripts/ops/db-dump.sh, unless it is configuration that
@@ -413,6 +439,8 @@ describe("database parity: problem rules", () => {
 describe("database parity: backups", () => {
   const notDumped: Record<string, string> = {
     "public.plans": "configuration owned by the migrations (ENT-01); restored with the schema",
+    "public.problem_topics": "reference data owned by the migrations (DGN-17); no user data",
+    "public.problem_catalog": "reference data owned by the migrations (DGN-17); no user data",
   };
   const created = new Set<string>();
   const dropped = new Set<string>();

@@ -3,7 +3,8 @@
 # included: it is the migrations in this repository, so restore = migrations + this dump.
 # Not included on purpose: private.link_requests (rate-limit state) and auth sessions (every
 # user signs in and connects the extension again after a restore to a new project), and
-# public.plans (configuration owned by the migrations, restored with the schema).
+# public.plans, public.problem_topics and public.problem_catalog (configuration and reference data
+# owned by the migrations, restored with the schema).
 # public.admins IS dumped: it holds only user ids, and losing it would silently lock the admin out
 # (rows are added by hand, so the migrations cannot recreate them). It references auth.users,
 # which is dumped too, and pg_dump writes auth.users first (foreign-key order).
