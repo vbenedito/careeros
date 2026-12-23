@@ -46,12 +46,14 @@ create table public.problem_catalog (
   constraint problem_catalog_difficulty_check check (difficulty in ('Easy', 'Medium', 'Hard')),
   -- An array column cannot have a foreign key: the shape is checked here, and that every topic
   -- exists in problem_topics is checked by the build script and by pgTAP on the shipped rows.
-  -- The elements are joined with ',' and each part must be a slug. Comma count = elements - 1 also
-  -- refuses a null element (array_to_string skips nulls) and an element that contains ','.
+  -- The elements are joined with ',' and each part must be a slug. array_to_string skips
+  -- nulls, so a null is refused on its own; comma count = elements - 1 refuses an element that
+  -- itself contains ','.
   constraint problem_catalog_topic_slugs_check check (
     cardinality(topic_slugs) = 0
     or (
       array_ndims(topic_slugs) = 1
+      and array_position(topic_slugs, null) is null
       and char_length(array_to_string(topic_slugs, ','))
           - char_length(replace(array_to_string(topic_slugs, ','), ',', '')) = cardinality(topic_slugs) - 1
       and array_to_string(topic_slugs, ',') ~ '^[a-z0-9]+(?:-[a-z0-9]+)*(?:,[a-z0-9]+(?:-[a-z0-9]+)*)*$'

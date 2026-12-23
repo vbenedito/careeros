@@ -2,7 +2,6 @@
  * @careeros/shared — rules, schemas and constants genuinely used by both the extension and the
  * dashboard (ADR-0001). Keep it free of browser, Chrome and Node specifics.
  */
-export * from "./catalog";
 export * from "./constants";
 export * from "./domain";
 export * from "./extension-features";

@@ -4,11 +4,11 @@
  *   node scripts/catalog/build.ts --neetcode neetcode.json \
  *     --out supabase/migrations/<timestamp>_problem_catalog_data.sql
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { NeetCodeListSchema } from "../../packages/shared/src/catalog.ts";
-import { buildCatalog, fetchQuestions, renderMigration } from "./catalog-lib.ts";
+import { buildCatalog, fetchQuestions, neetcodeErrors, renderMigration } from "./catalog-lib.ts";
 
 try {
   const { values } = parseArgs({
@@ -17,8 +17,11 @@ try {
   if (!values.neetcode || !values.out) {
     throw new Error("usage: node scripts/catalog/build.ts --neetcode <list.json> --out <file.sql>");
   }
-  // Read the local file first: a mistake in it must not cost a run against LeetCode.
+  // Check everything local first: a mistake here must not cost a run against LeetCode.
   const neetcode = NeetCodeListSchema.parse(JSON.parse(readFileSync(values.neetcode, "utf8")));
+  const mistakes = neetcodeErrors(neetcode);
+  if (existsSync(values.out)) mistakes.push(`${values.out} already exists`);
+  if (mistakes.length > 0) throw new Error(mistakes.join("\n"));
   const questions = await fetchQuestions({
     fetch,
     sleep: (ms) => sleep(ms),

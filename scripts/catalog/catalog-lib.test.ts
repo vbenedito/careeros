@@ -7,6 +7,7 @@ import {
 import {
   buildCatalog,
   fetchQuestions,
+  neetcodeErrors,
   PAGE_DELAY_MS,
   PAGE_SIZE,
   QUESTION_LIST_URL,
@@ -68,6 +69,18 @@ describe("buildCatalog", () => {
 
   it.each<[string, LeetCodeQuestion[], NeetCodeEntry[], string]>([
     ["a bad slug", [...questions, question(300, { titleSlug: "Bad_Slug" })], neetcode, "Bad_Slug"],
+    [
+      "a repeated id",
+      [...questions, question(1, { titleSlug: "other" })],
+      neetcode,
+      "id listed twice: 1",
+    ],
+    [
+      "a control character in a topic name",
+      [...questions, question(300, { topicTags: [{ name: "A\u0000", slug: "nul" }] })],
+      neetcode,
+      "invalid name of topic nul",
+    ],
     ["a repeated slug", [...questions, question(1)], neetcode, "listed twice: problem-1"],
     [
       "a topic with two names",
@@ -86,6 +99,15 @@ describe("buildCatalog", () => {
     ],
   ])("DGN-15 DGN-16 refuses %s", (_name, list, entries, message) => {
     expect(() => buildCatalog(list, entries)).toThrow(message);
+  });
+
+  it("DGN-17 finds mistakes of the NeetCode list on its own, before any request", () => {
+    expect(neetcodeErrors(neetcode)).toEqual([]);
+    expect(neetcodeErrors([{ slug: "Bad", list: 150 }])).toEqual([
+      'invalid slug in the NeetCode list: "Bad"',
+      "the NeetCode 150 has 1 problems",
+      "the NeetCode 250 has 1 problems",
+    ]);
   });
 
   it("DGN-17 reports every error of a run at once", () => {
@@ -177,6 +199,12 @@ describe("fetchQuestions", () => {
     );
     expect(skips).toEqual([0, PAGE_SIZE]);
     expect(sleep.mock.calls).toEqual([[PAGE_DELAY_MS]]);
+  });
+
+  it("DGN-17 stops when the list changes during the run", async () => {
+    // One problem of page 1 was removed: page 2 now starts one later and would skip problem 101.
+    const { result } = run([page(questions.slice(0, PAGE_SIZE), 102), page([question(102)], 101)]);
+    await expect(result).rejects.toThrow("the list changed during the run");
   });
 
   it("DGN-15 asks for no title or text and drops fields it did not ask for", async () => {

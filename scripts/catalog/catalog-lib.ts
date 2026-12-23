@@ -53,6 +53,7 @@ export interface FetchDeps {
  */
 export async function fetchQuestions(deps: FetchDeps): Promise<LeetCodeQuestion[]> {
   const questions: LeetCodeQuestion[] = [];
+  let total: number | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     if (page > 0) await deps.sleep(PAGE_DELAY_MS);
     const response = await deps.fetch(QUESTION_LIST_URL, {
@@ -80,6 +81,13 @@ export async function fetchQuestions(deps: FetchDeps): Promise<LeetCodeQuestion[
       throw new Error(`page ${page + 1}: unexpected reply at "${where}". Stopped.`);
     }
     const { totalNum, data } = parsed.data.data.questionList;
+    // Pages are read by offset: a problem added or removed during the run shifts the next pages.
+    if (total !== null && totalNum !== total) {
+      throw new Error(
+        `the list changed during the run (${total} to ${totalNum} problems). Stopped.`,
+      );
+    }
+    total = totalNum;
     questions.push(...data);
     if (questions.length >= totalNum) return questions;
     if (data.length === 0) {
@@ -93,12 +101,34 @@ const isSlug = (slug: string) =>
   slug.length <= PROBLEMS.PROBLEM_SLUG_MAX && PROBLEMS.PROBLEM_SLUG_PATTERN.test(slug);
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** What can be checked in the NeetCode list alone, so before any request to LeetCode. */
+export function neetcodeErrors(neetcode: readonly NeetCodeEntry[]): string[] {
+  const errors: string[] = [];
+  const slugs = new Set<string>();
+  const links = new Set<string>();
+  for (const { slug, neetcode_slug: other } of neetcode) {
+    if (!isSlug(slug)) errors.push(`invalid slug in the NeetCode list: ${JSON.stringify(slug)}`);
+    if (slugs.has(slug)) errors.push(`NeetCode problem listed twice: ${slug}`);
+    slugs.add(slug);
+    if (other === undefined || other === slug) continue;
+    if (!isSlug(other)) errors.push(`invalid NeetCode slug: ${JSON.stringify(other)}`);
+    if (links.has(other)) errors.push(`NeetCode slug used twice: ${other}`);
+    links.add(other);
+  }
+  for (const list of [150, 250] as const) {
+    const count = neetcode.filter((entry) => entry.list <= list).length;
+    if (count !== list) errors.push(`the NeetCode ${list} has ${count} problems`);
+  }
+  return errors;
+}
+
 /** Joins the two lists. Throws one error that names every problem found. */
 export function buildCatalog(
   questions: readonly LeetCodeQuestion[],
   neetcode: readonly NeetCodeEntry[],
 ): Catalog {
-  const errors: string[] = [];
+  const errors = neetcodeErrors(neetcode);
+  const ids = new Set<string>();
   const topics = new Map<string, string>();
   const problems = new Map<string, CatalogRow>();
 
@@ -106,11 +136,19 @@ export function buildCatalog(
     const slug = question.titleSlug;
     if (!isSlug(slug)) errors.push(`invalid LeetCode slug: ${JSON.stringify(slug)}`);
     if (problems.has(slug)) errors.push(`LeetCode slug listed twice: ${slug}`);
+    if (ids.has(question.questionFrontendId)) {
+      errors.push(`LeetCode id listed twice: ${question.questionFrontendId}`);
+    }
+    ids.add(question.questionFrontendId);
     for (const topic of question.topicTags) {
       const known = topics.get(topic.slug);
       if (known === undefined) {
         if (!isSlug(topic.slug)) errors.push(`invalid topic slug: ${JSON.stringify(topic.slug)}`);
-        if (topic.name.length < 1 || topic.name.length > CATALOG_TOPIC_NAME_MAX) {
+        if (
+          topic.name.length < 1 ||
+          topic.name.length > CATALOG_TOPIC_NAME_MAX ||
+          /\p{Cc}/u.test(topic.name)
+        ) {
           errors.push(`invalid name of topic ${topic.slug}`);
         }
         topics.set(topic.slug, topic.name);
@@ -130,27 +168,18 @@ export function buildCatalog(
     });
   }
 
-  const linked = new Set<string>();
   for (const entry of neetcode) {
     const problem = problems.get(entry.slug);
     if (!problem) {
       errors.push(`NeetCode problem not on LeetCode's list: ${entry.slug}`);
       continue;
     }
-    if (problem.neetcode250) errors.push(`NeetCode problem listed twice: ${entry.slug}`);
     problem.neetcode250 = true;
     problem.neetcode150 = entry.list === 150;
     const other = entry.neetcode_slug;
     if (other === undefined || other === entry.slug) continue;
-    if (!isSlug(other)) errors.push(`invalid NeetCode slug: ${JSON.stringify(other)}`);
-    if (linked.has(other)) errors.push(`NeetCode slug used twice: ${other}`);
     if (problems.has(other)) errors.push(`NeetCode slug is another LeetCode problem: ${other}`);
-    linked.add(other);
     problem.neetcodeSlug = other;
-  }
-  const count = (list: 150 | 250) => neetcode.filter((entry) => entry.list <= list).length;
-  for (const list of [150, 250] as const) {
-    if (count(list) !== list) errors.push(`the NeetCode ${list} has ${count(list)} problems`);
   }
 
   if (errors.length > 0) throw new Error(errors.join("\n"));

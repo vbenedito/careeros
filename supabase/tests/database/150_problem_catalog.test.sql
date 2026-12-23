@@ -2,7 +2,7 @@
 -- Every signed-in user reads all rows; nobody but a migration writes them.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(38);
 
 select tests.create_user('kate');
 select tests.create_user('liam');
@@ -86,6 +86,9 @@ select throws_ok(
 select throws_ok(
   $$ insert into public.problem_catalog (frontend_id, slug, difficulty, paid, topic_slugs) values (9, 'nine', 'Easy', false, array['array,hash-table']) $$,
   '23514', null, 'DATA-19 two topics in one element are refused');
+select throws_ok(
+  $$ insert into public.problem_catalog (frontend_id, slug, difficulty, paid, topic_slugs) values (9, 'nine', 'Easy', false, array['array,hash-table', null]) $$,
+  '23514', null, 'DATA-19 a comma in one element does not make up for a null element');
 select throws_ok(
   $$ insert into public.problem_catalog (frontend_id, slug, difficulty, paid, topic_slugs) values (9, 'nine', 'Easy', false, array['Hash Table']) $$,
   '23514', null, 'DATA-19 a topic must match the slug pattern');
