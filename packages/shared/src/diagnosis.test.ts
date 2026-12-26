@@ -271,23 +271,40 @@ describe("tracked problems and the catalog link", () => {
 
 describe("output", () => {
   it("DGN-26 orders gap, steady, strength, then by name", () => {
+    // Slugs sort opposite to the names, and "beta" < "Zeta" only when case does not decide.
     const catalog: DiagnosisCatalog = {
       topics: [
-        { slug: "z", name: "Zeta" },
-        { slug: "s", name: "Steady One" },
-        { slug: "b", name: "beta" },
-        { slug: "a", name: "Alpha" },
+        { slug: "a", name: "Zeta" },
+        { slug: "b", name: "Steady One" },
+        { slug: "y", name: "Alpha" },
+        { slug: "z", name: "beta" },
       ],
       problems: [
-        ...problems("z", 1),
-        ...problems("s", 2),
-        ...problems("b", 1),
         ...problems("a", 1),
+        ...problems("b", 2),
+        ...problems("y", 1),
+        ...problems("z", 1),
       ],
     };
-    const result = diagnose(input({ catalog, import: imported({ z: 1, s: 1 }) }));
-    expect(result.topics.map((t) => t.name)).toEqual(["Alpha", "beta", "Steady One", "Zeta"]);
-    expect(result.topics.map((t) => t.status)).toEqual(["gap", "gap", "steady", "strength"]);
+    const result = diagnose(input({ catalog, import: imported({ b: 1, y: 1 }) }));
+    expect(result.topics.map((t) => [t.name, t.status])).toEqual([
+      ["beta", "gap"],
+      ["Zeta", "gap"],
+      ["Steady One", "steady"],
+      ["Alpha", "strength"],
+    ]);
+  });
+
+  it("DGN-26 equal names are ordered by slug", () => {
+    const catalog: DiagnosisCatalog = {
+      topics: [
+        { slug: "y", name: "Same" },
+        { slug: "x", name: "Same" },
+      ],
+      problems: [...problems("y", 1), ...problems("x", 1)],
+    };
+    const result = diagnose(input({ catalog }));
+    expect(result.topics.map((t) => t.slug)).toEqual(["x", "y"]);
   });
 
   it("DGN-26 with no import, orders by name", () => {
