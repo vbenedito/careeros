@@ -65,6 +65,7 @@ Building and checking
 - Measure what an animation does over time and scroll, not only its final state; check print, reduced motion and the pause control.
 - Agent fixes can drop code silently: after any agent commit, stash or merge, compare `git diff main...branch` and the Biome counts with `main`.
 - Check which secrets each ops job has before relying on them.
+- pgTAP connects to the database directly, so rules that Supabase applies only to API connections do not show there. Example: `safeupdate` refuses an `UPDATE` or `DELETE` without `WHERE`, inside functions too (#387). They show only in the integration tests or in the static check of `db-parity.test.ts`.
 - A Supabase CLI bump also changes the pin in `.github/workflows/migrate.yml` (ENV-08).
 
 Tools and sandbox

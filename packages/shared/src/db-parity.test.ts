@@ -490,6 +490,15 @@ describe("database parity: diagnosis", () => {
     ]);
   });
 
+  it("DATA-19 DGN-07 get_catalog_topics takes at most LEETCODE_RECENT_AC_LIMIT slugs", () => {
+    // Read from the §3 table: packages/shared gets the constant with the import (#322).
+    const spec = readFileSync(resolve(specsDir, "../v2/01-diagnosis.md"), "utf8");
+    const limit = /^\| `LEETCODE_RECENT_AC_LIMIT` \| (\d+) \|/m.exec(spec)?.[1];
+    const topics = latestFunctionSql("public.get_catalog_topics").sql;
+    expect(occurrences(topics, /cardinality\(p_slugs\) > (\d+)/g)).toEqual([limit]);
+    expect(topics).toContain(`at most ${limit} slugs`);
+  });
+
   it("DATA-21 the topic slug check in the table and the RPC equals PROBLEM_SLUG_PATTERN", () => {
     const pattern = PROBLEMS.PROBLEM_SLUG_PATTERN.source;
     const max = `${PROBLEMS.PROBLEM_SLUG_MAX}`;
@@ -497,6 +506,79 @@ describe("database parity: diagnosis", () => {
     expect(occurrences(finish, /'topic_slug'\) !~ '([^']+)'/g)).toEqual([pattern]);
     expect(occurrences(tables, /char_length\(topic_slug\) <= (\d+)/g)).toEqual([max]);
     expect(occurrences(finish, /'topic_slug'\) > (\d+)/g)).toEqual([max]);
+  });
+});
+
+/**
+ * #387 escaped defect: Supabase loads `safeupdate` for API connections. It refuses an UPDATE or a
+ * DELETE without WHERE (SQLSTATE 21000), inside functions too. pgTAP connects directly, without it.
+ */
+
+/** The UPDATE and DELETE statements in `sql` that have no WHERE of their own (not only in a subquery). */
+function unqualifiedWrites(sql: string): string[] {
+  const code = sql.replace(/--[^\n]*/g, "");
+  // A literal can be dynamic SQL (`execute '…'`), so each one is checked as code of its own.
+  const literals = [...code.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1] as string);
+  return [code.replace(/'(?:[^']|'')*'/g, "''"), ...literals].flatMap((text) => {
+    // Not `for update`, `for no key update` or `do update set` (on conflict).
+    const starts = text.matchAll(
+      /(?<!\b(?:for|do|key)\s+)\bupdate\s+(?!set\b)[\w."%]+(?:\s+(?:as\s+)?\w+)?\s+set\b|\bdelete\s+from\b/gi,
+    );
+    return [...starts].flatMap(({ index }) => {
+      let depth = 0;
+      let own = "";
+      for (const char of text.slice(index)) {
+        if (char === ")") depth -= 1;
+        if (depth < 0 || char === ";") break;
+        if (depth === 0) own += char;
+        if (char === "(") depth += 1;
+      }
+      return /\bwhere\b/i.test(own) ? [] : [own.replace(/\s+/g, " ").trim()];
+    });
+  });
+}
+
+describe("database functions work with safeupdate (#387)", () => {
+  /** Latest definition per name and argument list (`create or replace` in a later file wins). */
+  const functions = new Map<string, string>();
+  let headers = 0;
+  let bodies = 0;
+  for (const file of readdirSync(migrationsDir).sort()) {
+    const sql = readFileSync(resolve(migrationsDir, file), "utf8");
+    headers += [...sql.matchAll(/^create (?:or replace )?function /gim)].length;
+    for (const m of sql.matchAll(
+      /^create (?:or replace )?function ([\w.]+\([^)]*\))[\s\S]*?\bas \$\$([\s\S]*?)\$\$;/gim,
+    )) {
+      functions.set((m[1] as string).replace(/\s+/g, " "), m[2] as string);
+      bodies += 1;
+    }
+  }
+
+  it("DATA-20 the check reads the body of every function in the migrations", () => {
+    expect(bodies).toBe(headers);
+    expect(functions.has("public.begin_leetcode_import(p_user_id uuid)")).toBe(true);
+  });
+
+  it("DATA-20 no current function has an UPDATE or DELETE without WHERE", () => {
+    const refused = [...functions].flatMap(([name, body]) =>
+      unqualifiedWrites(body).map((statement) => `${name}: ${statement}`),
+    );
+    expect(refused).toEqual([]);
+  });
+
+  it.each([
+    ["update a.b set x = 1;", 1],
+    ["update t set x = 1; select 1 where true;", 1],
+    ["update t set x = (select y from u where u.id = 1);", 1],
+    ["with d as (delete from t returning id) select id from d where true;", 1],
+    ["execute 'delete from t';", 1],
+    ["update t set x = 'where'; -- where", 1],
+    ["update t as a set x = 1 where a.id = 2;", 0],
+    ["delete from t where id = 1;", 0],
+    ["insert into t values (1) on conflict (id) do update set x = 1;", 0],
+    ["select 1 from t for update; perform 1 from t for no key update;", 0],
+  ])("DATA-20 the check reads %s", (sql, count) => {
+    expect(unqualifiedWrites(sql)).toHaveLength(count);
   });
 });
 
