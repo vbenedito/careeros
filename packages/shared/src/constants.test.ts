@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTH,
   DATA,
+  DIAGNOSIS,
   ENTITLEMENTS,
   PROBLEMS,
   PROTOCOL_VERSION,
@@ -161,6 +162,18 @@ describe("constants match the specs", () => {
     const spec = specConstants("../v2/01-diagnosis.md");
     for (const [name, value] of Object.entries(WEEKLY_SUMMARY)) {
       expect(spec.get(name), name).toEqual([value]);
+    }
+  });
+
+  it("DGN-22 DGN-24 specs/v2/01-diagnosis.md §3 table equals DIAGNOSIS", () => {
+    // Its own reader: two of the values are decimals, which `specConstants` does not read.
+    const spec = readFileSync(
+      resolve(import.meta.dirname, "../../../specs/v2/01-diagnosis.md"),
+      "utf8",
+    );
+    for (const [name, value] of Object.entries(DIAGNOSIS)) {
+      const cell = new RegExp(`^\\| \`${name}\` \\| ([^|]+) \\|`, "m").exec(spec)?.[1];
+      expect(Number(cell), name).toBe(value);
     }
   });
 
