@@ -30,7 +30,11 @@ export OPS_POSTS_WRITE_TOKEN
 ANTHROPIC_API_KEY=canary_ai_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 export ANTHROPIC_API_KEY
 unset AI_ENABLED
-export CI=true # githubApiBase also requires it
+export CI=true # githubApiBase and leetcodeGraphqlUrl also require it
+# DGN-07: the LeetCode import is on, and its calls go to the fake server that the integration test
+# itself runs on this port (apps/web/tests/integration/leetcode.int.test.ts). Never leetcode.com.
+export LEETCODE_IMPORT_ENABLED=true
+export LEETCODE_GRAPHQL_STUB=http://127.0.0.1:4011
 export OPS_GITHUB_API_STUB=http://127.0.0.1:4010
 
 pnpm --filter @careeros/web build
@@ -41,11 +45,17 @@ node scripts/ci/github-stub.ts 4010 > github-stub.log 2>&1 &
 stub=$!
 pnpm --filter @careeros/web start -p 3000 > web-integration-server.log 2>&1 &
 server=$!
-trap 'kill $server $stub 2>/dev/null || true' EXIT
+# DGN-12: a second server of the same build with the import turned off.
+SITE_URL=http://localhost:3001 LEETCODE_IMPORT_ENABLED= \
+  pnpm --filter @careeros/web start -p 3001 > web-import-off-server.log 2>&1 &
+off=$!
+trap 'kill $server $off $stub 2>/dev/null || true' EXIT
 scripts/ci/wait-for-server.sh http://127.0.0.1:4010/health "$stub" github-stub.log
 # Fails the run (with the server log) when the server never answers or dies; no test runs then.
 scripts/ci/wait-for-server.sh http://localhost:3000/sign-in "$server" web-integration-server.log
+scripts/ci/wait-for-server.sh http://localhost:3001/sign-in "$off" web-import-off-server.log
 
+export DASHBOARD_IMPORT_OFF_URL=http://localhost:3001
 export DASHBOARD_URL=$SITE_URL API_URL PUBLISHABLE_KEY SECRET_KEY DB_CONTAINER=supabase_db_careeros
 pnpm --filter @careeros/web test:integration
 # RDS-55: the check also covers the write routes' log lines (one per request) and the stub's log.
@@ -59,7 +69,7 @@ check_canary() {
   local rc name
   for name in OPS_LEDGER_TOKEN OPS_POSTS_WRITE_TOKEN ANTHROPIC_API_KEY; do
     rc=0
-    grep -rqF -- "${!name}" apps/web/.next web-integration-server.log github-stub.log || rc=$?
+    grep -rqF -- "${!name}" apps/web/.next web-integration-server.log web-import-off-server.log github-stub.log || rc=$?
     if [ "$rc" -gt 1 ]; then
       echo "Canary check: grep failed (exit $rc)" >&2
       return 1
@@ -69,6 +79,18 @@ check_canary() {
       return 1
     fi
   done
+  # DGN-43, acceptance 13: no server log holds a LeetCode username (every one of the integration test
+  # starts with zzlc_). The matching lines are not printed.
+  test -s web-import-off-server.log || {
+    echo "Canary check: the import-off server log is missing" >&2
+    return 1
+  }
+  rc=0
+  grep -qF -- zzlc_ web-integration-server.log web-import-off-server.log || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    echo "A LeetCode username is in a server log, or the check failed (exit $rc)" >&2
+    return 1
+  fi
   # DGN-37: the browser bundles do not even name the AI key.
   rc=0
   grep -rqF -- ANTHROPIC_API_KEY apps/web/.next/static || rc=$?

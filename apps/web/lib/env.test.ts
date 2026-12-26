@@ -6,6 +6,8 @@ import {
   extensionFeatureLive,
   extensionStoreVersion,
   githubApiBase,
+  leetcodeGraphqlUrl,
+  leetcodeImportEnabled,
 } from "./env";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -130,6 +132,42 @@ describe("OPS_GITHUB_API_STUB (TEST-01, #232)", () => {
     for (const env of ["production", "preview", "development"]) {
       vi.stubEnv("VERCEL_ENV", env);
       expect(githubApiBase(REAL)).toBe(REAL);
+    }
+  });
+});
+
+describe("LeetCode import settings", () => {
+  const REAL = "https://leetcode.com/graphql/";
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("DGN-12 only the exact value true turns the import on", () => {
+    for (const value of [undefined, "", "1", "TRUE", " true", "false"]) {
+      vi.stubEnv("LEETCODE_IMPORT_ENABLED", value);
+      expect(leetcodeImportEnabled()).toBe(false);
+    }
+    vi.stubEnv("LEETCODE_IMPORT_ENABLED", "true");
+    expect(leetcodeImportEnabled()).toBe(true);
+  });
+
+  it("DGN-07 the stub is used only in CI, off Vercel, on http://127.0.0.1:<port>", () => {
+    vi.stubEnv("CI", "true");
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("LEETCODE_GRAPHQL_STUB", "http://127.0.0.1:4011/x");
+    expect(leetcodeGraphqlUrl()).toBe("http://127.0.0.1:4011/graphql/");
+    for (const [name, value] of [
+      ["CI", ""],
+      ["VERCEL_ENV", "preview"],
+      ["LEETCODE_GRAPHQL_STUB", ""],
+      ["LEETCODE_GRAPHQL_STUB", "https://127.0.0.1:4011"],
+      ["LEETCODE_GRAPHQL_STUB", "http://127.0.0.1"],
+      ["LEETCODE_GRAPHQL_STUB", "http://localhost:4011"],
+      ["LEETCODE_GRAPHQL_STUB", "http://127.0.0.1.example.com:4011"],
+    ] as const) {
+      vi.stubEnv("CI", "true");
+      vi.stubEnv("VERCEL_ENV", "");
+      vi.stubEnv("LEETCODE_GRAPHQL_STUB", "http://127.0.0.1:4011");
+      vi.stubEnv(name, value);
+      expect(leetcodeGraphqlUrl(), `${name}=${value}`).toBe(REAL);
     }
   });
 });
