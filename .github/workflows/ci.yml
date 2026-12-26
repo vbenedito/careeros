@@ -206,7 +206,7 @@ jobs:
 
       - name: Dashboard server log (on failure)
         if: failure()
-        run: cat web-integration-server.log || true
+        run: cat web-integration-server.log web-import-off-server.log || true
 
       - name: Stop Supabase
         if: always()

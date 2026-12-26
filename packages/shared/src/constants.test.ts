@@ -166,11 +166,12 @@ describe("constants match the specs", () => {
     }
   });
 
-  it("DGN-01 DGN-05 DGN-08 specs/v2/01-diagnosis.md §3 table equals LEETCODE", () => {
-    const { LEETCODE_USERNAME_PATTERN: pattern, ...numbers } = LEETCODE;
+  it("DGN-01 DGN-05 DGN-06 DGN-07 DGN-08 specs/v2/01-diagnosis.md §3 table equals LEETCODE", () => {
+    const { LEETCODE_USERNAME_PATTERN: pattern, LEETCODE_GRAPHQL_URL: url, ...numbers } = LEETCODE;
     const file = "../v2/01-diagnosis.md";
     const text = readFileSync(resolve(specsDir, file), "utf8");
     expect(/^\| `LEETCODE_USERNAME_PATTERN` \| `([^`]+)` \|/m.exec(text)?.[1]).toBe(pattern.source);
+    expect(/^\| `LEETCODE_GRAPHQL_URL` \| `([^`]+)` \|/m.exec(text)?.[1]).toBe(url);
     const spec = specConstants(file);
     for (const [name, value] of Object.entries(numbers)) {
       expect(spec.get(name), name).toEqual([value]);
