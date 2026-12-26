@@ -34,6 +34,23 @@ values
   ('e0000000-0000-4000-8000-000000000001', tests.user_id('erased'), 'leetcode.com', 'two-sum'),
   ('e0000000-0000-4000-8000-000000000002', tests.user_id('kept'), 'leetcode.com', 'two-sum');
 
+-- v2.0 diagnosis (DATA-20..24 and the private import bookkeeping, #320).
+insert into public.leetcode_profiles (user_id, username)
+values (tests.user_id('erased'), 'erased'), (tests.user_id('kept'), 'kept');
+insert into public.leetcode_topic_counts (user_id, topic_slug, solved)
+values (tests.user_id('erased'), 'array', 1), (tests.user_id('kept'), 'array', 1);
+insert into public.diagnosis_summaries (user_id, last_failed_at)
+values (tests.user_id('erased'), now()), (tests.user_id('kept'), now());
+insert into public.ai_notices (user_id, feature)
+values (tests.user_id('erased'), 'weekly_summary'), (tests.user_id('kept'), 'weekly_summary');
+insert into public.ai_calls (user_id, task, model, input_tokens, output_tokens, latency_ms, status)
+values (tests.user_id('erased'), 'weekly_summary', 'm', 1, 1, 1, 'ok'),
+       (tests.user_id('kept'), 'weekly_summary', 'm', 1, 1, 1, 'ok');
+insert into private.leetcode_import_attempts (user_id)
+values (tests.user_id('erased')), (tests.user_id('kept'));
+insert into private.leetcode_import_cooldowns (user_id, last_import_at)
+values (tests.user_id('erased'), now()), (tests.user_id('kept'), now());
+
 -- Every base table in the application schemas with a user_id column OR a column that references
 -- auth.users(id) by foreign key, whatever its name (pg_constraint).
 create temp table user_tables on commit drop as
@@ -78,17 +95,22 @@ $$;
 -- seed row for both users is added to this file.
 select is(
   (select array_agg(schema_name || '.' || table_name order by schema_name, table_name) from user_tables
-   where schema_name || '.' || table_name <> all (array[
-     'private.link_requests', 'public.account_settings', 'public.admins', 'public.problem_rules',
-     'public.study_session_problems', 'public.study_sessions', 'public.tracked_domains'])),
+   where schema_name || '.' || table_name <> all (array['private.leetcode_import_attempts', 'private.leetcode_import_cooldowns',
+     'private.link_requests', 'public.account_settings', 'public.admins', 'public.ai_calls',
+     'public.ai_notices', 'public.diagnosis_summaries', 'public.leetcode_profiles',
+     'public.leetcode_topic_counts', 'public.problem_rules', 'public.study_session_problems',
+     'public.study_sessions', 'public.tracked_domains'])),
   null::text[],
   'TEST-04 DATA-12 every user-owned table found has a seed row in this test (add one for a new table)'
 );
 
 select ok(
   (select array_agg(schema_name || '.' || table_name order by schema_name, table_name) from user_tables)
-    @> array['private.link_requests', 'public.account_settings', 'public.admins', 'public.problem_rules',
-     'public.study_session_problems', 'public.study_sessions', 'public.tracked_domains'],
+    @> array['private.leetcode_import_attempts', 'private.leetcode_import_cooldowns',
+     'private.link_requests', 'public.account_settings', 'public.admins', 'public.ai_calls',
+     'public.ai_notices', 'public.diagnosis_summaries', 'public.leetcode_profiles',
+     'public.leetcode_topic_counts', 'public.problem_rules', 'public.study_session_problems',
+     'public.study_sessions', 'public.tracked_domains'],
   'TEST-04 DATA-12 discovery finds the known user-owned tables'
 );
 select ok(
@@ -111,8 +133,11 @@ select is(
 );
 select ok(
   pg_temp.tables_holding(tests.user_id('kept'))
-    @> array['private.link_requests', 'public.account_settings', 'public.admins', 'public.problem_rules',
-     'public.study_session_problems', 'public.study_sessions', 'public.tracked_domains'],
+    @> array['private.leetcode_import_attempts', 'private.leetcode_import_cooldowns',
+     'private.link_requests', 'public.account_settings', 'public.admins', 'public.ai_calls',
+     'public.ai_notices', 'public.diagnosis_summaries', 'public.leetcode_profiles',
+     'public.leetcode_topic_counts', 'public.problem_rules', 'public.study_session_problems',
+     'public.study_sessions', 'public.tracked_domains'],
   'TEST-04 DATA-12 deleting one user leaves another user''s rows untouched'
 );
 

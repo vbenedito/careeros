@@ -9,6 +9,7 @@ import {
   DATA,
   DIAGNOSIS,
   ENTITLEMENTS,
+  LEETCODE,
   PROBLEMS,
   PROTOCOL_VERSION,
   SYNC,
@@ -161,6 +162,17 @@ describe("constants match the specs", () => {
   it("DGN-33 DGN-38 specs/v2/01-diagnosis.md §3 table equals WEEKLY_SUMMARY", () => {
     const spec = specConstants("../v2/01-diagnosis.md");
     for (const [name, value] of Object.entries(WEEKLY_SUMMARY)) {
+      expect(spec.get(name), name).toEqual([value]);
+    }
+  });
+
+  it("DGN-01 DGN-05 DGN-08 specs/v2/01-diagnosis.md §3 table equals LEETCODE", () => {
+    const { LEETCODE_USERNAME_PATTERN: pattern, ...numbers } = LEETCODE;
+    const file = "../v2/01-diagnosis.md";
+    const text = readFileSync(resolve(specsDir, file), "utf8");
+    expect(/^\| `LEETCODE_USERNAME_PATTERN` \| `([^`]+)` \|/m.exec(text)?.[1]).toBe(pattern.source);
+    const spec = specConstants(file);
+    for (const [name, value] of Object.entries(numbers)) {
       expect(spec.get(name), name).toEqual([value]);
     }
   });
