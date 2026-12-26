@@ -79,6 +79,18 @@ check_canary() {
       return 1
     fi
   done
+  # DGN-43, acceptance 13: no server log holds a LeetCode username (every one of the integration test
+  # starts with zzlc_). The matching lines are not printed.
+  test -s web-import-off-server.log || {
+    echo "Canary check: the import-off server log is missing" >&2
+    return 1
+  }
+  rc=0
+  grep -qF -- zzlc_ web-integration-server.log web-import-off-server.log || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    echo "A LeetCode username is in a server log, or the check failed (exit $rc)" >&2
+    return 1
+  fi
   # DGN-37: the browser bundles do not even name the AI key.
   rc=0
   grep -rqF -- ANTHROPIC_API_KEY apps/web/.next/static || rc=$?

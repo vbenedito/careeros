@@ -27,17 +27,24 @@ export function logDbError(event: string, error: { code?: unknown }, status?: nu
   logServerError(event, { code, status: status ?? null });
 }
 
-/** Frees the one slot (DGN-06). Never throws, so it cannot hide the result of the import. */
+/**
+ * Frees the one slot (DGN-06) and, after a block, pauses every import (DGN-08). The database call is
+ * tried twice, so one failure does not lose the pause; LeetCode is not called again. Never throws,
+ * so it cannot hide the result of the import.
+ */
 async function release(admin: Admin, claim: Claim, blocked: boolean) {
-  try {
-    const { error, status } = await admin.rpc("fail_leetcode_import", {
-      p_user_id: claim.userId,
-      p_claim_id: claim.claimId,
-      p_blocked: blocked,
-    });
-    if (error) logDbError("leetcode.release_failed", error, status);
-  } catch {
-    logServerError("leetcode.release_failed", { code: "unexpected" });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const { error, status } = await admin.rpc("fail_leetcode_import", {
+        p_user_id: claim.userId,
+        p_claim_id: claim.claimId,
+        p_blocked: blocked,
+      });
+      if (!error) return;
+      if (attempt === 2) logDbError("leetcode.release_failed", error, status);
+    } catch {
+      if (attempt === 2) logServerError("leetcode.release_failed", { code: "unexpected" });
+    }
   }
 }
 
@@ -68,10 +75,8 @@ async function runClaim(
   const slugs = [...new Set(result.recent.data.recentAcSubmissionList.map((s) => s.titleSlug))];
   let catalog: CatalogRow[] = [];
   if (slugs.length > 0) {
-    const read = await deps.session
-      .from("problem_catalog")
-      .select("slug, topic_slugs")
-      .in("slug", slugs);
+    // An RPC, so the solved slugs travel in a POST body and not in a URL that gateway logs keep.
+    const read = await deps.session.rpc("get_catalog_topics", { p_slugs: slugs });
     if (read.error) {
       logDbError("leetcode.catalog_failed", read.error, read.status);
       return unavailable;

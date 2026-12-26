@@ -62,8 +62,8 @@ const done = (data: unknown): Db => ({ data, error: null, status: 200 });
 export const CLAIM = "11111111-1111-4111-8111-111111111111";
 
 /**
- * Fake database clients: `replies` answers each rpc by name (an Error is thrown), `catalog` the
- * catalog read. `calls` records what reached them.
+ * A fake database client: `replies` answers each rpc by name (an Error is thrown), `catalog` is
+ * the reply of `get_catalog_topics`. `calls` records what reached it.
  */
 export function fakeDatabase(
   replies: Record<string, Db | Error> = {},
@@ -76,6 +76,7 @@ export function fakeDatabase(
     ]),
     finish_leetcode_import: done(true),
     fail_leetcode_import: done(true),
+    get_catalog_topics: catalog,
     save_leetcode_username: done(null),
     remove_leetcode_username: done(null),
     ...replies,
@@ -90,14 +91,6 @@ export function fakeDatabase(
       calls.push([name, args]);
       return answer(answers[name]);
     },
-    from: (table: string) => ({
-      select: (columns: string) => ({
-        in: (column: string, values: string[]) => {
-          calls.push([table, { columns, column, values }]);
-          return answer(catalog);
-        },
-      }),
-    }),
   };
   return { client, calls, names: () => calls.map(([name]) => name) };
 }

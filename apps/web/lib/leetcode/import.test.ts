@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -81,14 +82,7 @@ describe("LeetCode import", () => {
     expect(await outcome).toEqual({ status: "imported" });
     expect(db.calls).toEqual([
       ["begin_leetcode_import", { p_user_id: USER }],
-      [
-        "problem_catalog",
-        {
-          columns: "slug, topic_slugs",
-          column: "slug",
-          values: ["two-sum", "valid-anagram", "not-in-catalog"],
-        },
-      ],
+      ["get_catalog_topics", { p_slugs: ["two-sum", "valid-anagram", "not-in-catalog"] }],
       [
         "finish_leetcode_import",
         {
@@ -108,6 +102,49 @@ describe("LeetCode import", () => {
       ],
     ]);
     expectClean({ status: "imported" });
+  });
+
+  it("DGN-07 the catalog is read with the user's session, the lifecycle with the service role", async () => {
+    const admin = fakeDatabase();
+    const session = fakeDatabase();
+    const outcome = await importLeetCodeProfile(USER, {
+      admin: () => admin.client as never,
+      session: session.client as never,
+      fetcher: good().fetcher,
+    });
+    expect(outcome).toEqual({ status: "imported" });
+    expect(session.names()).toEqual(["get_catalog_topics"]);
+    expect(admin.names()).toEqual(["begin_leetcode_import", "finish_leetcode_import"]);
+  });
+
+  it("DGN-07 DGN-43 no slug and no username is ever in a request URL", async () => {
+    const urls: string[] = [];
+    // Real Supabase clients, so the URLs are the ones PostgREST would get.
+    const database = fakeDatabase();
+    const client = createClient("http://127.0.0.1:1", "test-key-not-real", {
+      global: {
+        fetch: async (input, init) => {
+          const url = String(input);
+          urls.push(url);
+          const name = new URL(url).pathname.split("/").at(-1) as string;
+          const { data } = (await database.client.rpc(name, init?.body)) as { data: unknown };
+          return reply(data);
+        },
+      },
+    });
+    const web = good();
+    const outcome = await importLeetCodeProfile(USER, {
+      admin: () => client as never,
+      session: client as never,
+      fetcher: web.fetcher,
+    });
+    expect(outcome).toEqual({ status: "imported" });
+    expect(database.names()).toContain("get_catalog_topics");
+    for (const url of [...urls, ...web.calls.map((c) => c.url)]) {
+      for (const secret of [USERNAME, "two-sum", "valid-anagram", "not-in-catalog"]) {
+        expect(url).not.toContain(secret);
+      }
+    }
   });
 
   it("DGN-10 with no recent submission the catalog is not read", async () => {
@@ -206,12 +243,34 @@ describe("LeetCode import", () => {
     expect(db.calls.at(-1)).toEqual(released(false));
   });
 
-  it("DGN-06 DGN-11 a failing release does not hide the first result", async () => {
+  it("DGN-08 a release that errors is tried once more, so the pause is not lost", async () => {
+    for (const first of [dbError("XX000"), new Error("boom")]) {
+      logged = [];
+      const db = fakeDatabase();
+      const rpc = db.client.rpc;
+      let failures = 0;
+      db.client.rpc = async (name: string, args?: unknown) => {
+        const result = rpc(name, args);
+        if (name !== "fail_leetcode_import" || failures++ > 0) return result;
+        if (first instanceof Error) throw first;
+        return first;
+      };
+      const web = fakeFetch(reply("<html>", 429));
+      const { outcome } = run(db, web);
+      expect(await outcome).toEqual({ status: "unavailable" });
+      expect(db.calls.slice(1)).toEqual([released(true), released(true)]);
+      expect(web.calls).toHaveLength(1);
+      expect(logged.join()).not.toContain("release_failed");
+    }
+  });
+
+  it("DGN-06 DGN-11 a release that keeps failing does not hide the first result", async () => {
     for (const release of [dbError("XX000"), new Error(`boom ${USERNAME}`)]) {
       logged = [];
       const db = fakeDatabase({ fail_leetcode_import: release });
       const { outcome } = run(db, fakeFetch(reply({ data: { matchedUser: null } })));
       expect(await outcome).toEqual({ status: "not_found" });
+      expect(db.names().filter((n) => n === "fail_leetcode_import")).toHaveLength(2);
       expect(logged).toHaveLength(1);
       expectClean(null);
     }

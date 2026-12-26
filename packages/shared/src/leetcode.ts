@@ -20,14 +20,10 @@ const Count = z.int().min(0).max(999_999_999);
 const NoErrors = z.null().optional();
 const DIFFICULTIES = ["All", "Easy", "Medium", "Hard"] as const;
 
-const TagCounts = z
-  .array(
-    z.object({
-      tagSlug: z.string().max(PROBLEMS.PROBLEM_SLUG_MAX).regex(PROBLEMS.PROBLEM_SLUG_PATTERN),
-      problemsSolved: Count,
-    }),
-  )
-  .max(200);
+const Slug = z.string().max(PROBLEMS.PROBLEM_SLUG_MAX).regex(PROBLEMS.PROBLEM_SLUG_PATTERN);
+/** What `finish_leetcode_import` accepts, counted after equal tags are merged. */
+const MAX_TOPICS = 200;
+const TagCounts = z.array(z.object({ tagSlug: Slug, problemsSolved: Count }));
 
 export const LeetCodeProfileReplySchema = z.object({
   errors: NoErrors,
@@ -41,11 +37,13 @@ export const LeetCodeProfileReplySchema = z.object({
             DIFFICULTIES.every((d) => list.filter((e) => e.difficulty === d).length === 1),
           ),
       }),
-      tagProblemCounts: z.object({
-        advanced: TagCounts,
-        intermediate: TagCounts,
-        fundamental: TagCounts,
-      }),
+      tagProblemCounts: z
+        .object({ advanced: TagCounts, intermediate: TagCounts, fundamental: TagCounts })
+        .refine(
+          (levels) =>
+            new Set(Object.values(levels).flatMap((tags) => tags.map((t) => t.tagSlug))).size <=
+            MAX_TOPICS,
+        ),
     }),
   }),
 });
@@ -62,7 +60,9 @@ export const LeetCodeRecentReplySchema = z.object({
           timestamp: z.string().regex(/^\d{1,10}$/),
         }),
       )
-      .max(LEETCODE.LEETCODE_RECENT_AC_LIMIT),
+      .max(LEETCODE.LEETCODE_RECENT_AC_LIMIT)
+      // An entry with an odd slug cannot be in the catalog: skipped, so the counts are kept.
+      .transform((list) => list.filter((entry) => Slug.safeParse(entry.titleSlug).success)),
   }),
 });
 export type LeetCodeRecentReply = z.infer<typeof LeetCodeRecentReplySchema>;

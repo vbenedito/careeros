@@ -34,12 +34,21 @@ describe("what an import stores", () => {
     ]);
   });
 
-  it("DGN-10 a tag that appears twice gives one topic with the larger count", () => {
-    const twice = structuredClone(profile);
-    twice.data.matchedUser.tagProblemCounts.advanced.push({ tagSlug: "array", problemsSolved: 2 });
-    const topics = importCounts(twice, recent, catalogRows).topics;
-    expect(topics.filter((t) => t.topic_slug === "array")).toEqual([
-      { topic_slug: "array", solved: 1234, last_accepted_at: "2025-12-29T09:20:00.000Z" },
-    ]);
+  it("DGN-10 a tag that appears twice gives one topic with the larger count, in any order", () => {
+    // `advanced` is read before `fundamental`, which has array = 1234.
+    for (const [other, expected] of [
+      [2, 1234],
+      [5000, 5000],
+    ] as const) {
+      const twice = structuredClone(profile);
+      twice.data.matchedUser.tagProblemCounts.advanced.push({
+        tagSlug: "array",
+        problemsSolved: other,
+      });
+      const topics = importCounts(twice, recent, catalogRows).topics;
+      expect(topics.filter((t) => t.topic_slug === "array")).toEqual([
+        { topic_slug: "array", solved: expected, last_accepted_at: "2025-12-29T09:20:00.000Z" },
+      ]);
+    }
   });
 });

@@ -11,6 +11,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createOAuthUser, dashboardSession, env, sql } from "./helpers";
 
+// Every username starts with `zzlc_`: integration.sh fails when a server log holds it (AC13).
 const DASHBOARD_URL = env("DASHBOARD_URL");
 const OFF_URL = env("DASHBOARD_IMPORT_OFF_URL");
 const STUB_PORT = Number(new URL(env("LEETCODE_GRAPHQL_STUB")).port);
@@ -144,16 +145,16 @@ const pauseHours = () =>
 describe("LeetCode import (integration)", () => {
   it("DGN-07 DGN-10 AC1 a save stores the counts and topic dates, and nothing else", async () => {
     const user = await signedInUser();
-    expect(await save(user, "int_user-1")).toEqual({
+    expect(await save(user, "zzlc_user-1")).toEqual({
       status: 200,
       body: { saved: true, import: { status: "imported" } },
     });
-    expect(requests.map((r) => r.variables.username)).toEqual(["int_user-1", "int_user-1"]);
+    expect(requests.map((r) => r.variables.username)).toEqual(["zzlc_user-1", "zzlc_user-1"]);
     expect(
       sql(`select username, solved_easy, solved_medium, solved_hard, solved_all,
              imported_at is not null
            from public.leetcode_profiles where user_id = '${user.id}'`),
-    ).toBe("int_user-1|30|20|10|60|t");
+    ).toBe("zzlc_user-1|30|20|10|60|t");
     expect(
       sql(`select topic_slug, solved,
              coalesce(extract(epoch from last_accepted_at)::bigint::text, '-')
@@ -169,28 +170,28 @@ describe("LeetCode import (integration)", () => {
 
   it("DGN-05 AC2 the cooldown refuses again, also in parallel, after Remove and on a change", async () => {
     const user = await signedInUser();
-    expect(await outcome(save(user, "int_a"))).toBe("imported");
+    expect(await outcome(save(user, "zzlc_a"))).toBe("imported");
     requests = [];
     const both = await Promise.all([importAgain(user), importAgain(user)]);
     expect(both.map((r) => r.body.import.status)).toEqual(["cooldown", "cooldown"]);
     expect(Date.parse(both[0]?.body.import.nextAllowedAt)).toBeGreaterThan(Date.now());
     // The same username again changes nothing and is refused too.
-    expect(await outcome(save(user, "int_a"))).toBe("cooldown");
+    expect(await outcome(save(user, "zzlc_a"))).toBe("cooldown");
     expect(count("public.leetcode_topic_counts", user.id)).toBe(3);
 
     expect((await remove(user)).body).toEqual({ removed: true });
     expect(count("private.leetcode_import_cooldowns", user.id)).toBe(1);
-    expect(await outcome(save(user, "int_a"))).toBe("cooldown");
-    expect(await outcome(save(user, "int_b"))).toBe("cooldown");
+    expect(await outcome(save(user, "zzlc_a"))).toBe("cooldown");
+    expect(await outcome(save(user, "zzlc_b"))).toBe("cooldown");
     expect(requests).toEqual([]);
     expect(sql(`select username from public.leetcode_profiles where user_id = '${user.id}'`)).toBe(
-      "int_b",
+      "zzlc_b",
     );
   });
 
   it("DGN-05 AC2 two parallel first imports import once", async () => {
     const user = await signedInUser();
-    sql(`insert into public.leetcode_profiles (user_id, username) values ('${user.id}', 'int_p')`);
+    sql(`insert into public.leetcode_profiles (user_id, username) values ('${user.id}', 'zzlc_p')`);
     const both = await Promise.all([importAgain(user), importAgain(user)]);
     const statuses = both.map((r) => r.body.import.status);
     expect(statuses.filter((s) => s === "imported")).toHaveLength(1);
@@ -201,7 +202,7 @@ describe("LeetCode import (integration)", () => {
   it("DGN-05 AC2 a sixth attempt within 24 h is refused", async () => {
     const user = await signedInUser();
     answer = () => ({ body: { errors: [{ message: "x" }] } });
-    expect(await outcome(save(user, "int_c"))).toBe("unavailable");
+    expect(await outcome(save(user, "zzlc_c"))).toBe("unavailable");
     for (let attempt = 2; attempt <= 5; attempt++) {
       expect(await outcome(importAgain(user))).toBe("unavailable");
     }
@@ -222,12 +223,12 @@ describe("LeetCode import (integration)", () => {
       await gate;
       return good(query);
     };
-    const running = outcome(save(first, "int_d"));
+    const running = outcome(save(first, "zzlc_d"));
     for (let i = 0; i < 100 && requests.length === 0; i++) {
       await new Promise((r) => setTimeout(r, 50));
     }
     expect(requests).toHaveLength(1);
-    expect(await outcome(save(second, "int_e"))).toBe("busy");
+    expect(await outcome(save(second, "zzlc_e"))).toBe("busy");
     expect(count("private.leetcode_import_attempts", second.id)).toBe(0);
     letGo();
     expect(await running).toBe("imported");
@@ -242,7 +243,7 @@ describe("LeetCode import (integration)", () => {
     const first = await signedInUser();
     const second = await signedInUser();
     answer = () => blocked;
-    expect(await outcome(save(first, "int_f"))).toBe("unavailable");
+    expect(await outcome(save(first, "zzlc_f"))).toBe("unavailable");
     expect(requests).toHaveLength(1);
     expect(
       sql(`select imported_at is null from public.leetcode_profiles
@@ -252,7 +253,7 @@ describe("LeetCode import (integration)", () => {
 
     answer = good;
     requests = [];
-    expect(await outcome(save(second, "int_g"))).toBe("unavailable");
+    expect(await outcome(save(second, "zzlc_g"))).toBe("unavailable");
     expect(requests).toEqual([]);
   });
 
@@ -267,7 +268,7 @@ describe("LeetCode import (integration)", () => {
     ] as const) {
       const user = await signedInUser();
       answer = () => reply;
-      expect(await outcome(save(user, "int_h"))).toBe(status);
+      expect(await outcome(save(user, "zzlc_h"))).toBe(status);
       expect(count("public.leetcode_topic_counts", user.id)).toBe(0);
       expect(pauseHours()).toBe(0);
       // The slot is free again.
@@ -277,7 +278,7 @@ describe("LeetCode import (integration)", () => {
 
   it("DGN-12 AC6 with the import off the username is saved and no request is made", async () => {
     const user = await signedInUser();
-    expect(await save(user, "int_i", OFF_URL)).toEqual({
+    expect(await save(user, "zzlc_i", OFF_URL)).toEqual({
       status: 200,
       body: { saved: true, import: { status: "turned_off" } },
     });
@@ -291,7 +292,7 @@ describe("LeetCode import (integration)", () => {
 
   it("DGN-03 AC7 Remove deletes the username, counts and paragraph, not the study history", async () => {
     const user = await signedInUser();
-    expect(await outcome(save(user, "int_j"))).toBe("imported");
+    expect(await outcome(save(user, "zzlc_j"))).toBe("imported");
     const session = randomUUID();
     sql(`insert into public.diagnosis_summaries (user_id, paragraph, model, created_at)
          values ('${user.id}', 'text', 'model', now());

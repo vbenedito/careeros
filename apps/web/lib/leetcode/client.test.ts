@@ -54,6 +54,8 @@ describe("LeetCode client", () => {
       reply(profileReply, 403),
       reply(profileReply, 429),
       reply("", 302, { location: "https://elsewhere.example/" }),
+      // A redirect is a block whatever its body is.
+      reply(profileReply, 302, { location: "https://elsewhere.example/" }),
       reply("<html>Just a moment...</html>"),
       reply("<html>bad gateway</html>", 502),
       reply("", 500),
@@ -85,6 +87,35 @@ describe("LeetCode client", () => {
     }
     const second = fakeFetch(reply(profileReply), reply({ errors: [{ message: "x" }] }));
     expect((await read(second.fetcher)).kind).toBe("failed");
+  });
+
+  it("DGN-08 DGN-09 the body is read up to 256 KiB, then dropped", async () => {
+    const CHUNK = 16 * 1024;
+    for (const [start, kind] of [
+      ["{", "failed"],
+      ["<", "blocked"],
+    ] as const) {
+      let pulled = 0;
+      let cancelled = false;
+      // Stands for an endless body. It ends at 8 MiB so that a missing cap fails, not hangs.
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (pulled >= 512 * CHUNK) return controller.close();
+          const chunk = new Uint8Array(CHUNK).fill("x".charCodeAt(0));
+          if (pulled === 0) chunk[0] = start.charCodeAt(0);
+          pulled += CHUNK;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const { fetcher } = fakeFetch(new Response(body));
+      expect((await read(fetcher)).kind).toBe(kind);
+      expect(pulled).toBeGreaterThan(256 * 1024);
+      expect(pulled).toBeLessThanOrEqual(256 * 1024 + 4 * CHUNK);
+      expect(cancelled).toBe(true);
+    }
   });
 
   it("DGN-11 matchedUser null is not found, also next to errors; the list is not asked for", async () => {
