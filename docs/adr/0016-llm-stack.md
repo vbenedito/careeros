@@ -73,6 +73,17 @@ Accepted with [DGN](../../specs/v2/01-diagnosis.md) (proposed until v2.0 gate 5)
 3. **V3** Where data is processed, and the transfer mechanism for LGPD (data processing addendum, contract clauses). Before #326.
 4. **V4** The sub-processor list and where it is published. Before #326.
 
-Answers: PENDING (tech lead).
+Answers:
+
+- **V1 (2026-12-26): kept up to 30 days; zero retention is not enabled and is only given on request.** Anthropic deletes API inputs and outputs automatically within 30 days ([organization data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), page updated 2026-07-01). Exceptions: features where the customer controls retention, such as the Files API (not used here); a zero-data-retention agreement; enforcement of the Usage Policy (flagged content up to 2 years, safety classifier scores up to 7 years); feedback submissions (5 years); legal duties. Zero retention is not self-serve: Anthropic approves it and turns it on per organization ([API and data retention](https://platform.claude.com/docs/en/build-with-claude/api-and-data-retention)), so we do not count on it. The same page lists "Covered Models" that need 30-day retention (Fable, Mythos and Opus 5.6 models); the Haiku model used here is not one of them. With structured outputs the JSON schema is cached for up to 24 hours; ours holds no user data.
+- **V2 (2026-12-26): no training on our data, so no stop is needed.** Under the [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) (effective 2025-06-17), section B, Anthropic may not train models on customer content from the services. Two more points from the same terms: section D.3 asks the customer to tell its users that factual statements in outputs should be checked, which the label of DGN-34 ("Written by AI. It can be wrong.") must cover (to confirm in #325 and #326); and the data processing addendum is part of the terms (section C), an input for V3.
+- **V3:** PENDING (tech lead).
+- **V4:** PENDING (tech lead).
 
 What the privacy page must say is in SEC-13 (amended 2026-12-07, #318). No real provider call is made in production before items 1–4 are answered and the privacy page is live (DGN-44).
+
+## Update 2026-12-26 (#321): implementation
+
+- **Client.** A small hand-written client over `fetch` (`apps/web/lib/llm/anthropic.ts`), no SDK and no new dependency: there is one endpoint, with no tools and no streaming.
+- **Model (O12).** `weekly_summary` uses `claude-haiku-5-5`, the smallest current Claude model: USD 0.10 per million input tokens and USD 0.50 per million output tokens for prompts up to 100,000 tokens ([pricing](https://platform.claude.com/docs/en/about-claude/pricing), checked 2026-12-26). Its thinking mode is turned off, because thinking tokens count toward the 300-token output limit.
+- **Spend cap.** The check uses the calls already recorded, so it is a guard, not a hard limit: parallel calls can pass it together, a call that returns no usage (timeout, network or HTTP error) counts as 0 tokens, and a call whose record fails is missing from the sum. If the month's cost cannot be read, no call is made. **Proposed, needs the product owner's approval:** also set a spend limit in the provider's console before the first real call, as a second guard.

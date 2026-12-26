@@ -26,6 +26,10 @@ export OPS_LEDGER_TOKEN
 # RDS-51: a second canary for the posts write token; the stub accepts it for writes (and reads).
 OPS_POSTS_WRITE_TOKEN=canary_w_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 export OPS_POSTS_WRITE_TOKEN
+# DGN-37: a third canary for the AI provider key. AI_ENABLED stays unset, so nothing is ever called.
+ANTHROPIC_API_KEY=canary_ai_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+export ANTHROPIC_API_KEY
+unset AI_ENABLED
 export CI=true # githubApiBase also requires it
 export OPS_GITHUB_API_STUB=http://127.0.0.1:4010
 
@@ -53,7 +57,7 @@ check_canary() {
     return 1
   }
   local rc name
-  for name in OPS_LEDGER_TOKEN OPS_POSTS_WRITE_TOKEN; do
+  for name in OPS_LEDGER_TOKEN OPS_POSTS_WRITE_TOKEN ANTHROPIC_API_KEY; do
     rc=0
     grep -rqF -- "${!name}" apps/web/.next web-integration-server.log github-stub.log || rc=$?
     if [ "$rc" -gt 1 ]; then
@@ -65,6 +69,13 @@ check_canary() {
       return 1
     fi
   done
+  # DGN-37: the browser bundles do not even name the AI key.
+  rc=0
+  grep -rqF -- ANTHROPIC_API_KEY apps/web/.next/static || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    echo "ANTHROPIC_API_KEY is named in the client bundle, or the check failed (exit $rc)" >&2
+    return 1
+  fi
 }
 check_canary
 pnpm --filter @careeros/extension test:integration

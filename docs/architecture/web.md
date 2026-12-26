@@ -1,6 +1,6 @@
 # Web app design
 
-Type: living · Owner: tech lead · Last reviewed: 2026-11-18
+Type: living · Owner: tech lead · Last reviewed: 2026-12-26
 
 Low-level design of `apps/web`: the Next.js dashboard and the public landing page, deployed on Vercel. Rules are in [AUTH](../../specs/v0/02-auth.md), [DASH](../../specs/v0/06-dashboard.md), [SEC](../../specs/v0/07-security-privacy.md) and [LAND](../../specs/landing/00-landing.md). The big picture is in the [overview](overview.md).
 
@@ -105,6 +105,20 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 The viewer's time zone comes from the `tz` cookie set by `TimeZoneGate` (`components/dashboard/time-zone-sync.tsx`), which on a first visit keeps the page behind the loading skeleton until the refreshed, zone-aware render arrives (the UTC page is sent too and revealed by CSS after 4 s, so a failed hydration never leaves the skeleton up) and shows `UtcHint` when days fall back to UTC (#70); the zone is validated (`lib/dashboard/time-zone.ts`) and checked again by the database (DASH-07, DATA-10). Pure view logic lives in `lib/dashboard/*`, `lib/settings/*` and `lib/problems/*` (problem list, switch decisions, announcement flag; the name comes from `problemName` in `packages/shared`, PRB-12).
 
 Browser-side code talks to the extension through `lib/extension/messenger.ts` (2 s timeout, 15 s for `DISCONNECT`) and reads replies with `lib/extension/protocol.ts`, which also detects an outdated extension or another account (AUTH-07a/07b). Browser calls to the app's own API go through `lib/http/request.ts`, which validates every body with Zod.
+
+## LLM stack
+
+`lib/llm/` (`server-only`, [ADR-0016](../adr/0016-llm-stack.md), DGN-37..43) is the only code that calls an AI provider. No route uses it yet (#324).
+
+| File | Role |
+|---|---|
+| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, `ANTHROPIC_API_KEY`), input check, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage, or a reason; never throws |
+| `tasks.ts`, `prompts/` | Per task: model id, fixed system prompt, input and output schemas (`packages/shared`), max output tokens, timeout; and the price of each model |
+| `spend.ts` | Cost of the current month (UTC) from the recorded tokens; unknown cost = no call |
+| `anthropic.ts` | The provider adapter: plain `fetch` to the Messages API, no tools, redirects refused, error bodies dropped |
+| `types.ts` | The provider and store interfaces. The store is injected; its table is `ai_calls` (DATA-24) |
+
+User data goes only into one marked JSON block of the user message, with `<` and `>` escaped so it cannot close the block (DGN-39). Logs hold a code and an HTTP status only. What the cap does not guarantee is in the ADR update of 2026-12-26.
 
 ## Error handling and logging
 

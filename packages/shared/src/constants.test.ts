@@ -4,7 +4,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AUTH, DATA, ENTITLEMENTS, PROBLEMS, PROTOCOL_VERSION, SYNC, TRACKING } from "./constants";
+import {
+  AUTH,
+  DATA,
+  ENTITLEMENTS,
+  PROBLEMS,
+  PROTOCOL_VERSION,
+  SYNC,
+  TRACKING,
+  WEEKLY_SUMMARY,
+} from "./constants";
 
 const specsDir = resolve(import.meta.dirname, "../../../specs/v0");
 
@@ -145,6 +154,13 @@ describe("constants match the specs", () => {
     for (const rule of PROBLEMS.BUILT_IN_PROBLEM_RULES) {
       expect(`/${rule.prefix.join("/")}/`).toBe(PROBLEMS.PROBLEM_PATH_PREFIX);
       expect(rule.kind).toBe("slug");
+    }
+  });
+
+  it("DGN-33 DGN-38 specs/v2/01-diagnosis.md §3 table equals WEEKLY_SUMMARY", () => {
+    const spec = specConstants("../v2/01-diagnosis.md");
+    for (const [name, value] of Object.entries(WEEKLY_SUMMARY)) {
+      expect(spec.get(name), name).toEqual([value]);
     }
   });
 

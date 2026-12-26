@@ -98,6 +98,21 @@ describe("production build validation (ENV-05b)", () => {
     ]);
   });
 
+  it("DGN-37 DGN-40 DGN-41 the AI variables are optional; a NEXT_PUBLIC_ key fails the build", () => {
+    expect(
+      productionEnvProblems({
+        ...valid,
+        AI_ENABLED: "true",
+        AI_MONTHLY_SPEND_CAP_USD: "5",
+        ANTHROPIC_API_KEY: "test-key",
+      }),
+    ).toEqual([]);
+    const problems = productionEnvProblems({ ...valid, NEXT_PUBLIC_ANTHROPIC_API_KEY: "test-key" });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^NEXT_PUBLIC_ANTHROPIC_API_KEY must not exist/);
+    expect(problems[0]).not.toContain("test-key");
+  });
+
   it("ENV-05c EXTENSION_STORE_VERSION is optional: missing, empty and major.minor.patch pass", () => {
     for (const value of [undefined, "", "0.2.3", " 0.3.0 "]) {
       expect(productionEnvProblems({ ...valid, EXTENSION_STORE_VERSION: value })).toEqual([]);
