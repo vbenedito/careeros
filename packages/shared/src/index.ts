@@ -3,6 +3,7 @@
  * dashboard (ADR-0001). Keep it free of browser, Chrome and Node specifics.
  */
 export * from "./constants";
+export * from "./diagnosis";
 export * from "./domain";
 export * from "./extension-features";
 export * from "./format";
