@@ -20,6 +20,8 @@ select plan(9);
 --     plan, ENT-01), so every signed-in user may read every row. It is allowed only because the
 --     table has no write grant for clients and the policy is SELECT-only; both are asserted at
 --     the end of this file, so a write policy or grant added to `plans` fails here.
+--   problem_topics.*, problem_catalog.*: the same pair for the problem catalog, which holds no
+--     user data (DGN-19, DATA-19).
 create temp table policy_exceptions (policy_key text primary key, reason text not null) on commit drop;
 insert into policy_exceptions values
   ('tracked_domains.tracked_domains_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01)'),
@@ -29,10 +31,14 @@ insert into policy_exceptions values
   ('study_session_problems.study_session_problems_no_anonymous',
    'restrictive anonymous-JWT refusal (AUTH-01, DATA-16)'),
   ('problem_rules.problem_rules_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, PSR-22)'),
-  ('admins.admins_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, ADM-01)');
+  ('admins.admins_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, ADM-01)'),
+  ('problem_topics.problem_topics_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, DGN-19)'),
+  ('problem_catalog.problem_catalog_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, DGN-19)');
 create temp table reference_policies (policy_key text primary key, reason text not null) on commit drop;
 insert into reference_policies values
-  ('plans.plans_select_all', 'read-only reference table without user data (ENT-01)');
+  ('plans.plans_select_all', 'read-only reference table without user data (ENT-01)'),
+  ('problem_topics.problem_topics_select_all', 'read-only reference table without user data (DGN-19)'),
+  ('problem_catalog.problem_catalog_select_all', 'read-only reference table without user data (DGN-19)');
 
 -- An expression "binds to the caller" when it compares an owner column (user_id or id, optionally
 -- table-qualified) with auth.uid(), in either order, bare or wrapped in a subselect as pg_policies
@@ -119,15 +125,16 @@ select is(
   'TEST-07 SEC-07 every public table has row level security enabled'
 );
 
--- The permissive exception is safe only while it stays read-only: SELECT-only policy, and no
+-- A permissive exception is safe only while it stays read-only: SELECT-only policy, and no
 -- INSERT, UPDATE, DELETE or TRUNCATE grant for any client role (ENT-01).
 select is(
-  (select array_agg(p.tablename || '.' || p.policyname || ':' || p.cmd order by p.policyname)
+  (select array_agg(p.tablename || '.' || p.policyname || ':' || p.cmd order by p.tablename, p.policyname)
    from pg_policies p
    join reference_policies r on r.policy_key = p.tablename || '.' || p.policyname
    where p.schemaname = 'public' and p.permissive = 'PERMISSIVE' and p.roles = array['authenticated']::name[]),
-  array['plans.plans_select_all:SELECT'],
-  'ENT-01 SEC-07 the reference-table exception exists, is permissive, SELECT-only and for exactly {authenticated}'
+  array['plans.plans_select_all:SELECT', 'problem_catalog.problem_catalog_select_all:SELECT',
+        'problem_topics.problem_topics_select_all:SELECT'],
+  'ENT-01 DGN-19 SEC-07 every reference-table exception exists, is permissive, SELECT-only and for exactly {authenticated}'
 );
 select is(
   (select array_agg(t.tablename || ':' || g.privilege order by t.tablename, g.privilege)
