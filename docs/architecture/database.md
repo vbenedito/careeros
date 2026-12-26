@@ -129,7 +129,8 @@ erDiagram
   LEETCODE_IMPORT_ATTEMPTS {
     uuid user_id FK
     timestamptz created_at
-    uuid claim_id "while in flight"
+    uuid claim_id "links an import to its user"
+    boolean voided "username changed or removed since"
   }
   LEETCODE_IMPORT_COOLDOWNS {
     uuid user_id PK
@@ -218,7 +219,9 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `finish_leetcode_import(p_user_id, p_claim_id, p_solved_easy, p_solved_medium, p_solved_hard, p_solved_all, p_topics) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the input strictly (`INVALID_ARGUMENT`, `INVALID_TOPICS`, `22023`: exact keys, slug pattern, whole counts, ISO UTC times, no duplicate, at most 200 topics), then stores everything or nothing | DATA-20, DATA-21, DGN-09, DGN-10 |
 | `fail_leetcode_import(p_user_id, p_claim_id, p_blocked) → boolean` | `definer`, `search_path = ''` | `service_role` | Frees the slot; with `p_blocked` pauses every import for 24 hours | DATA-20, DGN-08, DGN-11 |
 | `get_ai_usage_since(p_since)` | `invoker`, `stable`, `search_path = ''` | `service_role` | Token sums per model over all users since a time; a null time is an error | DATA-24, DGN-41 |
-| `private.lock_caller() → uuid` | invoker (runs as the definer wrappers) | none | Refuses no user or an anonymous JWT (`PT401`), takes the per-user ingest lock, returns the caller | DATA-09, DATA-20 |
+| `private.lock_account(p_user_id) → boolean` | invoker (runs as the definer wrappers) | none | Locks 1 and 2 of the [LeetCode import](#leetcode-import-data-20); false when the account does not exist | DATA-09, DATA-12 |
+| `private.lock_caller() → uuid` | invoker (runs as the definer wrappers) | none | Refuses no user, an anonymous JWT or a deleted account (`PT401`), locks the account, returns the caller | DATA-09, DATA-20 |
+| `private.end_leetcode_claim(p_user_id, p_claim_id) → text` | invoker (runs as the definer wrappers) | none | Checks the owner of the claim and frees the slot: `current`, `void` (freed, store nothing) or `stale` (nothing changed). Shared by `finish` and `fail` | DATA-20, DGN-06 |
 | `private.delete_leetcode_data(p_user_id)` | invoker (runs as the definer wrappers) | none | The delete shared by a username change and Remove | DGN-03 |
 | `consume_extension_link_quota() → boolean` | `definer` | `authenticated` | Records one request for `auth.uid()`; false above 5 per minute | AUTH-08 |
 | `private.plan_of(p_user_id uuid) → text` | `invoker`, `search_path = ''` | none | Plan of a user; `'free'` for everyone in v1. A later per-account plan changes only this function | ENT-02, ENT-12 |
@@ -228,10 +231,11 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 
 One import is three steps of the server route: `begin_leetcode_import`, at most two calls to LeetCode, then `finish_leetcode_import` or `fail_leetcode_import`. The functions are for `service_role` only, because a client that could call them could hold the one slot or pause everybody.
 
-- **Locks.** Always the per-user ingest lock first, then the row of `private.leetcode_import_state` (`for update`). Parallel requests therefore cannot both pass a check, and the functions cannot deadlock with each other.
+- **Locks**, in this order in every function that writes: (1) the per-user ingest lock; (2) the user's `auth.users` row, `for key share` (both in `private.lock_account`); (3) the row of `private.leetcode_import_state`, `for update`. Parallel requests therefore cannot both pass a check. Step 2 is there for account deletion, which locks the `auth.users` row first and its cascades afterwards: it now waits for the function, or the function waits and then finds no account. The service row comes last, so that wait never blocks the imports of other users. Step 2 needs `UPDATE` on `auth.users` for the function owner; the migration stops with an error when it is missing.
 - **`begin`** returns `outcome`: `no_username`, `paused`, `cooldown`, `attempts` or `busy` (checked in this order) with `next_allowed_at`, or `ok` with `claim_id` and `username`. Only `ok` records an attempt.
 - **Lease.** The slot of a crashed import can be taken again after 60 seconds. The old claim is then no longer the current one, so its late `finish` or `fail` frees nothing and stores nothing.
-- **Username changed or removed meanwhile.** Both clear `claim_id` in the user's attempt row, so `finish` frees the slot, returns false and stores nothing, not even the cooldown.
+- **Owner of the claim.** `finish` and `fail` first look for the claim in the user's own attempt rows; a claim of another user changes nothing. After an account deletion the attempt row is gone, and the slot is freed only when no other user's attempt holds the claim.
+- **Username changed or removed meanwhile.** Both mark the user's attempt rows `voided`, so `finish` frees the slot, returns false and stores nothing, not even the cooldown.
 - **A refused input** (`22023`) rolls back and leaves the slot taken: the route must then call `fail_leetcode_import`, or the slot waits for its lease.
 
 ### Limit error (ENT-05, ENT-06; PSR-15 for problem rules)
@@ -335,7 +339,7 @@ How they reach production: [release process](../process/release.md#database-migr
 | `130_problem_domains` | The widened check and the one list, v2 ingest of `neetcode.io` and of domains outside the list (only that element `invalid`), old clients (0.2.3, 0.3.0), `get_problem_totals_v2` with two sites and its grants (invoker, authenticated only), the old function is gone, RLS, history delete across sites (PRB-16, PRB-18..20, DATA-15a) |
 | `140_problem_rules` | Rule insert checks (tracked, built-in, lookalike, prefix, kind, label, confirmation, duplicate), cap and `PSR-15` error, grants, RLS, tombstone and re-add, per-domain delete, ingest by rule (the five cases of PSR-23), the insert trigger, account deletion, extension 0.2.3 / 0.3.0 / 0.3.1 fixtures (PSR-01..25, PRB-20) |
 | `150_problem_catalog` | Exact columns, checks, grants (also `service_role`), read by every signed-in user, anonymous refusal, account deletion leaves it unchanged; shipped rows are consistent (DGN-15..19, DATA-19) |
-| `160_diagnosis` | Exact columns, checks, grants per role, isolation, anonymous refusal; username save, change and Remove; every `begin` outcome, rolling attempts, cooldown, lease, stale claim, username changed during an import, pause; topic replace and strict input; notice and switch; usage sums; last days and time zones; account deletion during an import (DATA-20..25, DGN-01..11, DGN-31, DGN-36, DGN-41, DGN-42) |
+| `160_diagnosis` | Exact columns, checks, grants per role, isolation, anonymous refusal; username save, change and Remove; every `begin` outcome, rolling attempts, cooldown, lease, stale claim, username changed during an import, claim of another user, pause; no action of one user changes a row of another; topic replace and strict input; notice and switch; usage sums; last days and time zones; account deletion during an import (DATA-20..25, DGN-01..11, DGN-31, DGN-36, DGN-41, DGN-42) |
 
 ## Backups
 

@@ -3,8 +3,24 @@
 -- specs/v2/01-diagnosis.md §3 (the constants repeated here, see db-parity.test.ts), DGN-01..12.
 -- Additive: nothing that exists today reads or writes these objects.
 --
--- Lock order, the same in every function (no deadlock): first the per-user lock of ingest
--- (DATA-09), then the one row of private.leetcode_import_state (`for update`).
+-- Lock order, the same in every function that writes:
+--   1. the per-user lock of ingest (DATA-09);
+--   2. the user's auth.users row, `for key share`: an account deletion locks that row first and its
+--      cascades afterwards, so without this step it would deadlock with a function that already
+--      holds rows of the user and then inserts one (the foreign key locks the same row);
+--   3. the one row of private.leetcode_import_state, `for update` (import functions only). It comes
+--      last, so waiting for a deletion of one account never blocks the imports of the others.
+
+-- Step 2 needs UPDATE on auth.users for the owner of the functions. Stop here, before anything is
+-- created, when it is missing: every function below would fail at run time.
+do $$
+begin
+  if not has_table_privilege(current_user, 'auth.users', 'SELECT')
+     or not has_table_privilege(current_user, 'auth.users', 'UPDATE') then
+    raise exception 'Role % needs SELECT and UPDATE on auth.users (select ... for key share)', current_user;
+  end if;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- DATA-20: the public LeetCode username and the solved counts of the last successful import.
@@ -122,12 +138,13 @@ create index ai_calls_user_idx on public.ai_calls (user_id); -- FK cascade
 -- ---------------------------------------------------------------------------------------------
 -- DATA-20: import bookkeeping, not exposed.
 -- ---------------------------------------------------------------------------------------------
--- DGN-05: one row per attempt. `claim_id` links the import in flight to its user and is cleared when
--- it ends, or when the username is changed or removed: such an import then stores nothing.
+-- DGN-05: one row per attempt. `claim_id` links an import to its user. `voided` is set when the
+-- username is changed or removed: the import of that claim then stores nothing (DGN-03).
 create table private.leetcode_import_attempts (
   user_id uuid not null references auth.users (id) on delete cascade,
   created_at timestamptz not null default now(),
-  claim_id uuid
+  claim_id uuid not null default gen_random_uuid(),
+  voided boolean not null default false
 );
 create index leetcode_import_attempts_user_created_idx
   on private.leetcode_import_attempts (user_id, created_at);
@@ -213,7 +230,22 @@ create policy ai_notices_no_anonymous on public.ai_notices
 -- Write paths of the signed-in user (act on auth.uid() only)
 -- =============================================================================================
 
--- The signed-in caller, after taking their per-user lock (DATA-09). Refuses an anonymous JWT.
+-- Steps 1 and 2 of the lock order. False when the account does not exist (any more): no row of the
+-- user may then be inserted. When true, the account cannot be deleted before this transaction ends.
+create function private.lock_account(p_user_id uuid)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('ingest_study_sessions:' || p_user_id::text, 0));
+  perform 1 from auth.users where id = p_user_id for key share;
+  return found;
+end;
+$$;
+
+-- The signed-in caller, after locking their account. Refuses an anonymous JWT and a session whose
+-- account was deleted.
 create function private.lock_caller()
 returns uuid
 language plpgsql
@@ -225,7 +257,9 @@ begin
   if caller is null or coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then
     raise exception 'NOT_AUTHENTICATED' using errcode = 'PT401';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('ingest_study_sessions:' || caller::text, 0));
+  if not private.lock_account(caller) then
+    raise exception 'NOT_AUTHENTICATED' using errcode = 'PT401';
+  end if;
   return caller;
 end;
 $$;
@@ -241,8 +275,8 @@ begin
   delete from public.leetcode_topic_counts where user_id = p_user_id;
   delete from public.diagnosis_summaries where user_id = p_user_id;
   delete from public.leetcode_profiles where user_id = p_user_id;
-  update private.leetcode_import_attempts set claim_id = null
-  where user_id = p_user_id and claim_id is not null;
+  update private.leetcode_import_attempts set voided = true
+  where user_id = p_user_id and not voided;
 end;
 $$;
 
@@ -341,7 +375,10 @@ begin
   if p_user_id is null then
     raise exception 'INVALID_ARGUMENT' using errcode = '22023', detail = 'p_user_id is required';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('ingest_study_sessions:' || p_user_id::text, 0));
+  if not private.lock_account(p_user_id) then
+    return query select 'no_username', null::uuid, null::text, null::timestamptz;
+    return;
+  end if;
   select * into strict v_state from private.leetcode_import_state for update;
 
   select p.username into v_username from public.leetcode_profiles p where p.user_id = p_user_id;
@@ -389,8 +426,45 @@ begin
 end;
 $$;
 
+-- Ends a claim: locks, checks that the claim belongs to the user, and frees the slot when it is the
+-- current one. Returns
+--   `current`: the slot was freed and the result of the import may be stored;
+--   `void`: the slot was freed, but the username was changed or removed since begin, or the account
+--     was deleted: store nothing;
+--   `stale`: nothing changed. The claim was replaced or already ended, or it is not this user's.
+create function private.end_leetcode_claim(p_user_id uuid, p_claim_id uuid)
+returns text
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_account boolean := private.lock_account(p_user_id);
+  v_voided boolean;
+begin
+  perform 1 from private.leetcode_import_state s where s.claim_id = p_claim_id for update;
+  if not found then
+    return 'stale';
+  end if;
+  if v_account then
+    select a.voided into v_voided from private.leetcode_import_attempts a
+    where a.user_id = p_user_id and a.claim_id = p_claim_id;
+    if not found then
+      return 'stale';
+    end if;
+  else
+    -- The attempt went with the account. A claim that still has an attempt is another user's.
+    if exists (select 1 from private.leetcode_import_attempts a where a.claim_id = p_claim_id) then
+      return 'stale';
+    end if;
+    v_voided := true;
+  end if;
+  update private.leetcode_import_state set in_flight_since = null, claim_id = null;
+  return case when v_voided then 'void' else 'current' end;
+end;
+$$;
+
 -- Stores a successful import and frees the slot, in one transaction. Returns false and stores
--- nothing when the claim is no longer the current one, or the username was changed or removed (or
+-- nothing when the claim is not the current one of this user, or the username was changed or removed (or
 -- the account deleted) since begin. p_topics: [{"topic_slug", "solved", "last_accepted_at"}],
 -- exactly these keys, last_accepted_at null or an ISO UTC time (Date.toISOString).
 create function public.finish_leetcode_import(
@@ -450,17 +524,7 @@ begin
     raise exception 'INVALID_TOPICS' using errcode = '22023', detail = 'duplicate topic';
   end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('ingest_study_sessions:' || p_user_id::text, 0));
-  perform 1 from private.leetcode_import_state for update;
-
-  update private.leetcode_import_state set in_flight_since = null, claim_id = null
-  where claim_id = p_claim_id;
-  if not found then
-    return false;
-  end if;
-  update private.leetcode_import_attempts set claim_id = null
-  where user_id = p_user_id and claim_id = p_claim_id;
-  if not found then
+  if private.end_leetcode_claim(p_user_id, p_claim_id) <> 'current' then
     return false;
   end if;
 
@@ -484,9 +548,9 @@ begin
 end;
 $$;
 
--- Ends a failed import: frees the slot when the claim is still the current one (the return value).
--- p_blocked (403, 429 or a body that is not JSON) pauses every import, also when the claim has
--- expired: LeetCode did block the service (DGN-08). The last good data stays (DGN-11).
+-- Ends a failed import: frees the slot when the claim is the current one of this user (the return
+-- value). p_blocked (403, 429 or a body that is not JSON) pauses every import, whatever the claim:
+-- LeetCode did block the service (DGN-08). The last good data stays (DGN-11).
 create function public.fail_leetcode_import(p_user_id uuid, p_claim_id uuid, p_blocked boolean)
 returns boolean
 language plpgsql
@@ -500,18 +564,11 @@ begin
     raise exception 'INVALID_ARGUMENT' using errcode = '22023',
       detail = 'p_user_id, p_claim_id and p_blocked are required';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('ingest_study_sessions:' || p_user_id::text, 0));
-  perform 1 from private.leetcode_import_state for update;
-
+  v_freed := private.end_leetcode_claim(p_user_id, p_claim_id) <> 'stale';
   -- LEETCODE_BLOCK_PAUSE_H
   if p_blocked then
     update private.leetcode_import_state set paused_until = now() + interval '24 hours';
   end if;
-  update private.leetcode_import_state set in_flight_since = null, claim_id = null
-  where claim_id = p_claim_id;
-  v_freed := found;
-  update private.leetcode_import_attempts set claim_id = null
-  where user_id = p_user_id and claim_id = p_claim_id;
   return v_freed;
 end;
 $$;
@@ -584,6 +641,9 @@ $$;
 -- Function grants. Supabase's default privileges give EXECUTE on new public functions to
 -- service_role (and, before 20261105110000, to anon and authenticated): name every role.
 -- =============================================================================================
+revoke all on function private.lock_account(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.end_leetcode_claim(uuid, uuid)
+  from public, anon, authenticated, service_role;
 revoke all on function private.lock_caller() from public, anon, authenticated, service_role;
 revoke all on function private.delete_leetcode_data(uuid)
   from public, anon, authenticated, service_role;

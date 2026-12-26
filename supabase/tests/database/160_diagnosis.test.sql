@@ -1,10 +1,11 @@
 -- v2.0 diagnosis tables and import bookkeeping (#320): DATA-20..25, DGN-01..10, DGN-29..31, DGN-36,
 -- DGN-41, DGN-42. The import functions run as service_role, the others as the signed-in user.
 -- now() does not move inside a test: time passes by moving the stored times back.
--- Real parallel sessions cannot be tested here; the locks were tried by hand (PR of #320).
+-- Real parallel sessions cannot be tested here; the locks, also against an account deletion, were
+-- tried with two sessions (PR of #320).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(171);
+select plan(197);
 
 select tests.create_user('ana');
 select tests.create_user('ben');
@@ -32,7 +33,7 @@ select columns_are('public', 'ai_calls',
   array['id', 'user_id', 'task', 'model', 'input_tokens', 'output_tokens', 'latency_ms', 'status',
         'created_at'],
   'DATA-24 DGN-42 ai_calls holds no prompt, input or output');
-select columns_are('private', 'leetcode_import_attempts', array['user_id', 'created_at', 'claim_id'],
+select columns_are('private', 'leetcode_import_attempts', array['user_id', 'created_at', 'claim_id', 'voided'],
   'DATA-20 the attempt rows hold no username');
 select columns_are('private', 'leetcode_import_cooldowns', array['user_id', 'last_import_at'],
   'DATA-20 DGN-05 the cooldown row holds no username and no imported data');
@@ -599,6 +600,144 @@ reset role;
 select tests.clear_authentication();
 
 -- =============================================================================================
+-- SEC-07: nothing ana does changes a row of ben, and nothing of ben decides what ana may do
+-- =============================================================================================
+delete from private.leetcode_import_attempts;
+delete from private.leetcode_import_cooldowns;
+delete from claims;
+update private.leetcode_import_state set paused_until = null, in_flight_since = null, claim_id = null;
+delete from public.leetcode_profiles;
+delete from public.leetcode_topic_counts;
+delete from public.diagnosis_summaries;
+delete from public.ai_notices;
+insert into public.leetcode_profiles
+  (user_id, username, solved_easy, solved_medium, solved_hard, solved_all, imported_at)
+select tests.user_id(n), n, 7, 7, 7, 21, now() - interval '2 hours' from unnest(array['ana', 'ben']) as n;
+insert into public.leetcode_topic_counts (user_id, topic_slug, solved)
+select tests.user_id(n), t, 7 from unnest(array['ana', 'ben']) as n, unnest(array['array', 'graph']) as t;
+insert into public.diagnosis_summaries (user_id, paragraph, model, created_at)
+select tests.user_id(n), 'Focus on graphs.', 'm', now() from unnest(array['ana', 'ben']) as n;
+insert into public.ai_notices (user_id, feature)
+select tests.user_id(n), 'weekly_summary' from unnest(array['ana', 'ben']) as n;
+-- ben: in cooldown, with five attempts in the window and one older than it.
+insert into private.leetcode_import_cooldowns values (tests.user_id('ben'), now() - interval '2 hours');
+insert into private.leetcode_import_attempts (user_id, created_at)
+select tests.user_id('ben'), now() - h * interval '1 hour' from unnest(array[2, 3, 4, 5, 6, 30]) as h;
+
+-- Every row of a user in the tables a function of this file writes.
+create function pg_temp.rows_of(uid uuid)
+returns jsonb
+language sql
+as $$
+  select jsonb_build_object(
+    'profile', (select jsonb_agg(to_jsonb(t)) from public.leetcode_profiles t where t.user_id = uid),
+    'topics', (select jsonb_agg(to_jsonb(t) order by t.topic_slug) from public.leetcode_topic_counts t where t.user_id = uid),
+    'summary', (select jsonb_agg(to_jsonb(t)) from public.diagnosis_summaries t where t.user_id = uid),
+    'notices', (select jsonb_agg(to_jsonb(t)) from public.ai_notices t where t.user_id = uid),
+    'cooldown', (select jsonb_agg(to_jsonb(t)) from private.leetcode_import_cooldowns t where t.user_id = uid),
+    'attempts', (select jsonb_agg(to_jsonb(t) order by t.created_at) from private.leetcode_import_attempts t where t.user_id = uid));
+$$;
+create temp table before_ana on commit drop as select pg_temp.rows_of(tests.user_id('ben')) as ben;
+select is(
+  (select count(*)::int from before_ana, jsonb_each(ben) as e where jsonb_typeof(e.value) = 'array'),
+  6, 'SEC-07 the other user has rows in all six tables');
+
+set local role service_role;
+insert into claims select outcome, claim_id from public.begin_leetcode_import(tests.user_id('ana'));
+select is((select name from claims), 'ok',
+  'DGN-05 SEC-07 the cooldown and the attempts of another user do not block an import');
+reset role;
+select is(pg_temp.rows_of(tests.user_id('ben')), (select ben from before_ana),
+  'DGN-05 SEC-07 begin changes no row of another user');
+set local role service_role;
+select is(
+  public.finish_leetcode_import(tests.user_id('ana'), (select id from claims), 1, 1, 1, 3,
+    '[{"topic_slug":"array","solved":1,"last_accepted_at":null}]'),
+  true, 'DGN-10 the import of one user is stored');
+reset role;
+select is(pg_temp.rows_of(tests.user_id('ben')), (select ben from before_ana),
+  'DGN-10 SEC-07 finish changes no row of another user');
+
+select tests.authenticate_as(tests.user_id('ana'));
+select public.save_leetcode_username('ana-2');
+reset role;
+select is(pg_temp.rows_of(tests.user_id('ben')), (select ben from before_ana),
+  'DGN-03 SEC-07 a username change changes no row of another user');
+set local role authenticated;
+select public.remove_leetcode_username();
+reset role;
+select is(pg_temp.rows_of(tests.user_id('ben')), (select ben from before_ana),
+  'DGN-03 SEC-07 Remove changes no row of another user');
+set local role authenticated;
+select public.accept_ai_notice('weekly_summary');
+select public.turn_off_weekly_summary();
+reset role;
+select is(pg_temp.rows_of(tests.user_id('ben')), (select ben from before_ana),
+  'DGN-31 DGN-36 SEC-07 the notice and the switch change no row of another user');
+set local role authenticated;
+select public.save_leetcode_username('ana-2');
+select tests.clear_authentication();
+reset role;
+
+-- Anonymous reads, table by table: ben has rows in each of them.
+select tests.authenticate_as(tests.user_id('ben'));
+select results_eq(
+  $$ select (select count(*)::int from public.leetcode_profiles), (select count(*)::int from public.leetcode_topic_counts),
+            (select count(*)::int from public.diagnosis_summaries), (select count(*)::int from public.ai_notices) $$,
+  $$ values (1, 2, 1, 1) $$, 'DATA-20 SEC-07 a signed-in user reads their rows in the four tables');
+select set_config('request.jwt.claims',
+  json_build_object('sub', tests.user_id('ben'), 'role', 'authenticated', 'is_anonymous', true)::text, true);
+select is_empty('select 1 from public.' || t, 'DATA-20 SEC-07 an anonymous sign-in reads nothing of ' || t)
+from unnest(array['leetcode_profiles', 'leetcode_topic_counts', 'diagnosis_summaries', 'ai_notices']) as t;
+select tests.clear_authentication();
+reset role;
+
+-- =============================================================================================
+-- DGN-06: a claim works only with the user it was given to
+-- =============================================================================================
+delete from private.leetcode_import_cooldowns;
+delete from private.leetcode_import_attempts;
+delete from claims;
+set local role service_role;
+insert into claims select 'ben', claim_id from public.begin_leetcode_import(tests.user_id('ben'));
+reset role;
+truncate before_ana;
+insert into before_ana select jsonb_build_object('ana', pg_temp.rows_of(tests.user_id('ana')),
+  'ben', pg_temp.rows_of(tests.user_id('ben')), 'state', (select to_jsonb(s) from private.leetcode_import_state s));
+set local role service_role;
+select is(public.finish_leetcode_import(u, (select id from claims), 9, 9, 9, 27, '[]'), false,
+  'DGN-06 finish refuses the claim of another user, ' || what)
+from (values (tests.user_id('ana'), 'called for a user'), (gen_random_uuid(), 'called for a deleted account')) as v(u, what);
+select is(public.fail_leetcode_import(u, (select id from claims), false), false,
+  'DGN-06 fail refuses the claim of another user, ' || what)
+from (values (tests.user_id('ana'), 'called for a user'), (gen_random_uuid(), 'called for a deleted account')) as v(u, what);
+reset role;
+select is(
+  jsonb_build_object('ana', pg_temp.rows_of(tests.user_id('ana')), 'ben', pg_temp.rows_of(tests.user_id('ben')),
+    'state', (select to_jsonb(s) from private.leetcode_import_state s)),
+  (select ben from before_ana), 'DGN-06 a claim used for the wrong user changes nothing: the slot stays taken');
+set local role service_role;
+select is(public.fail_leetcode_import(tests.user_id('ana'), (select id from claims), true), false,
+  'DGN-08 a block reported for the wrong user does not free the slot');
+reset role;
+select results_eq(
+  $$ select claim_id = (select id from claims), paused_until from private.leetcode_import_state $$,
+  $$ values (true, now() + interval '24 hours') $$, 'DGN-08 but it still pauses the service');
+update private.leetcode_import_state set paused_until = null;
+
+-- A claim voided by a username change still frees its own slot, through fail too.
+select tests.authenticate_as(tests.user_id('ben'));
+select public.save_leetcode_username('ben-2');
+select tests.clear_authentication();
+reset role;
+set local role service_role;
+select is(public.fail_leetcode_import(tests.user_id('ben'), (select id from claims), false), true,
+  'DGN-03 DGN-06 a failed import of the old username frees its slot');
+select is((select outcome from public.begin_leetcode_import(tests.user_id('ana'))), 'ok',
+  'DGN-06 the next import can start');
+reset role;
+
+-- =============================================================================================
 -- DATA-12: the account is deleted while its import runs
 -- =============================================================================================
 update private.leetcode_import_state set paused_until = null, in_flight_since = null, claim_id = null;
@@ -612,6 +751,15 @@ select is(
   false, 'DATA-12 the import of a deleted account stores nothing');
 select is((select outcome from public.begin_leetcode_import(tests.user_id('ben'))), 'ok',
   'DATA-12 DGN-06 the import of a deleted account frees the slot');
+reset role;
+-- A session can outlive its account until the token expires.
+select tests.authenticate_as(tests.user_id('ana'));
+select throws_ok(q, 'PT401', 'NOT_AUTHENTICATED', 'DATA-12 a session of a deleted account is refused: ' || q)
+from unnest(array[
+  $$ select public.save_leetcode_username('ana') $$, $$ select public.remove_leetcode_username() $$,
+  $$ select public.accept_ai_notice('weekly_summary') $$, $$ select public.turn_off_weekly_summary() $$
+]) as q;
+select tests.clear_authentication();
 reset role;
 
 select * from finish();
