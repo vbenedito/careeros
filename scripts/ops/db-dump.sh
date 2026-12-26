@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Writes a data-only dump of CareerOS to stdout (#31, docs/operations.md). The schema is not
 # included: it is the migrations in this repository, so restore = migrations + this dump.
-# Not included on purpose: private.link_requests (rate-limit state) and auth sessions (every
+# Not included on purpose: private.link_requests and private.leetcode_import_* (rate-limit state:
+# after a restore the 24 h import cooldown starts empty) and auth sessions (every
 # user signs in and connects the extension again after a restore to a new project), and
 # public.plans, public.problem_topics and public.problem_catalog (configuration and reference data
 # owned by the migrations, restored with the schema).
@@ -25,4 +26,6 @@ docker run --rm --network host -e PGURL "$image" \
     --table=auth.users --table=auth.identities \
     --table=public.tracked_domains --table=public.study_sessions \
     --table=public.account_settings --table=public.study_session_problems \
-    --table=public.problem_rules --table=public.admins'
+    --table=public.problem_rules --table=public.admins \
+    --table=public.leetcode_profiles --table=public.leetcode_topic_counts \
+    --table=public.diagnosis_summaries --table=public.ai_notices --table=public.ai_calls'

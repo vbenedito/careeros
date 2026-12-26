@@ -2,5 +2,6 @@
 import "server-only";
 
 export { type GenerateDeps, type GenerateFailure, type GenerateResult, generate } from "./generate";
+export { databaseLlmCallStore } from "./store";
 export type { LlmTaskName } from "./tasks";
 export type { LlmCallRecord, LlmCallStatus, LlmCallStore } from "./types";

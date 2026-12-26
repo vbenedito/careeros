@@ -16,6 +16,8 @@ select plan(9);
 --   account_settings.account_settings_no_anonymous,
 --   study_session_problems.study_session_problems_no_anonymous,
 --   problem_rules.problem_rules_no_anonymous: the same refusal (DATA-13, DATA-16, PSR-22).
+--   leetcode_profiles, leetcode_topic_counts, diagnosis_summaries, ai_notices (*_no_anonymous): the
+--     same refusal (DATA-20..23).
 --   plans.plans_select_all: the one permissive exception. `plans` holds no user data (one row per
 --     plan, ENT-01), so every signed-in user may read every row. It is allowed only because the
 --     table has no write grant for clients and the policy is SELECT-only; both are asserted at
@@ -32,6 +34,12 @@ insert into policy_exceptions values
    'restrictive anonymous-JWT refusal (AUTH-01, DATA-16)'),
   ('problem_rules.problem_rules_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, PSR-22)'),
   ('admins.admins_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, ADM-01)'),
+  ('leetcode_profiles.leetcode_profiles_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, DATA-20)'),
+  ('leetcode_topic_counts.leetcode_topic_counts_no_anonymous',
+   'restrictive anonymous-JWT refusal (AUTH-01, DATA-21)'),
+  ('diagnosis_summaries.diagnosis_summaries_no_anonymous',
+   'restrictive anonymous-JWT refusal (AUTH-01, DATA-22)'),
+  ('ai_notices.ai_notices_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, DATA-23)'),
   ('problem_topics.problem_topics_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, DGN-19)'),
   ('problem_catalog.problem_catalog_no_anonymous', 'restrictive anonymous-JWT refusal (AUTH-01, DGN-19)');
 create temp table reference_policies (policy_key text primary key, reason text not null) on commit drop;

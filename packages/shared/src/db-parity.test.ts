@@ -6,7 +6,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CATALOG_DIFFICULTIES, CATALOG_TOPIC_NAME_MAX } from "./catalog";
-import { DATA, ENTITLEMENTS, PROBLEMS, SYNC, TRACKING } from "./constants";
+import {
+  DATA,
+  ENTITLEMENTS,
+  LEETCODE,
+  PROBLEMS,
+  SYNC,
+  TRACKING,
+  WEEKLY_SUMMARY,
+} from "./constants";
 import { DOMAIN_PATTERN } from "./domain";
 import { isValidProblemForDomain } from "./problems";
 
@@ -428,6 +436,67 @@ describe("database parity: problem catalog", () => {
     expect(occurrences(sql, /char_length\(name\) between 1 and (\d+)/g)).toEqual([
       `${CATALOG_TOPIC_NAME_MAX}`,
     ]);
+  });
+});
+
+/**
+ * DATA-20..22: the username rule, the import limits and the paragraph length. The statuses of
+ * ai_calls (DATA-24) are checked next to their type, in apps/web/lib/llm/store.test.ts.
+ */
+describe("database parity: diagnosis", () => {
+  const sql = readFileSync(resolve(migrationsDir, "20261226100000_diagnosis.sql"), "utf8");
+  const tables = sql.slice(0, sql.indexOf("create function"));
+  const save = latestFunctionSql("public.save_leetcode_username").sql;
+  const begin = latestFunctionSql("public.begin_leetcode_import").sql;
+  const fail = latestFunctionSql("public.fail_leetcode_import").sql;
+  const finish = latestFunctionSql("public.finish_leetcode_import").sql;
+
+  it("DATA-20 DGN-01 the username pattern and length in the table and the RPC equal LEETCODE", () => {
+    const pattern = LEETCODE.LEETCODE_USERNAME_PATTERN.source;
+    const max = `${LEETCODE.LEETCODE_USERNAME_MAX}`;
+    expect(occurrences(tables, /username ~ '([^']+)'/g)).toEqual([pattern]);
+    expect(occurrences(save, /p_username !~ '([^']+)'/g)).toEqual([pattern]);
+    expect(occurrences(tables, /char_length\(username\) <= (\d+)/g)).toEqual([max]);
+    expect(occurrences(save, /char_length\(p_username\) > (\d+)/g)).toEqual([max]);
+  });
+
+  it("DGN-05 the cooldown, the attempts and their 24-hour window equal LEETCODE", () => {
+    expect(occurrences(begin, /last_import_at \+ interval '(\d+) hours'/g)).toEqual([
+      `${LEETCODE.LEETCODE_IMPORT_COOLDOWN_H}`,
+    ]);
+    expect(occurrences(begin, /offset (\d+) - 1 limit 1/g)).toEqual([
+      `${LEETCODE.LEETCODE_IMPORT_ATTEMPTS_MAX}`,
+    ]);
+    expect(occurrences(begin, /a\.created_at (?:<= now\(\) -|\+) interval '(\d+) hours'/g)).toEqual(
+      ["24", "24"],
+    );
+  });
+
+  it("DGN-08 the pause after a block equals LEETCODE_BLOCK_PAUSE_H", () => {
+    expect(occurrences(fail, /paused_until = now\(\) \+ interval '(\d+) hours'/g)).toEqual([
+      `${LEETCODE.LEETCODE_BLOCK_PAUSE_H}`,
+    ]);
+  });
+
+  it("DATA-20 DGN-06 the lease of a crashed import equals the spec, in both places", () => {
+    expect(occurrences(begin, /interval '(\d+) seconds'/g)).toEqual(["60", "60"]);
+    const spec = readFileSync(resolve(specsDir, "04-data-model.md"), "utf8");
+    expect(spec).toContain("expires after a lease of 60 seconds");
+  });
+
+  it("DATA-22 DGN-33 the paragraph length equals WEEKLY_SUMMARY_MAX_CHARS", () => {
+    expect(occurrences(tables, /char_length\(paragraph\) between 1 and (\d+)/g)).toEqual([
+      `${WEEKLY_SUMMARY.WEEKLY_SUMMARY_MAX_CHARS}`,
+    ]);
+  });
+
+  it("DATA-21 the topic slug check in the table and the RPC equals PROBLEM_SLUG_PATTERN", () => {
+    const pattern = PROBLEMS.PROBLEM_SLUG_PATTERN.source;
+    const max = `${PROBLEMS.PROBLEM_SLUG_MAX}`;
+    expect(occurrences(tables, /topic_slug ~ '([^']+)'/g)).toEqual([pattern]);
+    expect(occurrences(finish, /'topic_slug'\) !~ '([^']+)'/g)).toEqual([pattern]);
+    expect(occurrences(tables, /char_length\(topic_slug\) <= (\d+)/g)).toEqual([max]);
+    expect(occurrences(finish, /'topic_slug'\) > (\d+)/g)).toEqual([max]);
   });
 });
 

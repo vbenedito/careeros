@@ -116,7 +116,8 @@ Browser-side code talks to the extension through `lib/extension/messenger.ts` (2
 | `tasks.ts`, `prompts/` | Per task: model id, fixed system prompt, input and output schemas (`packages/shared`), max output tokens, timeout; and the price of each model |
 | `spend.ts` | Cost of the current month (UTC) from the recorded tokens; unknown cost = no call |
 | `anthropic.ts` | The provider adapter: plain `fetch` to the Messages API, no tools, redirects refused, error bodies dropped |
-| `types.ts` | The provider and store interfaces. The store is injected; its table is `ai_calls` (DATA-24) |
+| `store.ts` | `databaseLlmCallStore()`: the store on `ai_calls` (DATA-24), with the secret key. A failed read or write rejects with a fixed text |
+| `types.ts` | The provider and store interfaces. The store is injected |
 
 User data goes only into one marked JSON block of the user message, with `<` and `>` escaped so it cannot close the block (DGN-39). Logs hold a code and an HTTP status only. What the cap does not guarantee is in the ADR update of 2026-12-26.
 

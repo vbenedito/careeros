@@ -44,7 +44,18 @@ psql_local "insert into auth.users (instance_id, id, aud, role, email, email_con
           now() - interval '4 hours', now() - interval '3 hours 50 minutes');
   insert into public.study_session_problems (session_id, user_id, domain, problem_slug)
   select id, user_id, domain, case domain::text when 'kept.example.net' then 'kept-id' else 'Ab_12' end
-  from public.study_sessions where user_id = '$uid' and domain::text in ('hellointerview.com', 'kept.example.net');" >/dev/null
+  from public.study_sessions where user_id = '$uid' and domain::text in ('hellointerview.com', 'kept.example.net');
+  -- v2.0 diagnosis (DATA-20..24): imported counts, a paragraph next to a failed try, notice, AI call.
+  insert into public.leetcode_profiles
+    (user_id, username, solved_easy, solved_medium, solved_hard, solved_all, imported_at)
+  values ('$uid', 'Backup_1', 40, 20, 3, 63, now());
+  insert into public.leetcode_topic_counts (user_id, topic_slug, solved, last_accepted_at)
+  values ('$uid', 'array', 60, '2026-12-20 10:00:00+00'), ('$uid', 'graph', 3, null);
+  insert into public.diagnosis_summaries (user_id, paragraph, model, created_at, last_failed_at)
+  values ('$uid', 'Focus on graphs.', 'm', now(), now());
+  insert into public.ai_notices (user_id, feature) values ('$uid', 'weekly_summary');
+  insert into public.ai_calls (user_id, task, model, input_tokens, output_tokens, latency_ms, status)
+  values ('$uid', 'weekly_summary', 'm', 700, 80, 900, 'ok');" >/dev/null
 
 fingerprint() {
   psql_local "select (select count(*) from auth.users) || ',' || (select count(*) from auth.identities)
@@ -56,7 +67,13 @@ fingerprint() {
     from public.study_session_problems)
     || ',' || (select count(*) || ':' || count(*) filter (where removed_at is null) || ':'
     || coalesce(string_agg(domain::text || '/' || kind || '/' || coalesce(array_to_string(prefix, '/'), '-')
-         || '/' || coalesce(label, '-'), '|' order by domain), '') from public.problem_rules)"
+         || '/' || coalesce(label, '-'), '|' order by domain), '') from public.problem_rules)
+    || ',' || (select coalesce(string_agg(t::text, '|' order by user_id), '') from public.leetcode_profiles t)
+    || ',' || (select coalesce(string_agg(t::text, '|' order by user_id, topic_slug), '')
+    from public.leetcode_topic_counts t)
+    || ',' || (select coalesce(string_agg(t::text, '|' order by user_id), '') from public.diagnosis_summaries t)
+    || ',' || (select coalesce(string_agg(t::text, '|' order by user_id, feature), '') from public.ai_notices t)
+    || ',' || (select coalesce(string_agg(t::text, '|' order by id), '') from public.ai_calls t)"
 }
 before=$(fingerprint)
 
