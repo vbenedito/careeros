@@ -135,5 +135,12 @@ export const DATA = {
   MAX_DOMAIN_LENGTH: 253,
 } as const;
 
+/** specs/v2/01-diagnosis.md §3: limits of the weekly AI paragraph (DGN-33, DGN-38). */
+export const WEEKLY_SUMMARY = {
+  WEEKLY_SUMMARY_MAX_CHARS: 600,
+  WEEKLY_SUMMARY_MAX_OUTPUT_TOKENS: 300,
+  WEEKLY_SUMMARY_TIMEOUT_MS: 20_000,
+} as const;
+
 /** AUTH-07a: version of the dashboard ↔ extension message protocol. */
 export const PROTOCOL_VERSION = 1;

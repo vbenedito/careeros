@@ -78,6 +78,31 @@ export function postEditingConfigured(): boolean {
 }
 
 /**
+ * DGN-40: kill switch for every AI call. Only the exact value `true` turns AI on; missing or
+ * anything else = off.
+ */
+export function aiEnabled(): boolean {
+  return process.env.AI_ENABLED === "true";
+}
+
+/**
+ * DGN-41: monthly spend cap in USD (calendar month, UTC). A plain non-negative decimal such as `5`
+ * or `7.50`; missing or anything else = null, which keeps AI calls off.
+ */
+export function aiMonthlySpendCapUsd(): number | null {
+  const raw = process.env.AI_MONTHLY_SPEND_CAP_USD?.trim() ?? "";
+  return /^\d{1,6}(\.\d+)?$/.test(raw) ? Number(raw) : null;
+}
+
+/**
+ * DGN-37: Anthropic API key. Server-only: no `NEXT_PUBLIC_` twin, never logged, never echoed in an
+ * error. Used only by `lib/llm/generate.ts`. Optional: without it AI calls stay off.
+ */
+export function anthropicApiKey(): string | null {
+  return process.env.ANTHROPIC_API_KEY?.trim() || null;
+}
+
+/**
  * Test-only (TEST-01, #232): the base URL of the GitHub REST API the admin page reads. It is the
  * real `https://api.github.com` unless the CI-only variable `OPS_GITHUB_API_STUB` names a local
  * stub server, and the stub is used only when ALL of these hold: the variable is set, `CI` is set, the code

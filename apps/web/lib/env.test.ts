@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { extensionFeatureLive, extensionStoreVersion, githubApiBase } from "./env";
+import {
+  aiEnabled,
+  aiMonthlySpendCapUsd,
+  anthropicApiKey,
+  extensionFeatureLive,
+  extensionStoreVersion,
+  githubApiBase,
+} from "./env";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -39,6 +46,50 @@ describe("EXTENSION_STORE_VERSION (ENV-05c, PRB-23)", () => {
     expect(extensionFeatureLive("problemTrackingNeetCode")).toBe(true);
     vi.stubEnv("EXTENSION_STORE_VERSION", "0.4.0");
     expect(extensionFeatureLive("problemTrackingNeetCode")).toBe(true);
+  });
+});
+
+describe("AI variables (DGN-37, DGN-40, DGN-41)", () => {
+  it("DGN-40 only the exact value true turns AI on", () => {
+    for (const value of [undefined, "", "false", "TRUE", "1", "yes", " true"]) {
+      vi.stubEnv("AI_ENABLED", value);
+      expect(aiEnabled(), String(value)).toBe(false);
+    }
+    vi.stubEnv("AI_ENABLED", "true");
+    expect(aiEnabled()).toBe(true);
+  });
+
+  it("DGN-41 the cap is a plain non-negative decimal; missing or anything else is null", () => {
+    for (const value of [
+      undefined,
+      "",
+      " ",
+      "-1",
+      "abc",
+      "5 USD",
+      "NaN",
+      "Infinity",
+      "1e9",
+      "5,0",
+    ]) {
+      vi.stubEnv("AI_MONTHLY_SPEND_CAP_USD", value);
+      expect(aiMonthlySpendCapUsd(), String(value)).toBeNull();
+    }
+    for (const [value, cap] of [
+      ["0", 0],
+      ["5", 5],
+      [" 7.50 ", 7.5],
+    ] as const) {
+      vi.stubEnv("AI_MONTHLY_SPEND_CAP_USD", value);
+      expect(aiMonthlySpendCapUsd()).toBe(cap);
+    }
+  });
+
+  it("DGN-37 a missing or blank key is null", () => {
+    for (const value of [undefined, "", "  "]) {
+      vi.stubEnv("ANTHROPIC_API_KEY", value);
+      expect(anthropicApiKey()).toBeNull();
+    }
   });
 });
 
