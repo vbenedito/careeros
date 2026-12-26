@@ -105,7 +105,7 @@ function parseOutput<T extends LlmTaskName>(
  * - When the record cannot be written, the output is still returned (the money is spent, and dropping
  *   the text would only cause another paid call) and the month's sum misses that call. The log line
  *   `record_failed` is the signal.
- * The hard limit on money is the spend limit of the provider's console, not this check.
+ * A provider-side spend limit is proposed as a second guard (ADR-0016, update 2026-12-26).
  */
 export async function generate<T extends LlmTaskName>(
   task: T,
