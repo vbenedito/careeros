@@ -213,6 +213,7 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `private.problem_domains() → text[]` | invoker, `immutable`, `search_path = ''` | none | The one SQL list of sites that can carry a problem slug (`PROBLEM_DOMAINS`); read by `private.parse_session_element`; also read by `private.check_problem_row` and `add_problem_rule` (the literal CHECK was dropped in #285). Changing it is a new migration | PRB-18, DATA-16 |
 | `get_problem_totals_v2(p_from, p_to, p_tz)` | `invoker`, `stable`, `search_path = ''` | `authenticated` | Seconds and last local day per site and slug, returning `domain`; same checks as DATA-10; the same slug on two sites is two rows; ties by domain, then slug (byte order); at most 200 rows | DATA-15a, PRB-11, PRB-19 |
 | `get_problem_last_days(p_tz)` | `invoker`, `stable`, `search_path = ''` | `authenticated` | Last local day per site and slug, all time, newest first; same time-zone checks as DATA-10. No limit in SQL: PostgREST returns at most 1,000 rows per request | DATA-25, DGN-23 |
+| `get_catalog_topics(p_slugs text[])` | `invoker`, `stable`, `search_path = ''` | `authenticated` | Topic slugs of at most 20 catalog problems (`LEETCODE_RECENT_AC_LIMIT`); an unknown slug returns no row. Refuses a null list, a null slug or a longer list (`INVALID_SLUGS`, `22023`, never with a value) and an anonymous JWT (`PT401`). An RPC, because the `POST` body keeps a user's solved slugs out of the URL, which gateway logs can keep | DATA-19, DGN-10 |
 | `save_leetcode_username(p_username)`, `remove_leetcode_username()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Another username, or Remove, deletes the profile, the topics and the paragraph and voids an import in flight; attempts and cooldown stay. The same username again changes nothing. `INVALID_USERNAME` (`22023`) | DATA-20, DGN-01, DGN-03 |
 | `accept_ai_notice(p_feature)`, `turn_off_weekly_summary()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Adds the `weekly_summary` row (`INVALID_FEATURE` for another one); off deletes it and the paragraph | DATA-23, DGN-31, DGN-36 |
 | `begin_leetcode_import(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the import slot: see [LeetCode import](#leetcode-import-data-20) | DATA-20, DGN-05, DGN-06, DGN-08 |
@@ -226,6 +227,12 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `consume_extension_link_quota() → boolean` | `definer` | `authenticated` | Records one request for `auth.uid()`; false above 5 per minute | AUTH-08 |
 | `private.plan_of(p_user_id uuid) → text` | `invoker`, `search_path = ''` | none | Plan of a user; `'free'` for everyone in v1. A later per-account plan changes only this function | ENT-02, ENT-12 |
 | `private.enforce_tracked_domain_limit()` | `definer` | none (trigger) | Site limit: reads `max_tracked_domains` of `plan_of(new.user_id)` from `plans`; refuses the insert at or above it; a missing plan row refuses too (fail closed) | DATA-01, ENT-03, ENT-05 |
+
+### WHERE is required (`safeupdate`)
+
+Supabase loads the `safeupdate` library for API connections (PostgREST signs in as `authenticator`). It refuses an `UPDATE` or `DELETE` without `WHERE` with SQLSTATE `21000`, inside `SECURITY DEFINER` functions too. **Every `UPDATE` and `DELETE` in a function needs a `WHERE`**, also on a table with one row (`where id` on `private.leetcode_import_state`, #387). `on conflict do update` is not affected.
+
+pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import functions signed in as `authenticator`.
 
 ### LeetCode import (DATA-20)
 
@@ -314,6 +321,8 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261127200000_problem_rules.sql` | Expand step of user problem rules: `plans.max_problem_rules`, `problem_rules` and its RPCs (add, remove, per-domain history delete), the cap trigger, the widened stored-id check, the insert trigger that replaces the domain CHECK, the v2 parser checks ids by rule (#285, PS-a, PSR-15..25) |
 | `20261223100000_problem_catalog.sql` | `problem_topics` and `problem_catalog`, empty: read-only for signed-in users, no client or `service_role` write (#319, DGN-15..19, DATA-19) |
 | `20261226100000_diagnosis.sql` | `leetcode_profiles`, `leetcode_topic_counts`, `diagnosis_summaries`, `ai_notices`, `ai_calls`, the private import bookkeeping, their functions and `get_problem_last_days` (#320, DATA-20..25) |
+| `20261226200000_import_state_where.sql` | `begin_leetcode_import`, `private.end_leetcode_claim` and `fail_leetcode_import` again, with `where id` on the updates of the import state (#387) |
+| `20261226210000_catalog_topics.sql` | `get_catalog_topics` (#387, for #322, DATA-19) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 
@@ -340,6 +349,7 @@ How they reach production: [release process](../process/release.md#database-migr
 | `140_problem_rules` | Rule insert checks (tracked, built-in, lookalike, prefix, kind, label, confirmation, duplicate), cap and `PSR-15` error, grants, RLS, tombstone and re-add, per-domain delete, ingest by rule (the five cases of PSR-23), the insert trigger, account deletion, extension 0.2.3 / 0.3.0 / 0.3.1 fixtures (PSR-01..25, PRB-20) |
 | `150_problem_catalog` | Exact columns, checks, grants (also `service_role`), read by every signed-in user, anonymous refusal, account deletion leaves it unchanged; shipped rows are consistent (DGN-15..19, DATA-19) |
 | `160_diagnosis` | Exact columns, checks, grants per role, isolation, anonymous refusal; username save, change and Remove; every `begin` outcome, rolling attempts, cooldown, lease, stale claim, username changed during an import, claim of another user, pause; no action of one user changes a row of another; topic replace and strict input; notice and switch; usage sums; last days and time zones; account deletion during an import (DATA-20..25, DGN-01..11, DGN-31, DGN-36, DGN-41, DGN-42) |
+| `170_catalog_topics` | `get_catalog_topics`: definition and grants, known and unknown slugs, the limit of 20, errors that never repeat a slug, anonymous refusal (DATA-19, DGN-10, DGN-43) |
 
 ## Backups
 
