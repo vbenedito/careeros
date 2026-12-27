@@ -124,15 +124,21 @@ export const PROBLEMS = {
 } as const;
 
 /**
- * specs/v2/01-diagnosis.md §3: the LeetCode username and import limits (DGN-01, DGN-05, DGN-08).
- * The database repeats and enforces them; db-parity.test.ts keeps them equal.
+ * specs/v2/01-diagnosis.md §3: the LeetCode username and import limits (DGN-01, DGN-05..08).
+ * The database repeats and enforces those it needs; db-parity.test.ts keeps them equal.
  */
 export const LEETCODE = {
+  /** DGN-07: the only LeetCode address the server calls. */
+  LEETCODE_GRAPHQL_URL: "https://leetcode.com/graphql/",
   LEETCODE_USERNAME_PATTERN: /^[A-Za-z0-9_-]+$/,
   LEETCODE_USERNAME_MAX: 30,
   LEETCODE_IMPORT_COOLDOWN_H: 24,
   LEETCODE_IMPORT_ATTEMPTS_MAX: 5,
   LEETCODE_BLOCK_PAUSE_H: 24,
+  LEETCODE_RECENT_AC_LIMIT: 20,
+  LEETCODE_IMPORT_CONCURRENCY: 1,
+  /** Per call to LeetCode (DGN-07). */
+  LEETCODE_IMPORT_TIMEOUT_MS: 5000,
 } as const;
 
 /** specs/v0/04-data-model.md */

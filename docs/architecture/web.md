@@ -4,7 +4,7 @@ Type: living · Owner: tech lead · Last reviewed: 2026-12-26
 
 Low-level design of `apps/web`: the Next.js dashboard and the public landing page, deployed on Vercel. Rules are in [AUTH](../../specs/v0/02-auth.md), [DASH](../../specs/v0/06-dashboard.md), [SEC](../../specs/v0/07-security-privacy.md) and [LAND](../../specs/landing/00-landing.md). The big picture is in the [overview](overview.md).
 
-The browser never calls Supabase. Every Supabase call runs on the server with the user's cookie session or, in two routes, the secret key.
+The browser never calls Supabase. Every Supabase call runs on the server with the user's cookie session or, for the few calls listed under [Data access](#data-access), the secret key.
 
 ## Route map
 
@@ -26,6 +26,9 @@ The browser never calls Supabase. Every Supabase call runs on the server with th
 | `PUT /api/settings/problems` | Route handler | Session, same origin | Turns **Track coding problems** (**Track LeetCode problems** while the store has only 0.3.0) on or off (404 until the store extension is 0.3.0 or newer, PRB-23); `deleteHistory` only with `enabled: false`; calls `set_problem_tracking` | DASH-16, PRB-16, DATA-17 |
 | `POST /api/settings/problem-rules` | Route handler | Session, same origin | Adds a problem rule (`domain`, `prefix`, `kind: id`, `label`, `confirmedProblemId: true`) through `add_problem_rule`; the example URL is never part of the body and nothing from the body is logged (PSR-11); cap `422 LIMIT_REACHED` with the limit from the error, duplicate `409`, other refusals `400` with the database's code; `404` until the store has extension 0.4.0 | DASH-16, PSR-11..16, PSR-25 |
 | `DELETE /api/settings/problem-rules/[id]` | Route handler | Session, same origin | Removes a rule through `remove_problem_rule`; body `{ deleteHistory }` keeps or deletes the stored ids of its domain (study time stays); `404` for a rule that is not the caller's or already removed, and until the store has 0.4.0 | DASH-16, PSR-13, PSR-22 |
+| `PUT /api/settings/leetcode` | Route handler | Session, same origin | Body `{ username }`: saves it (`save_leetcode_username`), then imports. `200 { saved: true, import }` whenever it was saved; `400 INVALID_REQUEST`, `401`, `403`, `500 INTERNAL` otherwise. The same username again changes nothing and still tries an import (the cooldown decides) | DGN-01, 03..05, DATA-20 |
+| `DELETE /api/settings/leetcode` | Route handler | Session, same origin | `remove_leetcode_username` → `200 { removed: true }`, also with the import off | DGN-03 |
+| `POST /api/settings/leetcode/import` | Route handler | Session, same origin | **Import again**, no body → `200 { import }`. Refusals are `200` too: the browser needs the typed outcome and its time | DGN-04..06 |
 | `POST /admin/posts/<stem>/save`, `POST /admin/posts/<stem>/hold` | Route handlers `app/admin/posts/[stem]/*/route.ts`, sent with `fetch` by the post editor (the only admin client component) | Admin (404 otherwise), same origin and `Sec-Fetch-Site: same-origin`, JSON ≤ 64 KB | Save: one commit of the record file to the open record PR's branch; Stop: the label `hold` on the record PR. `OPS_POSTS_WRITE_TOKEN`, uncached re-read first (409 when stale), 422 when the record fails `validateRecord`; one log line each | RDS-50..56, [ADR-0013](../adr/0013-admin-access.md) |
 | `POST /api/account/delete` | Route handler (form, sent with `fetch` by Settings) | Session, same origin, sign-in < 10 min | `admin.deleteUser`, clears cookies; Settings follows its redirect, or goes to sign-in on the proxy's 401 (#78) | DASH-14, AUTH-13, 14 |
 | `/robots.txt`, `/sitemap.xml` | `app/robots.ts`, `app/sitemap.ts` | Public | Disallow `/api/`, `/auth/`; sitemap lists `/` and `/privacy` | LAND-07 |
@@ -88,7 +91,7 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | Server client (per request) | `lib/supabase/server.ts` | Publishable key + user cookies | Server Components and route handlers; RLS applies |
 | Proxy client | `proxy.ts` | Publishable key + request cookies | Session refresh only |
 | Admin guard | `lib/admin/guard.ts` (`server-only`) | Publishable key + user cookies | `/admin` layout and page: `getClaims()`, then the user's own `admins` row (RLS); no secret key |
-| Admin client | `lib/supabase/admin.ts` (`server-only`) | `SUPABASE_SECRET_KEY` | `/api/extension/link` (`generateLink`), `/api/account/delete` (`deleteUser`) |
+| Admin client | `lib/supabase/admin.ts` (`server-only`) | `SUPABASE_SECRET_KEY` | `/api/extension/link` (`generateLink`), `/api/account/delete` (`deleteUser`), `lib/llm/store.ts` (`ai_calls`), `lib/leetcode/import.ts` (`begin_`, `finish_` and `fail_leetcode_import`) |
 
 | Call | From | Database object |
 |---|---|---|
@@ -97,6 +100,7 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | `account_settings` (select own row; none = off), `study_session_problems` (`exists` query, only the boolean reaches the browser), `get_problem_totals_v2` (one row per site and slug, PRB-19; `get_problem_totals` stays in the database but is no longer called), `set_problem_tracking` | `lib/problems/data.ts`, `/api/settings/problems` | Table reads under RLS, RPCs (`get_problem_totals` invoker, `set_problem_tracking` definer), DATA-13..17 |
 | `problem_rules` (select own active rows under RLS; the list), `study_session_problems` (`exists` per rule domain: only the boolean reaches the browser), `add_problem_rule`, `remove_problem_rule` (definer RPCs; clients have no write grant) | `lib/problems/data.ts` (`loadProblemSiteRules`), `/api/settings/problem-rules` | PSR-13, PSR-16, PSR-22 |
 | `tracked_domains` insert / delete | `/api/sites`, `/api/sites/[id]` | Table, RLS, 12-site trigger |
+| `save_leetcode_username`, `remove_leetcode_username` (user session), `get_catalog_topics` for the slugs of one import (user session; a `POST`, so no slug is in a URL), `begin_`, `finish_`, `fail_leetcode_import` (secret key, the session's user id) | `/api/settings/leetcode*`, `lib/leetcode/import.ts` | RPCs (DATA-19..21) |
 | `consume_extension_link_quota` | `/api/extension/link` | RPC, `security definer` |
 | `admins` select (own row) | `lib/admin/guard.ts` | Table, RLS (ADM-01, ADM-02) |
 | `auth.getClaims()` | Proxy, pages | Verifies the JWT locally |
@@ -120,6 +124,28 @@ Browser-side code talks to the extension through `lib/extension/messenger.ts` (2
 | `types.ts` | The provider and store interfaces. The store is injected |
 
 User data goes only into one marked JSON block of the user message, with `<` and `>` escaped so it cannot close the block (DGN-39). Logs hold a code and an HTTP status only. What the cap does not guarantee is in the ADR update of 2026-12-26.
+
+## LeetCode import
+
+`lib/leetcode/` (`server-only`, [DGN](../../specs/v2/01-diagnosis.md) §4.1) is the only code that calls LeetCode, and only on a user action.
+
+| File | Role |
+|---|---|
+| `client.ts` | At most two anonymous `POST`s to the GraphQL address: counts, then the last 20 accepted slugs and times (only if the user exists). Username as a variable; no cookies, retry or followed redirect; 5 s per call including the body; body capped at 256 KiB |
+| `topics.ts` | Pure: the replies and the catalog rows of those slugs → counts and, per tag, the latest known date. No problem slug leaves it |
+| `import.ts` | `importLeetCodeProfile(userId, …)`: kill switch, `begin`, the calls, `finish` or `fail`. Any failure after `begin` frees the slot. Never throws |
+
+| Outcome (`import.status`) | When |
+|---|---|
+| `imported` | The counts were stored |
+| `not_found` | `matchedUser` is null |
+| `unavailable` | Block (403, 429, redirect, or a body that is not JSON: every import pauses 24 h), pause, timeout, invalid reply or a server failure; also when the username changed during the import |
+| `busy` | Another import holds the one slot; not counted |
+| `cooldown`, `attempts` | Refused until `nextAllowedAt` |
+| `turned_off` | `LEETCODE_IMPORT_ENABLED` is not `true` |
+| `no_username` | Nothing saved to import |
+
+Logs hold a code and an HTTP status only: never the username, a number, a reply or a database message (DGN-43). A block is logged once, by the request that hit it.
 
 ## Error handling and logging
 

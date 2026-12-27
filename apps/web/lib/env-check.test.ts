@@ -77,6 +77,12 @@ describe("production build validation (ENV-05b)", () => {
     expect(() => assertProductionEnv({})).toThrow(/Vercel project[\s\S]*Production scope/);
   });
 
+  it("DGN-07 the CI-only LEETCODE_GRAPHQL_STUB fails the production build", () => {
+    expect(names({ ...valid, LEETCODE_GRAPHQL_STUB: "http://127.0.0.1:4011" })).toEqual([
+      "LEETCODE_GRAPHQL_STUB",
+    ]);
+  });
+
   it("TEST-01 the CI-only OPS_GITHUB_API_STUB fails the production build", () => {
     expect(names({ ...valid, OPS_GITHUB_API_STUB: "http://127.0.0.1:4010" })).toEqual([
       "OPS_GITHUB_API_STUB",

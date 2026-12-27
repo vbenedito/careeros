@@ -92,6 +92,12 @@ export function productionEnvProblems(env: Env): string[] {
       "OPS_GITHUB_API_STUB must not exist in production: it is a CI-only test switch for the admin page; remove it",
     );
   }
+  // DGN-07: LEETCODE_GRAPHQL_STUB redirects the import's calls (CI only, ignored on Vercel too).
+  if (get("LEETCODE_GRAPHQL_STUB")) {
+    problems.push(
+      "LEETCODE_GRAPHQL_STUB must not exist in production: it is a CI-only test switch for the LeetCode import; remove it",
+    );
+  }
   // ENV-05c: EXTENSION_STORE_VERSION is optional (missing = gated features hidden), but a value that
   // is not major.minor.patch would make every dashboard request fail: fail the build instead. The
   // value is never echoed.

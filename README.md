@@ -48,6 +48,7 @@ flowchart LR
   end
 
   GP["Google / GitHub<br/>(OAuth providers)"]
+  LC["leetcode.com<br/>public profile"]
 
   DUI -- "① form POST" --> RH
   RH -- "① PKCE: /authorize redirect,<br/>exchangeCodeForSession · signOut" --> GA
@@ -58,6 +59,8 @@ flowchart LR
   RH -- "user JWT: ② quota RPC<br/>tracked_domains writes" --> API
   RH -- "② generateLink · deleteUser" --> GA
   SEC -. "used only here" .- RH
+  RH -- "secret key: import lifecycle" --> API
+  RH -- "public username, anonymous<br/>only on a user action (DGN-07)" --> LC
   DUI <-- "② externally_connectable<br/>PING · STATUS · CONNECT · DISCONNECT" --> SW
   SW -- "② verifyOtp(token hash) · refresh<br/>signOut (on disconnect)" --> GA
   SW -- "③ own JWT · publishable key<br/>ingest_study_sessions_v2 · tracked_domains" --> API

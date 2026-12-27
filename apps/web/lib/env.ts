@@ -6,6 +6,7 @@
 import {
   type ExtensionFeature,
   isExtensionFeatureLive,
+  LEETCODE,
   parseExtensionVersion,
 } from "@careeros/shared";
 
@@ -103,17 +104,15 @@ export function anthropicApiKey(): string | null {
 }
 
 /**
- * Test-only (TEST-01, #232): the base URL of the GitHub REST API the admin page reads. It is the
- * real `https://api.github.com` unless the CI-only variable `OPS_GITHUB_API_STUB` names a local
- * stub server, and the stub is used only when ALL of these hold: the variable is set, `CI` is set, the code
- * does not run on Vercel (`VERCEL_ENV` is set on every Vercel build and runtime, so never in
- * production or preview), and the URL is plain `http://127.0.0.1:<port>` (the token can only go
- * to the same machine). Anything else falls back to GitHub. The production build check also
- * fails when the variable exists (`productionEnvProblems`).
+ * The origin of a CI-only local stub named by the variable `name`, or null. A stub is used only
+ * when ALL of these hold: the variable is set, `CI` is set, the code does not run on Vercel
+ * (`VERCEL_ENV` is set on every Vercel build and runtime, so never in production or preview), and
+ * the URL is plain `http://127.0.0.1:<port>` (nothing can leave the machine). The production build
+ * check also fails when such a variable exists (`productionEnvProblems`).
  */
-export function githubApiBase(fallback: string): string {
-  const stub = process.env.OPS_GITHUB_API_STUB?.trim();
-  if (!stub || !process.env.CI || process.env.VERCEL_ENV) return fallback;
+function localStubOrigin(name: string): string | null {
+  const stub = process.env[name]?.trim();
+  if (!stub || !process.env.CI || process.env.VERCEL_ENV) return null;
   try {
     const url = new URL(stub);
     if (url.protocol === "http:" && url.hostname === "127.0.0.1" && url.port !== "") {
@@ -122,7 +121,33 @@ export function githubApiBase(fallback: string): string {
   } catch {
     // Not a URL: ignored.
   }
-  return fallback;
+  return null;
+}
+
+/**
+ * Test-only (TEST-01, #232): the base URL of the GitHub REST API the admin page reads. It is the
+ * real `https://api.github.com` unless `OPS_GITHUB_API_STUB` names a local stub
+ * (`localStubOrigin`); the token can then only go to the same machine.
+ */
+export function githubApiBase(fallback: string): string {
+  return localStubOrigin("OPS_GITHUB_API_STUB") ?? fallback;
+}
+
+/**
+ * DGN-12: kill switch of the LeetCode import. Only the exact value `true` turns it on; missing or
+ * anything else = off.
+ */
+export function leetcodeImportEnabled(): boolean {
+  return process.env.LEETCODE_IMPORT_ENABLED === "true";
+}
+
+/**
+ * DGN-07: the only LeetCode address the server calls. Test-only: `LEETCODE_GRAPHQL_STUB` names a
+ * local stub instead (`localStubOrigin`), so no test reaches LeetCode.
+ */
+export function leetcodeGraphqlUrl(): string {
+  const stub = localStubOrigin("LEETCODE_GRAPHQL_STUB");
+  return stub ? `${stub}/graphql/` : LEETCODE.LEETCODE_GRAPHQL_URL;
 }
 
 /**

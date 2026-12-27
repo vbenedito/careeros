@@ -1,6 +1,6 @@
 # Architecture overview
 
-Type: living · Owner: tech lead · Last reviewed: 2026-11-11
+Type: living · Owner: tech lead · Last reviewed: 2026-12-26
 
 The high-level design of CareerOS: what the parts are, how they talk and where they run. Requirements live in [`specs/`](../../specs/) (WHAT), decisions in [ADRs](../adr/) (WHY). The detailed designs are [extension](extension.md), [web](web.md) and [database](database.md).
 
@@ -46,6 +46,7 @@ flowchart LR
   PAGE -- "externally_connectable messages" --> SW
   NEXT -- "user JWT" --> REST
   NEXT -- "secret key: generateLink, deleteUser" --> AUTH
+  NEXT -- "secret key: AI records, LeetCode import" --> REST
   SW -- "own JWT: ingest RPC, tracked_domains" --> REST
   SW -- "verifyOtp, refresh" --> AUTH
   REST --> PG
@@ -94,6 +95,7 @@ flowchart LR
   end
 
   GP["Google / GitHub<br/>(OAuth providers)"]
+  LC["leetcode.com<br/>public profile"]
 
   DUI -- "① form POST" --> RH
   RH -- "① PKCE: /authorize redirect,<br/>exchangeCodeForSession · signOut" --> GA
@@ -104,6 +106,8 @@ flowchart LR
   RH -- "user JWT: ② quota RPC<br/>tracked_domains writes" --> API
   RH -- "② generateLink · deleteUser" --> GA
   SEC -. "used only here" .- RH
+  RH -- "secret key: import lifecycle" --> API
+  RH -- "public username, anonymous<br/>only on a user action (DGN-07)" --> LC
   DUI <-- "② externally_connectable<br/>PING · STATUS · CONNECT · DISCONNECT" --> SW
   SW -- "② verifyOtp(token hash) · refresh<br/>signOut (on disconnect)" --> GA
   SW -- "③ own JWT · publishable key<br/>ingest_study_sessions_v2 · tracked_domains" --> API
@@ -115,7 +119,7 @@ flowchart LR
 |---|---|
 | Boxes `CHROME` / `VERCEL` / `SUPA` | Trust boundaries. Nothing inside Chrome is trusted by the server: every request carries a user JWT and RLS decides. |
 | 🔑 | A user's own session (refresh token). Dashboard: HttpOnly, SameSite=Lax cookies. Extension: its **own** session in `chrome.storage.local`; the two never share refresh tokens (ADR-0003). |
-| 🔒 | The Supabase **secret key**: Vercel server env only, never `NEXT_PUBLIC_`, never in the extension (SEC-07). Used for `generateLink` (connect) and `deleteUser` (account deletion). |
+| 🔒 | The Supabase **secret key**: Vercel server env only, never `NEXT_PUBLIC_`, never in the extension (SEC-07). Used for `generateLink` (connect), `deleteUser` (account deletion), the AI call records (`ai_calls`) and the LeetCode import functions. |
 | Publishable key | Public by design (`sb_publishable_…`): in the extension bundle and the dashboard server; RLS protects the data. |
 
 **Flows**
