@@ -32,7 +32,7 @@ export type GenerateFailure =
   | Exclude<LlmCallStatus, "ok">;
 
 export type GenerateResult<T extends LlmTaskName> =
-  | { ok: true; output: LlmTasks[T]["output"]; usage: LlmUsage }
+  | { ok: true; output: LlmTasks[T]["output"]; usage: LlmUsage; model: string }
   | { ok: false; reason: GenerateFailure };
 
 const NO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0 };
@@ -98,8 +98,8 @@ function parseOutput<T extends LlmTaskName>(
  *
  * What the spend cap (DGN-41) does and does not guarantee:
  * - It is checked before the call against the calls already recorded. Parallel calls can all pass the
- *   check, so the month can end above the cap by the cost of the calls in flight. #324 allows one
- *   call at a time per user (its per-user lock); nothing here limits calls across users.
+ *   check, so the month can end above the cap by the cost of the calls in flight. The weekly summary
+ *   allows one call at a time per user (its claim, DGN-30); nothing here limits calls across users.
  * - A call with no usage (timeout, network or HTTP error) is recorded with 0 tokens, although the
  *   provider may still charge for it.
  * - When the record cannot be written, the output is still returned (the money is spent, and dropping
@@ -178,5 +178,5 @@ export async function generate<T extends LlmTaskName>(
     return { ok: false, reason: "invalid_output" };
   }
   await finish("ok", result.usage, latencyMs);
-  return { ok: true, output, usage: result.usage };
+  return { ok: true, output, usage: result.usage, model: config.model };
 }

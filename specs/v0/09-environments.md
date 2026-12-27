@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-11-04)** · Related ADRs: 0001 (monorepo), 0008 (Docker-based local backend)
 
+Amended 2026-12-27 (#324): `SUPABASE_SECRET_KEY` is also used by the weekly summary.
+
 Amended 2026-12-26 (#322): ENV-05b `LEETCODE_IMPORT_ENABLED` (optional, server-only; DGN-12) and the CI-only `LEETCODE_GRAPHQL_STUB`; `SUPABASE_SECRET_KEY` is also used by the LeetCode import.
 
 Amended 2026-12-26 (#321): ENV-05b `AI_ENABLED`, `AI_MONTHLY_SPEND_CAP_USD` and `ANTHROPIC_API_KEY` (optional, server-only; DGN-37, DGN-40, DGN-41).
@@ -79,7 +81,7 @@ careeros/
 | `SITE_URL` | web | The dashboard origin; required at runtime for redirects and Origin checks (SEC-08). Pages built at build time (landing, robots, sitemap) fall back to `https://$VERCEL_PROJECT_PRODUCTION_URL`, then `http://localhost:3000` (`buildSiteUrl`, never used for security). HSTS is sent only when it is https |
 | `VERCEL_PROJECT_PRODUCTION_URL` | web (set by Vercel) | Fallback for build-time pages only, see `SITE_URL` |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web | Required; public |
-| `SUPABASE_SECRET_KEY` | web (server only) | Required for the link route, account deletion, the AI call records and the LeetCode import (DATA-20); never `NEXT_PUBLIC_` (SEC-07) |
+| `SUPABASE_SECRET_KEY` | web (server only) | Required for the link route, account deletion, the AI call records, the LeetCode import (DATA-20) and the weekly summary (DATA-22); never `NEXT_PUBLIC_` (SEC-07) |
 | `OPS_LEDGER_TOKEN` | web (server only) | Optional. Fine-grained GitHub token with read-only Contents access to the private ledger repository, for `/admin` (ADM-08); on `careeros-ops` also Pull requests: read, Commit statuses: read (RDS-41) and Actions: read (posts workflow rows, RDS-31). Production scope only. Without it `/admin` says "Ledger unavailable". Never `NEXT_PUBLIC_` (SEC-07): a production build fails when `NEXT_PUBLIC_OPS_LEDGER_TOKEN` exists. Never logged |
 | `AI_ENABLED` | web (server only) | Optional. Kill switch for every AI call (DGN-40): only the exact value `true` turns them on. Not `true` in production before DGN-44 is met |
 | `AI_MONTHLY_SPEND_CAP_USD` | web (server only) | Optional. Monthly spend cap in USD, calendar month in UTC (DGN-41), a plain non-negative number (value: DGN section 3). Missing or not a number = AI off |

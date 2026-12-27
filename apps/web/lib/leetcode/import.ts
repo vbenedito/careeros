@@ -19,7 +19,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 type Claim = { userId: string; claimId: string };
 
 /**
- * DGN-43: a code and a status. The message and details of a database error are dropped, because
+ * DGN-43: a code and a status, for every read and write of diagnosis data. The message and details of a database error are dropped, because
  * they can repeat a value (the username, a count).
  */
 export function logDbError(event: string, error: { code?: unknown }, status?: number) {

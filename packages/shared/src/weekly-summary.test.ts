@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  AiNoticeRequestSchema,
   type WeeklySummaryInput,
   WeeklySummaryInputSchema,
   WeeklySummaryOutputSchema,
+  WeeklySummaryReplySchema,
 } from "./weekly-summary";
 
 const topic: WeeklySummaryInput["topics"][number] = {
@@ -69,5 +71,33 @@ describe("weekly summary schemas (DGN-32, DGN-33)", () => {
       null,
     ])
       expect(out(bad), JSON.stringify(bad)?.slice(0, 40)).toBe(false);
+  });
+});
+
+describe("weekly summary routes (DGN-30, DGN-31)", () => {
+  it("DGN-30 DGN-35 the reply is one of six outcomes, each with its own fields only", () => {
+    const valid = (reply: unknown) => WeeklySummaryReplySchema.safeParse(reply).success;
+    const at = "2026-12-27T10:00:00.000Z";
+    expect(valid({ status: "ready", paragraph: "Do graphs.", createdAt: at })).toBe(true);
+    expect(valid({ status: "not_due", nextAt: at })).toBe(true);
+    for (const status of ["notice", "no_data", "busy", "unavailable"]) {
+      expect(valid({ status }), status).toBe(true);
+      expect(valid({ status, paragraph: "Do graphs." }), status).toBe(false);
+    }
+    for (const reply of [
+      { status: "ready", createdAt: at },
+      { status: "ready", paragraph: "x".repeat(601), createdAt: at },
+      { status: "not_due", nextAt: "tomorrow" },
+      { status: "retry_wait" },
+    ]) {
+      expect(valid(reply)).toBe(false);
+    }
+  });
+
+  it("DGN-31 the notice request names the one feature and nothing else", () => {
+    const valid = (body: unknown) => AiNoticeRequestSchema.safeParse(body).success;
+    expect(valid({ feature: "weekly_summary" })).toBe(true);
+    for (const body of [{}, { feature: "code_review" }, { feature: "weekly_summary", userId: "x" }])
+      expect(valid(body)).toBe(false);
   });
 });

@@ -58,11 +58,12 @@ afterEach(() => {
 });
 
 describe("generate: result and fixed task (DGN-38)", () => {
-  it("DGN-38 returns the validated output and the usage after exactly one call", async () => {
+  it("DGN-38 returns the validated output, the usage and the model after exactly one call", async () => {
     expect(await run()).toEqual({
       ok: true,
       output: { paragraph: PARAGRAPH },
       usage: { inputTokens: 700, outputTokens: 80 },
+      model: LLM_TASKS.weekly_summary.model,
     });
     expect(complete).toHaveBeenCalledTimes(1);
     expect(logs()).toEqual([]);

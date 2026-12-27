@@ -1,6 +1,6 @@
 # Web app design
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-26
+Type: living · Owner: tech lead · Last reviewed: 2026-12-27
 
 Low-level design of `apps/web`: the Next.js dashboard and the public landing page, deployed on Vercel. Rules are in [AUTH](../../specs/v0/02-auth.md), [DASH](../../specs/v0/06-dashboard.md), [SEC](../../specs/v0/07-security-privacy.md) and [LAND](../../specs/landing/00-landing.md). The big picture is in the [overview](overview.md).
 
@@ -29,6 +29,8 @@ The browser never calls Supabase. Every Supabase call runs on the server with th
 | `PUT /api/settings/leetcode` | Route handler | Session, same origin | Body `{ username }`: saves it (`save_leetcode_username`), then imports. `200 { saved: true, import }` whenever it was saved; `400 INVALID_REQUEST`, `401`, `403`, `500 INTERNAL` otherwise. The same username again changes nothing and still tries an import (the cooldown decides) | DGN-01, 03..05, DATA-20 |
 | `DELETE /api/settings/leetcode` | Route handler | Session, same origin | `remove_leetcode_username` → `200 { removed: true }`, also with the import off | DGN-03 |
 | `POST /api/settings/leetcode/import` | Route handler | Session, same origin | **Import again**, no body → `200 { import }`. Refusals are `200` too: the browser needs the typed outcome and its time | DGN-04..06 |
+| `POST /api/diagnosis/summary` | Route handler, `maxDuration` 60 s | Session, same origin | No body. Returns the week's AI paragraph or writes it: `200 WeeklySummaryReply` for every outcome, see [Diagnosis](#diagnosis). Time zone from the `tz` cookie | DGN-28..35, DATA-22 |
+| `POST /api/ai/notice` | Route handler | Session, same origin | Body `{ feature: "weekly_summary" }`: `accept_ai_notice` → `200 { accepted: true }`; `400 INVALID_REQUEST`. Sends nothing to the AI provider | DGN-31, DATA-23 |
 | `POST /admin/posts/<stem>/save`, `POST /admin/posts/<stem>/hold` | Route handlers `app/admin/posts/[stem]/*/route.ts`, sent with `fetch` by the post editor (the only admin client component) | Admin (404 otherwise), same origin and `Sec-Fetch-Site: same-origin`, JSON ≤ 64 KB | Save: one commit of the record file to the open record PR's branch; Stop: the label `hold` on the record PR. `OPS_POSTS_WRITE_TOKEN`, uncached re-read first (409 when stale), 422 when the record fails `validateRecord`; one log line each | RDS-50..56, [ADR-0013](../adr/0013-admin-access.md) |
 | `POST /api/account/delete` | Route handler (form, sent with `fetch` by Settings) | Session, same origin, sign-in < 10 min | `admin.deleteUser`, clears cookies; Settings follows its redirect, or goes to sign-in on the proxy's 401 (#78) | DASH-14, AUTH-13, 14 |
 | `/robots.txt`, `/sitemap.xml` | `app/robots.ts`, `app/sitemap.ts` | Public | Disallow `/api/`, `/auth/`; sitemap lists `/` and `/privacy` | LAND-07 |
@@ -91,7 +93,7 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | Server client (per request) | `lib/supabase/server.ts` | Publishable key + user cookies | Server Components and route handlers; RLS applies |
 | Proxy client | `proxy.ts` | Publishable key + request cookies | Session refresh only |
 | Admin guard | `lib/admin/guard.ts` (`server-only`) | Publishable key + user cookies | `/admin` layout and page: `getClaims()`, then the user's own `admins` row (RLS); no secret key |
-| Admin client | `lib/supabase/admin.ts` (`server-only`) | `SUPABASE_SECRET_KEY` | `/api/extension/link` (`generateLink`), `/api/account/delete` (`deleteUser`), `lib/llm/store.ts` (`ai_calls`), `lib/leetcode/import.ts` (`begin_`, `finish_` and `fail_leetcode_import`) |
+| Admin client | `lib/supabase/admin.ts` (`server-only`) | `SUPABASE_SECRET_KEY` | `/api/extension/link` (`generateLink`), `/api/account/delete` (`deleteUser`), `lib/llm/store.ts` (`ai_calls`), `lib/leetcode/import.ts` (`begin_`, `finish_` and `fail_leetcode_import`), `lib/diagnosis/weekly-summary.ts` (`begin_`, `finish_`, `fail_` and `release_weekly_summary`) |
 
 | Call | From | Database object |
 |---|---|---|
@@ -101,6 +103,9 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | `problem_rules` (select own active rows under RLS; the list), `study_session_problems` (`exists` per rule domain: only the boolean reaches the browser), `add_problem_rule`, `remove_problem_rule` (definer RPCs; clients have no write grant) | `lib/problems/data.ts` (`loadProblemSiteRules`), `/api/settings/problem-rules` | PSR-13, PSR-16, PSR-22 |
 | `tracked_domains` insert / delete | `/api/sites`, `/api/sites/[id]` | Table, RLS, 12-site trigger |
 | `save_leetcode_username`, `remove_leetcode_username` (user session), `get_catalog_topics` for the slugs of one import (user session; a `POST`, so no slug is in a URL), `begin_`, `finish_`, `fail_leetcode_import` (secret key, the session's user id) | `/api/settings/leetcode*`, `lib/leetcode/import.ts` | RPCs (DATA-19..21) |
+| `problem_topics`, `problem_catalog`, `leetcode_profiles` (counts and import time, not the username), `leetcode_topic_counts` (selects), `get_problem_last_days` | `lib/diagnosis/load.ts` | Tables and invoker RPC, RLS (DATA-19..21, DATA-25) |
+| `ai_notices`, `diagnosis_summaries` selects (user session); `begin_`, `finish_`, `fail_`, `release_weekly_summary` (secret key, the session's user id) | `lib/diagnosis/weekly-summary.ts` | Tables, RLS; RPCs (DATA-22, DATA-23) |
+| `accept_ai_notice` | `/api/ai/notice` | RPC, `security definer` (DATA-23) |
 | `consume_extension_link_quota` | `/api/extension/link` | RPC, `security definer` |
 | `admins` select (own row) | `lib/admin/guard.ts` | Table, RLS (ADM-01, ADM-02) |
 | `auth.getClaims()` | Proxy, pages | Verifies the JWT locally |
@@ -112,11 +117,11 @@ Browser-side code talks to the extension through `lib/extension/messenger.ts` (2
 
 ## LLM stack
 
-`lib/llm/` (`server-only`, [ADR-0016](../adr/0016-llm-stack.md), DGN-37..43) is the only code that calls an AI provider. No route uses it yet (#324).
+`lib/llm/` (`server-only`, [ADR-0016](../adr/0016-llm-stack.md), DGN-37..43) is the only code that calls an AI provider. Only route handlers import it (a test checks this); `POST /api/diagnosis/summary` is the one that does.
 
 | File | Role |
 |---|---|
-| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, `ANTHROPIC_API_KEY`), input check, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage, or a reason; never throws |
+| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, `ANTHROPIC_API_KEY`), input check, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage and the model, or a reason; never throws |
 | `tasks.ts`, `prompts/` | Per task: model id, fixed system prompt, input and output schemas (`packages/shared`), max output tokens, timeout; and the price of each model |
 | `spend.ts` | Cost of the current month (UTC) from the recorded tokens; unknown cost = no call |
 | `anthropic.ts` | The provider adapter: plain `fetch` to the Messages API, no tools, redirects refused, error bodies dropped |
@@ -146,6 +151,26 @@ User data goes only into one marked JSON block of the user message, with `<` and
 | `no_username` | Nothing saved to import |
 
 Logs hold a code and an HTTP status only: never the username, a number, a reply or a database message (DGN-43). A block is logged once, by the request that hit it.
+
+## Diagnosis
+
+`lib/diagnosis/` (`server-only`, [DGN](../../specs/v2/01-diagnosis.md) §4.3, §4.4).
+
+| File | Role |
+|---|---|
+| `load.ts` | `loadDiagnosis(session, timeZone)`: reads the catalog, the import and the tracked days with the user's session and runs `diagnose` (`packages/shared`). The API returns at most 1,000 rows, so lists are read in pages with a fixed order until a short page (at most 20 pages). One failed read fails the whole diagnosis. Same failure reasons as `loadDashboard` |
+| `weekly-summary.ts` | `weeklySummary(userId, …)`: the steps below. The provider call is passed in by the route. Never throws |
+
+Steps of `POST /api/diagnosis/summary`: a stored paragraph younger than 7 days, with the notice accepted, is returned (also while AI is off); with `AI_ENABLED` off the answer is `unavailable` and nothing is written; `begin_weekly_summary` takes the user's [claim](database.md#weekly-summary-data-22); the numbers are read; `generate`; `finish_weekly_summary`, tried twice because the call is paid. A failure after `begin` calls `fail_weekly_summary`, also at most twice. Only a stored paragraph is returned.
+
+| `status` | When |
+|---|---|
+| `ready` | `paragraph` and `createdAt` of the stored paragraph |
+| `notice` | The notice is not accepted |
+| `not_due` | One was written less than 7 days ago and is not stored any more; `nextAt` says when the next one is due |
+| `no_data` | No topic has a status or a date; no call was made |
+| `busy` | Another view is writing it |
+| `unavailable` | AI off, cap reached, any failure, the 60 minutes after one, or the username, import or notice changed during the call |
 
 ## Error handling and logging
 
