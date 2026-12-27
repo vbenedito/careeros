@@ -18,7 +18,7 @@ Tell the user what they are good at and what they neglect, per topic, from data 
 |---|---|
 | D7 (reworded) | The public LeetCode profile gives **counts** by difficulty and by topic, the languages used, and **only the last 20 accepted submissions**. The full list of solved problems is **not** available. "Days since practiced" (D9) comes only from those last 20 and from data CareerOS already tracks (problem slugs, when **Track coding problems** is on). |
 | Terms of use | **Option 1 of the spike (strict limits)**: import only when the user asks; one user at a time; a cooldown (24 h; an import when the username is saved, then a manual refresh, O6); a clear User-Agent; stop on any 403 or 429; store counts only. The product owner accepts the remaining terms risk (spike rating: high). |
-| Vercel IP test | **Early test works** (2026-12-07, region `iad1`, 21/21 calls HTTP 200 with JSON; section 9). One run of the real route is still required before the import is released (DGN-14). |
+| Vercel IP test | **Early test works** (2026-12-07, region `iad1`, 21/21 calls HTTP 200 with JSON; section 9). The real route works too (2026-12-27, production, region `iad1`; DGN-14). |
 | Q1 | The page is called **Diagnosis**. |
 | Q2 | The landing page after sign-in stays **Dashboard**. |
 | Q3 | "Not enough data" is accepted: a topic with no known date shows no date. |
@@ -185,11 +185,11 @@ The repository does not hold these facts. They must be checked from the source a
 | V5 | LeetCode username rules (characters, max length) to confirm `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX`. Closed 2026-12-27: no official source found, so both values stay; a valid name they refuse is a reason to widen them. | #322 |
 | V6 | NeetCode terms for the 150/250 list (spike f.3); ask NeetCode if unclear. Product owner reads. | #319 data load |
 | V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). | #327 |
-| V8 | The Vercel IP test (DGN-14, section 9). | the import is released |
+| V8 | The Vercel IP test (DGN-14, section 9). Closed 2026-12-27: works. | the import is released |
 
 ## 9. Vercel IP test — early result: works (2026-12-07)
 
-Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the real route), recorded by the tech lead. It shows that LeetCode answers Vercel IPs. DGN-14 still asks for one run of the **real route** before the import is released; add that row below.
+Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the real route), recorded by the tech lead. It shows that LeetCode answers Vercel IPs. The run of the **real route** that DGN-14 asks for is the last row below.
 
 | Field | Value |
 |---|---|
@@ -202,4 +202,4 @@ Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the 
 | Latency | 101–264 ms per call |
 | Result (works / blocked / mixed) | **Works** (from `iad1` only; other regions not tested) |
 | Decision if blocked (product owner) | Not needed |
-| Real route run (DGN-14, before the release) | PENDING |
+| Real route run (DGN-14, before the release) | **Works.** 2026-12-27 12:55:54 UTC, production, function region `iad1`, run by the product owner with his own username. `PUT /api/settings/leetcode` answered 200 with the outcome `imported`, which the route gives only when both LeetCode calls answered 200 with valid JSON. `DELETE` answered 200 and removed the username and the imported data. At 12:58:44 UTC, after the switch was turned off, the same call answered `turned_off` |
