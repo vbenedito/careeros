@@ -46,8 +46,8 @@ export interface DiagnosisTopic {
   /** DGN-49 */
   target: number;
   solved: number | "unknown";
-  /** DGN-50: never part of `solved` or of the status. */
-  practised: number;
+  /** DGN-50: never part of `solved` or of the status. "unknown" with an empty catalog. */
+  practised: number | "unknown";
   status: DiagnosisStatus;
   daysSince: number | "unknown";
   stale: boolean;
@@ -55,14 +55,14 @@ export interface DiagnosisTopic {
 
 /** DGN-51..54: plain numbers; the page writes the texts. */
 export interface DiagnosisMetrics {
-  /** DGN-51: `known` counts the topics that have a status. */
-  coverage: { gaps: number; known: number; total: number } | "unknown";
+  /** DGN-51 */
+  coverage: { gaps: number; total: number } | "unknown";
   /** DGN-52: topics with `solved >= target`. */
   depth: { reached: number; total: number } | "unknown";
   /** DGN-53: a number from 0 to 1; the good limit is `DGN_MEDIUM_HARD_MIN_SHARE`. */
   difficulty: { mediumOrHardShare: number | "unknown" };
-  /** DGN-54: topics practised within `DGN_STALE_DAYS`. */
-  recency: { recent: number; total: number };
+  /** DGN-54: topics practised within `DGN_STALE_DAYS`; "unknown" when no topic has a date. */
+  recency: { recent: number; total: number } | "unknown";
 }
 
 export interface Diagnosis {
@@ -170,7 +170,7 @@ function difficultyShare(solved: DifficultyCounts | undefined): number | "unknow
   return total === 0 ? "unknown" : (solved.medium + solved.hard) / total;
 }
 
-/** DGN-51..54. With no import, what depends on solved counts is "unknown", never 0. */
+/** DGN-51..54. What cannot be known is "unknown", never 0. */
 function metricsOf(
   topics: readonly DiagnosisTopic[],
   profile: DiagnosisImport | null,
@@ -178,18 +178,14 @@ function metricsOf(
   const count = (test: (topic: DiagnosisTopic) => boolean) => topics.filter(test).length;
   const total = topics.length;
   return {
-    coverage: profile
-      ? {
-          gaps: count((t) => t.status === "gap"),
-          known: count((t) => t.status !== "not_enough_data"),
-          total,
-        }
-      : "unknown",
+    coverage: profile ? { gaps: count((t) => t.status === "gap"), total } : "unknown",
     depth: profile
       ? { reached: count((t) => t.solved !== "unknown" && t.solved >= t.target), total }
       : "unknown",
     difficulty: { mediumOrHardShare: difficultyShare(profile?.solved) },
-    recency: { recent: count((t) => t.daysSince !== "unknown" && !t.stale), total },
+    recency: topics.some((t) => t.daysSince !== "unknown")
+      ? { recent: count((t) => t.daysSince !== "unknown" && !t.stale), total }
+      : "unknown",
   };
 }
 
@@ -218,7 +214,8 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       group,
       target,
       solved,
-      practised: practised.get(slug)?.size ?? 0,
+      // DGN-50: with no catalog there is nothing to match, so the count cannot be known.
+      practised: catalog.problems.length === 0 ? "unknown" : (practised.get(slug)?.size ?? 0),
       status,
       daysSince,
       stale,

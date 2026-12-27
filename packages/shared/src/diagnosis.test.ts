@@ -207,7 +207,7 @@ describe("metrics", () => {
       }),
     );
     expect(result.metrics).toStrictEqual({
-      coverage: { gaps: 17, known: 21, total: 21 },
+      coverage: { gaps: 17, total: 21 },
       depth: { reached: 2, total: 21 },
       difficulty: { mediumOrHardShare: 0.5 },
       // array is exactly 30 days old, string 31, trie has a tracked day.
@@ -223,6 +223,29 @@ describe("metrics", () => {
       difficulty: { mediumOrHardShare: "unknown" },
       recency: { recent: 1, total: 21 },
     });
+  });
+
+  it("DGN-54 recency is unknown when no topic has a date, never 0", () => {
+    const recency = (overrides: Partial<DiagnosisInput>) =>
+      diagnose(input(overrides)).metrics.recency;
+    expect(recency({})).toBe("unknown");
+    expect(recency({ import: null })).toBe("unknown");
+    // A tracked row matches nothing in an empty catalog.
+    expect(recency({ catalog: { problems: [] }, tracked: [track("array-0")] })).toBe("unknown");
+    // One old date is enough: then 0 is a real count.
+    expect(recency({ tracked: [track("array-0", "leetcode.com", "2026-01-01")] })).toEqual({
+      recent: 0,
+      total: 21,
+    });
+  });
+
+  it("DGN-50 practised is unknown with an empty catalog and 0 with a filled one and no rows", () => {
+    const practisedOf = (overrides: Partial<DiagnosisInput>) =>
+      new Set(diagnose(input(overrides)).topics.map((t) => t.practised));
+    expect(practisedOf({ catalog: { problems: [] }, tracked: [track("array-0")] })).toEqual(
+      new Set(["unknown"]),
+    );
+    expect(practisedOf({})).toEqual(new Set([0]));
   });
 
   it("DGN-53 the share is over easy + medium + hard, and unknown with nothing solved", () => {
@@ -360,7 +383,11 @@ describe("tracked problems and the catalog", () => {
         tracked: [track("string-encode")],
       }),
     );
-    expect(arrayOf(result)).toMatchObject({ daysSince: 2, practised: 0, status: "strength" });
+    expect(arrayOf(result)).toMatchObject({
+      daysSince: 2,
+      practised: "unknown",
+      status: "strength",
+    });
     expect(topicOf(result, "trie")).toMatchObject({ daysSince: "unknown", status: "gap" });
   });
 });

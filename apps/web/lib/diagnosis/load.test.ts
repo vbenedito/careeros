@@ -58,7 +58,7 @@ describe("loadDiagnosis", () => {
     ];
     const topics = await topicsOf();
     expect(topics.size).toBe(21);
-    expect(topics.get("array")).toMatchObject({ status: "strength", practised: 0 });
+    expect(topics.get("array")).toMatchObject({ status: "strength", practised: "unknown" });
   });
 
   it("DGN-50 counts a problem tracked on both sites once", async () => {
