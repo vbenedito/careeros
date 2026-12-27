@@ -4,6 +4,8 @@ Status: **Approved (2026-11-27)** · Issue: #245 · Builds on: [01-problems](01-
 
 Approved 2026-11-27 (#245, product owner): O1 build now as extension 0.4.0 (0.3.1 is live in the store); O2 never store the query or fragment; O3 rule label + id now, a per-problem name later (P1); O4 cap 5 user rules on `free`; O5 LeetCode and NeetCode stay built-in; O6 id kind `id`, at most 64 characters. All recommendations of section 8 accepted. The IDs are untested until PS-a..d add their tests.
 
+Amended 2026-12-27 (#391, product owner): **PRB-19** — the NeetCode to LeetCode link of the 2026-12-07 amendment is dropped. The diagnosis counts a NeetCode problem only when the catalog has the same slug ([DGN-16, DGN-50](../v2/01-diagnosis.md)). Tracking, totals and lists do not change.
+
 Amended 2026-11-27 (#285, tech lead): PSR-13, PSR-22 and PSR-23: **Remove and delete history** also leaves a tombstone (after it deletes the stored ids of that domain), so an interval still queued in the extension takes PSR-23 step 4 (time kept, id dropped) instead of `invalid`; removing a rule never changes tracked time (PRB-07). Only a domain that never had a rule stays `invalid`. The separate per-domain history delete and the account-wide history delete (`set_problem_tracking`) neither create nor delete tombstones (they hold no prefix and no label). PSR-22 reads: a tombstone is deleted only when the user adds an active rule on the same domain again, or with the account (cascade); not when the user deletes that domain's history.
 
 Amended 2026-12-01 (#301, product owner): the tech-lead amendment of 2026-11-27 above (#285: **Remove and delete history** also leaves a tombstone; PSR-13, PSR-22, PSR-23) is **approved as written**. It was merged before the product owner's approval (AGENTS.md §1.3); this line records the approval.
@@ -207,7 +209,7 @@ If this proposal is approved, these approved or already-amended IDs change. Each
 - No query-string or fragment ids, in this version.
 - No reading of the page (title, content, solved status): no content scripts, no host permissions (ADR-0006).
 - No shared catalogue of rules between users, and no rules edited by the team without a release (built-ins stay in code). A "suggested rules" list could come later as data (P2).
-- No merging of problems across sites (PRB-19). *Amended 2026-12-07 (#318):* the catalog link of D27 is used only by the diagnosis (DGN-16); tracking and totals are unchanged.
+- No merging of problems across sites (PRB-19). *Amended 2026-12-07 (#318):* the catalog link of D27 is used only by the diagnosis (DGN-16); tracking and totals are unchanged. *Amended 2026-12-27 (#391, product owner):* the link is dropped; the diagnosis matches the same slug only.
 
 **Known limits of the template language** (accepted for a simpler, safer language):
 - Prefix segments must be lowercase (`PROBLEM_RULE_SEGMENT_PATTERN`): a site with `/Practice/…` in its paths cannot be added. Allowing upper case is easy later (a wider pattern, still compared exactly), but no known target site needs it.

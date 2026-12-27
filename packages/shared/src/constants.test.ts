@@ -178,7 +178,7 @@ describe("constants match the specs", () => {
     }
   });
 
-  it("DGN-22 DGN-24 specs/v2/01-diagnosis.md §3 table equals DIAGNOSIS", () => {
+  it("DGN-22 DGN-24 DGN-49 DGN-53 specs/v2/01-diagnosis.md §3 table equals DIAGNOSIS", () => {
     // Its own reader: two of the values are decimals, which `specConstants` does not read.
     const spec = readFileSync(
       resolve(import.meta.dirname, "../../../specs/v2/01-diagnosis.md"),

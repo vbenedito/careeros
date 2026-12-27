@@ -1,6 +1,6 @@
 /**
  * Problem catalog (specs/v2/01-diagnosis.md DGN-15..17, DATA-19): the constants the database
- * repeats and the schemas of the two inputs of the manual build script (scripts/catalog/).
+ * repeats and the schemas of the input of the manual build script (scripts/catalog/).
  * This file imports only `zod` so a Node script can load it directly.
  */
 import { z } from "zod";
@@ -29,18 +29,3 @@ export const LeetCodeQuestionPageSchema = z.object({
     }),
   }),
 });
-
-/**
- * The NeetCode list, written by hand from the site (DGN-16): `list` is the smallest list that has
- * the problem (the 150 is part of the 250). `neetcode_slug` only when NeetCode uses another slug.
- */
-export const NeetCodeListSchema = z.array(
-  z
-    .object({
-      slug: z.string(),
-      list: z.union([z.literal(150), z.literal(250)]),
-      neetcode_slug: z.string().optional(),
-    })
-    .strict(),
-);
-export type NeetCodeEntry = z.infer<typeof NeetCodeListSchema>[number];

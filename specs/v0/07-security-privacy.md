@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-11-04)** · Applies to all v0 components.
 
+Amended 2026-12-27 (#391, product owner): SEC-08 also covers `PUT /api/settings/diagnosis-goal`; the data inventory adds the diagnosis goal.
+
 Amended 2026-11-11 (#131): SEC-08 routes and check, SEC-09 headers as implemented.
 
 Amended 2026-11-12 (grill S1, S2): SEC-15 sends clean landing URLs and runs no analytics script on `/connect`, `/settings` or `/auth/*`.
@@ -34,6 +36,7 @@ Amended 2026-12-07 (#318): v2.0 diagnosis ([DGN](../v2/01-diagnosis.md)), propos
 | Intervals: id, device_id, tracked domain, start, end | `study_sessions`, extension storage | The product |
 | Problem slug of an interval (e.g. `two-sum`) from LeetCode or NeetCode addresses, only when the account setting is on (PRB, #176; NeetCode #233, proposed) | `study_session_problems` (DATA-16), extension storage | Time per problem |
 | Account setting "Track LeetCode problems" (on/off and when it changed; renamed "Track coding problems" by #233, proposed, label approved 2026-11-19) | `account_settings` (DATA-13) | PRB-01 |
+| Diagnosis goal: a number from 10 to 100 the user chooses (#391) | `account_settings` (DATA-13) | Topic targets (DGN-49) |
 | LeetCode username the user enters (public, not verified) (#318) | `leetcode_profiles` (DATA-20) | Import the public profile (DGN-01) |
 | Imported from the public LeetCode profile: solved counts per difficulty and per topic, per topic the date of the latest accepted problem among the last 20, import times (#318). No submission list, titles, slugs, languages or profile fields | `leetcode_profiles`, `leetcode_topic_counts` (DATA-20, DATA-21) | Diagnosis (DGN-10) |
 | Import attempts and the last successful import time (times only; kept after the username is removed, until account deletion) (#318) | `private` schema (DATA-20) | Cooldown and attempt limit (DGN-05) |
@@ -58,7 +61,7 @@ Amended 2026-12-07 (#318): v2.0 diagnosis ([DGN](../v2/01-diagnosis.md)), propos
 ## 3. Dashboard & backend
 
 - **SEC-07** RLS enabled and forced on every table; covered by pgTAP tests (DATA §5). The Supabase **publishable key** (`sb_publishable_…`, formerly "anon") is public by design; the **secret key** (`sb_secret_…`, formerly "service_role", env `SUPABASE_SECRET_KEY`) is server-only (Vercel env), never shipped to the browser or the extension, and never prefixed `NEXT_PUBLIC_`.
-- **SEC-08** Server routes that mutate (`/api/extension/link`, `/api/sites` and `/api/sites/[id]`, `/api/settings/problems` (#176, proposed; turns problem tracking on or off and can delete the problem history, DASH-16), `/api/settings/leetcode` and `/api/settings/leetcode/import` (#322), `/api/diagnosis/summary` and `/api/ai/notice` (#324), account deletion, `/auth/sign-in`, `/auth/sign-out`) require a matching `Origin` header (CSRF defense on top of `SameSite=Lax` cookies); all but the sign-in route also require an authenticated session. The check is `isSameOrigin` in `apps/web/lib/security/origin.ts`: the `Origin` header must equal the configured site URL.
+- **SEC-08** Server routes that mutate (`/api/extension/link`, `/api/sites` and `/api/sites/[id]`, `/api/settings/problems` (#176, proposed; turns problem tracking on or off and can delete the problem history, DASH-16), `/api/settings/leetcode` and `/api/settings/leetcode/import` (#322), `/api/diagnosis/summary` and `/api/ai/notice` (#324), `/api/settings/diagnosis-goal` (#391), account deletion, `/auth/sign-in`, `/auth/sign-out`) require a matching `Origin` header (CSRF defense on top of `SameSite=Lax` cookies); all but the sign-in route also require an authenticated session. The check is `isSameOrigin` in `apps/web/lib/security/origin.ts`: the `Origin` header must equal the configured site URL.
 - **SEC-09** Security headers (`apps/web/lib/security/headers.ts`):
   - **CSP** with a per-request **nonce**, set in the proxy (`apps/web/proxy.ts`, Next 16; formerly "middleware"). Directives: `default-src 'self'`; `script-src 'self' 'nonce-…' 'strict-dynamic'` (plus `'unsafe-eval'` in dev only); `style-src 'self' 'nonce-…'` (`'unsafe-inline'` in dev only); `style-src-attr 'unsafe-inline'` (style attributes cannot run code); `img-src 'self' blob: data:`; `font-src 'self'`; `connect-src 'self'` (the browser never calls Supabase directly); `object-src 'none'`; `base-uri 'self'`; `form-action 'self'` plus the Supabase origin and `https://accounts.google.com`, `https://github.com` (the sign-in redirect chain); `frame-ancestors 'none'`; `upgrade-insecure-requests` when the site URL is https. The nonce is also passed to `next-themes`' inline script and to `get-nonce` (Radix) — no `unsafe-inline` for scripts.
   - Vercel Web Analytics (SEC-15) needs no addition: the package inserts `/_vercel/insights/script.js` with `document.createElement` from a nonce'd bundle, which `'strict-dynamic'` allows (`'self'` in browsers without it), and sends page views to `/_vercel/insights/*` on this origin (`connect-src 'self'`). Amended 2026-11-11 (#137).

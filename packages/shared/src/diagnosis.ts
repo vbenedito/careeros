@@ -1,24 +1,17 @@
 /**
- * Diagnosis rules (specs/v2/01-diagnosis.md §4.3, DGN-20..27). One pure function: no clock, no
+ * Diagnosis rules (specs/v2/01-diagnosis.md §4.3, DGN-20..27 and DGN-49..54). One pure function: no clock, no
  * I/O, no AI, no UI texts. The inputs are the rows of DATA-19, DATA-20, DATA-21 and DATA-25,
  * read from our own database; they are not validated again here.
  */
-import type { CATALOG_DIFFICULTIES } from "./catalog";
 import { DIAGNOSIS, PROBLEMS } from "./constants";
+import { DIAGNOSIS_TOPICS, type TopicGroup } from "./topics";
 import type { WeeklySummaryInput } from "./weekly-summary";
 
 export type DiagnosisStatus = WeeklySummaryInput["topics"][number]["status"];
 
+/** DGN-23, DGN-50: the catalog only links a tracked problem to its topics. It may be empty. */
 export interface DiagnosisCatalog {
-  topics: readonly { slug: string; name: string }[];
-  problems: readonly {
-    slug: string;
-    difficulty: (typeof CATALOG_DIFFICULTIES)[number];
-    topicSlugs: readonly string[];
-    neetcode250: boolean;
-    /** DGN-16: the NeetCode slug, only when it differs. */
-    neetcodeSlug: string | null;
-  }[];
+  problems: readonly { slug: string; topicSlugs: readonly string[] }[];
 }
 
 export interface DifficultyCounts {
@@ -42,21 +35,49 @@ export interface DiagnosisInput {
   now: Date;
   /** IANA zone, already validated by the caller (DASH-07). */
   timeZone: string;
+  /** DGN-49: solved problems per core topic, already validated (10 to 100). */
+  goal: number;
 }
 
 export interface DiagnosisTopic {
   slug: string;
   name: string;
+  group: TopicGroup;
+  /** DGN-49 */
+  target: number;
   solved: number | "unknown";
+  /** DGN-50: never part of `solved` or of the status. */
+  practised: number;
   status: DiagnosisStatus;
   daysSince: number | "unknown";
   stale: boolean;
+}
+
+/** DGN-51..54: plain numbers; the page writes the texts. */
+export interface DiagnosisMetrics {
+  /** DGN-51: `known` counts the topics that have a status. */
+  coverage: { gaps: number; known: number; total: number } | "unknown";
+  /** DGN-52: topics with `solved >= target`. */
+  depth: { reached: number; total: number } | "unknown";
+  /** DGN-53: a number from 0 to 1; the good limit is `DGN_MEDIUM_HARD_MIN_SHARE`. */
+  difficulty: { mediumOrHardShare: number | "unknown" };
+  /** DGN-54: topics practised within `DGN_STALE_DAYS`. */
+  recency: { recent: number; total: number };
 }
 
 export interface Diagnosis {
   topics: DiagnosisTopic[];
   solvedByDifficulty: DifficultyCounts | null;
   importedAt: string | null;
+  metrics: DiagnosisMetrics;
+}
+
+/** DGN-49. `Math.round` rounds a half up. */
+export function topicTarget(goal: number, group: TopicGroup): number {
+  if (group === "core") return goal;
+  const share =
+    group === "important" ? DIAGNOSIS.DGN_IMPORTANT_GOAL_SHARE : DIAGNOSIS.DGN_SMALLER_GOAL_SHARE;
+  return Math.round(goal * share);
 }
 
 /**
@@ -75,16 +96,6 @@ function statusOf(solved: number, target: number): DiagnosisStatus {
 
 function pickCounts({ easy, medium, hard, all }: DifficultyCounts): DifficultyCounts {
   return { easy, medium, hard, all };
-}
-
-/** DGN-22: per tag, the number of NeetCode 250 problems that have it. */
-function topicTargets(problems: DiagnosisCatalog["problems"]): Map<string, number> {
-  const targets = new Map<string, number>();
-  for (const problem of problems) {
-    if (!problem.neetcode250) continue;
-    for (const tag of new Set(problem.topicSlugs)) targets.set(tag, (targets.get(tag) ?? 0) + 1);
-  }
-  return targets;
 }
 
 /** The calendar day of `instant` in `timeZone`, as `YYYY-MM-DD`. */
@@ -112,28 +123,27 @@ function keepLatest(days: Map<string, string>, topic: string, day: string): void
 }
 
 /**
- * DGN-23 (b): per topic, the last tracked day. LeetCode rows match the catalog slug; NeetCode
- * rows match the linked NeetCode slug first (DGN-16). Other rows are ignored (DGN-18).
+ * DGN-23 (b), DGN-50: per topic, the last tracked day and the slugs worked on. A row of LeetCode or
+ * NeetCode counts when the catalog has its slug; the same slug on both is one problem. Other rows
+ * are ignored (DGN-18).
  */
-function trackedDays(
+function trackedTopics(
   problems: DiagnosisCatalog["problems"],
   tracked: DiagnosisInput["tracked"],
-): Map<string, string> {
-  const [leetcode, neetcode] = PROBLEMS.PROBLEM_DOMAINS;
+): { days: Map<string, string>; practised: Map<string, Set<string>> } {
+  const domains: readonly string[] = PROBLEMS.PROBLEM_DOMAINS;
   const bySlug = new Map(problems.map((p) => [p.slug, p]));
-  const byNeetcodeSlug = new Map(
-    problems.flatMap((p) => (p.neetcodeSlug === null ? [] : [[p.neetcodeSlug, p] as const])),
-  );
   const days = new Map<string, string>();
+  const practised = new Map<string, Set<string>>();
   for (const { domain, problemSlug, lastDay } of tracked) {
-    let problem: DiagnosisCatalog["problems"][number] | undefined;
-    if (domain === leetcode) problem = bySlug.get(problemSlug);
-    else if (domain === neetcode) {
-      problem = byNeetcodeSlug.get(problemSlug) ?? bySlug.get(problemSlug);
+    if (!domains.includes(domain)) continue;
+    for (const topic of bySlug.get(problemSlug)?.topicSlugs ?? []) {
+      keepLatest(days, topic, lastDay);
+      const slugs = practised.get(topic) ?? new Set<string>();
+      practised.set(topic, slugs.add(problemSlug));
     }
-    for (const topic of problem?.topicSlugs ?? []) keepLatest(days, topic, lastDay);
   }
-  return days;
+  return { days, practised };
 }
 
 /** DGN-26. */
@@ -154,18 +164,44 @@ function compareTopics(a: DiagnosisTopic, b: DiagnosisTopic): number {
   );
 }
 
+function difficultyShare(solved: DifficultyCounts | undefined): number | "unknown" {
+  if (!solved) return "unknown";
+  const total = solved.easy + solved.medium + solved.hard;
+  return total === 0 ? "unknown" : (solved.medium + solved.hard) / total;
+}
+
+/** DGN-51..54. With no import, what depends on solved counts is "unknown", never 0. */
+function metricsOf(
+  topics: readonly DiagnosisTopic[],
+  profile: DiagnosisImport | null,
+): DiagnosisMetrics {
+  const count = (test: (topic: DiagnosisTopic) => boolean) => topics.filter(test).length;
+  const total = topics.length;
+  return {
+    coverage: profile
+      ? {
+          gaps: count((t) => t.status === "gap"),
+          known: count((t) => t.status !== "not_enough_data"),
+          total,
+        }
+      : "unknown",
+    depth: profile
+      ? { reached: count((t) => t.solved !== "unknown" && t.solved >= t.target), total }
+      : "unknown",
+    difficulty: { mediumOrHardShare: difficultyShare(profile?.solved) },
+    recency: { recent: count((t) => t.daysSince !== "unknown" && !t.stale), total },
+  };
+}
+
 export function diagnose(input: DiagnosisInput): Diagnosis {
-  const { catalog, import: profile } = input;
-  const targets = topicTargets(catalog.problems);
+  const { catalog, goal, import: profile } = input;
   const importedTopics = new Map(profile?.topics.map((topic) => [topic.slug, topic]));
   const toDay = dayIn(input.timeZone);
   const today = toDay(input.now);
-  const lastDays = trackedDays(catalog.problems, input.tracked);
+  const { days: lastDays, practised } = trackedTopics(catalog.problems, input.tracked);
 
-  const topics: DiagnosisTopic[] = [];
-  for (const { slug, name } of catalog.topics) {
-    const target = targets.get(slug);
-    if (target === undefined) continue;
+  const topics = DIAGNOSIS_TOPICS.map(({ slug, name, group }): DiagnosisTopic => {
+    const target = topicTarget(goal, group);
     const importedTopic = importedTopics.get(slug);
     // DGN-23 (a): the imported instant becomes a day of the viewer's zone.
     if (importedTopic?.lastAcceptedAt) {
@@ -176,13 +212,24 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     const stale = daysSince !== "unknown" && daysSince > DIAGNOSIS.DGN_STALE_DAYS;
     const solved = profile ? (importedTopic?.solved ?? 0) : "unknown";
     const status = solved === "unknown" ? "not_enough_data" : statusOf(solved, target);
-    topics.push({ slug, name, solved, status, daysSince, stale });
-  }
+    return {
+      slug,
+      name,
+      group,
+      target,
+      solved,
+      practised: practised.get(slug)?.size ?? 0,
+      status,
+      daysSince,
+      stale,
+    };
+  });
 
   return {
     topics: topics.sort(compareTopics),
     solvedByDifficulty: profile ? pickCounts(profile.solved) : null,
     importedAt: profile?.importedAt ?? null,
+    metrics: metricsOf(topics, profile),
   };
 }
 
@@ -191,7 +238,8 @@ const SUMMARY_TOPICS_MAX = 100;
 
 /**
  * DGN-32: what the weekly paragraph gets: exactly these fields, no slug and no import time.
- * `null` when there is no topic to send (for example an empty catalog): there is nothing to
+ * The target, group, practised count and metrics are not sent.
+ * `null` when there is no topic to send: there is nothing to
  * summarize and the caller must not call the provider. Whether a paragraph is due, including
  * "at least one topic with a status or a date", is the caller's check (DGN-30).
  */

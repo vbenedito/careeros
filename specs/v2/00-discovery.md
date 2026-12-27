@@ -32,7 +32,7 @@ These were decided by the product owner before this record was written. They are
 |---|---|
 | D6 | Platforms: **LeetCode and NeetCode**. |
 | D7 | Day-one data: the user enters their **public LeetCode username**; the server imports the solved problems by topic and difficulty from the public profile. **NeetCode has no public profile**, so for NeetCode only the data tracked from now on is used. |
-| D8 | A **problem catalog** in the database (topics and difficulty per problem), built from public LeetCode question data and the **NeetCode 150/250** list. **No AI classification.** |
+| D8 | A **problem catalog** in the database (topics and difficulty per problem), built from public LeetCode question data and the **NeetCode 150/250** list. **No AI classification.** *Amended 2026-12-27 (#391, product owner):* the NeetCode 150/250 lists are not used (NeetCode terms). The diagnosis has its own 21 topics and a goal per user ([DGN-22, DGN-49](01-diagnosis.md)). |
 | D9 | Diagnosis = **numbers and rules** (strengths and gaps per topic, days since each pattern was practiced) + **one short AI paragraph**, generated **at most once per week per user** and **cached**. |
 | D10 | v2.0 therefore **builds the LLM infrastructure** (D21–D23). |
 | D11 | **No new extension permission in v2.0.** |
@@ -76,7 +76,7 @@ These were decided by the product owner before this record was written. They are
 
 | # | Decision |
 |---|---|
-| D27 | (Q1) The problem catalog **may link a NeetCode problem to its LeetCode problem, for diagnosis only**. Time totals stay per site (PRB-11, PRB-19). The v2.0 spec carries a dated PRB-19 amendment. |
+| D27 | (Q1) The problem catalog **may link a NeetCode problem to its LeetCode problem, for diagnosis only**. Time totals stay per site (PRB-11, PRB-19). The v2.0 spec carries a dated PRB-19 amendment. *Amended 2026-12-27 (#391, product owner):* the link is dropped. A NeetCode problem counts only when it has the same slug on LeetCode ([DGN-16](01-diagnosis.md)). |
 | D28 | (Q2) **The only active user is the product owner.** So the cost of option 1 in [ADR-0017](../../docs/adr/0017-content-script-host-permissions.md) (Chrome disables existing installs on an update with a new required permission) does not apply. The ADR's recommendation changes to option 1; the final choice is made when the ADR is accepted, before the v2.1 spec. |
 | D29 | (Q3) The new public claim that replaces "Never reads page content" is **worded when the v2.1 spec is written**, not now. |
 | D30 | (Q4) Review limits are **new columns on the `free` plan only** (10 reviews per month, 20 480 bytes of code, 10 s between reviews). **300/month is a planned constant** in the spec and ENT-12, with **no second `plans` row**. |
@@ -113,7 +113,7 @@ Not decided. Each says where it gets decided. The tech lead's recommendation is 
 | O8 | **Cost controls.** A global monthly spend cap and a kill switch; max output tokens per task. The numbers are not decided. | v2.0 spec | Kill switch + monthly cap, values set by the product owner |
 | O9 | **Problem text.** D23 mentions "problem text". Is the problem statement sent to the model? From the page or from the catalog? Is it stored? (Problem statements are the sites' content.) | S2, v2.1 spec | Send title, slug, difficulty and catalog topics; do not store statement text |
 | O10 | **Weekly paragraph timing.** A fixed weekday, or the first dashboard view 7 days after the last paragraph? | v2.0 spec | First view after 7 days (no scheduler needed) |
-| O11 | **Catalog sources and terms.** Terms of use of the public LeetCode question data; source and terms of the NeetCode 150/250 list; how the catalog is refreshed. | S1, v2.0 spec | — |
+| O11 | **Catalog sources and terms.** Terms of use of the public LeetCode question data; source and terms of the NeetCode 150/250 list; how the catalog is refreshed. *Amended 2026-12-27 (#391, product owner):* the NeetCode list part is closed: the lists are not used ([V6](01-diagnosis.md#8-verification-items-for-the-tech-lead)). | S1, v2.0 spec | — |
 | O12 | **Exact models.** D22 names a mid-size and a small model; the exact model IDs and prices are set at implementation, in config. | v2.0 implementation | — |
 | O13 | **How the extension reads the code.** The code editor's text is not plain DOM text; reading it may need a page-world script, the site's own storage, or the submit request. | S2, then ADR-0017 | — |
 | O14 | **Hint mode can be bypassed.** The status is read from the page, so a user could change it and get a full review on a wrong answer. Acceptable (own data, own limit)? | v2.1 spec | Accept |

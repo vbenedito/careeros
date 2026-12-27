@@ -4,6 +4,8 @@ Status: **Proposed** (waits for gate 5 of v2.0) · Issue: #318 · Source: [v2 di
 
 This spec defines v2.0: the import of the public LeetCode profile, the problem catalog, the diagnosis numbers and rules, the weekly AI paragraph and the LLM infrastructure it needs. AI code review is v2.1 and is not specified here. The IDs are untested until #319–#327 add their tests.
 
+Amended 2026-12-27 (#391, product owner): own topic list and a goal per user in place of the NeetCode lists (V6). Changed: §3, DGN-16, 17, 20..27, 30, P3, V6, acceptance 8 and §6. New: DGN-49..55.
+
 Amended 2026-12-27 (#324, product owner): DGN-30, the 7 days also count from the last successful AI call, so deleting the paragraph does not restart them; the 60 minutes work the same way.
 
 Amended 2026-12-27 (#322, product owner): the real-route test of DGN-14 runs in production after the merge, with one exception to DGN-12 for the minutes of the test; V5 closed without an official source.
@@ -51,6 +53,12 @@ Values marked **TL** are the tech lead's proposals, confirmed by the product own
 | `DGN_STRENGTH_MIN_SHARE` | 0.60 | TL, from the prototype; confirmed with the target of DGN-22 (P3) |
 | `DGN_GAP_MAX_SHARE` | 0.35 | TL, from the prototype; confirmed with the target of DGN-22 (P3) |
 | `DGN_STALE_DAYS` | 30 | Decided (Q4) |
+| `DGN_GOAL_DEFAULT` | 30 | PO (2026-12-27). Solved problems per core topic (DGN-49) |
+| `DGN_GOAL_MIN` | 10 | PO (2026-12-27) |
+| `DGN_GOAL_MAX` | 100 | PO (2026-12-27) |
+| `DGN_IMPORTANT_GOAL_SHARE` | 0.50 | PO (2026-12-27). Target of an important topic, as a part of the goal |
+| `DGN_SMALLER_GOAL_SHARE` | 0.25 | PO (2026-12-27). Target of a smaller topic |
+| `DGN_MEDIUM_HARD_MIN_SHARE` | 0.50 | PO (2026-12-27). Good limit of the difficulty metric (DGN-53) |
 | `WEEKLY_SUMMARY_INTERVAL_D` | 7 | Decided (D9: at most once per week) |
 | `WEEKLY_SUMMARY_MAX_CHARS` | 600 | TL. Schema limit of the paragraph |
 | `WEEKLY_SUMMARY_MAX_OUTPUT_TOKENS` | 300 | TL |
@@ -84,21 +92,43 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 ### 4.2 Problem catalog (D8, D27, O11)
 
 - **DGN-15** The catalog holds, per LeetCode problem: frontend id, slug, difficulty, topic tag slugs, paid flag. Per topic: slug and display name. It holds **no** problem statement, solution or other text of the sites. Built from LeetCode's public question list. **No AI classification** (D8).
+- *Amended 2026-12-27 (#391, product owner):* DGN-16 below is replaced. CareerOS does not use the NeetCode 150 and 250 lists (V6), and the catalog holds no list membership and no NeetCode slug. A tracked NeetCode problem counts only when the catalog has the same slug (the D27 link is dropped).
 - **DGN-16** The catalog also holds the **NeetCode 150 and 250** membership of each problem, and, where the NeetCode slug differs, the NeetCode slug linked to its LeetCode problem (D27). The link is used **only** by the diagnosis. Time totals stay per site (PRB-11, PRB-19).
 - **DGN-17** The catalog is built by a manual script run slowly from a developer machine, never on a user request. Changes ship as migration files (AGENTS.md §3). It is refreshed rarely (for example monthly, or when slugs are missing). The bulk read is accepted as one slow manual run with minimal fields (P5, 2026-12-07). The data load waits for V6 (NeetCode terms).
+  - *Amended 2026-12-27 (#391, product owner):* the data load no longer waits for V6. The script fails, and names the slug, when a topic of DGN-22 is on no downloaded problem.
 - **DGN-18** A slug in the user's data that is not in the catalog is ignored by the rules. It is not shown and is not an error.
 - **DGN-19** The catalog has no user data. All signed-in users can read it; no client can write it.
 
 ### 4.3 Diagnosis numbers and rules (D9, Q3, Q4)
 
 - **DGN-20** The rules are one pure function in `packages/shared` (#323). The same inputs always give the same output. No AI.
+  - *Amended 2026-12-27 (#391, product owner):* the inputs also hold the goal (DGN-49). The output also holds the metrics (DGN-51..54). The topics come from the constant list of DGN-22, not from the catalog, so the rules work with an empty catalog.
 - **DGN-21** **Per topic** the diagnosis shows: topic name; solved count (from the import; "—" with no import); status (DGN-22); days since practiced (DGN-23) or "Not enough data"; the stale note (DGN-24).
+  - *Amended 2026-12-27 (#391, product owner):* each topic also has its group, its target and its practised count (DGN-50).
 - **DGN-22** **Status** from the solved share only (Q4): **Strength** when share ≥ `DGN_STRENGTH_MIN_SHARE`; **Gap** when share < `DGN_GAP_MAX_SHARE`; **Steady** otherwise. The share is `min(solved / target, 1)`. **Target and topics (P3, product owner 2026-12-07):** the target of a topic is the number of NeetCode 250 problems with that tag (from the catalog, DGN-16); only tags that appear in the NeetCode 250 are listed. `solved` is the profile count for the tag, which covers every LeetCode problem with that tag, so the status means "has solved at least this many problems of this topic", not "has solved these NeetCode problems". With no import the status is "Not enough data".
+  - *Amended 2026-12-27 (#391, product owner):* **topics and targets are CareerOS's own.** The 21 topics are fixed, keyed by LeetCode tag slug, with our display names, in three groups. **Core:** Array, String, Hash Table, Dynamic Programming. **Important:** Two Pointers, Sliding Window, Binary Search, Linked List, Stack, Tree, Depth-First Search, Breadth-First Search, Graph, Heap, Backtracking, Greedy. **Smaller:** Trie, Union Find, Topological Sort, Prefix Sum, Bit Manipulation. The target of a topic comes from the user's goal (DGN-49); the NeetCode 250 is not used. The share and the two limits are unchanged, and a status means "has solved at least this many problems of this topic". Other LeetCode tags are not listed.
 - **DGN-23** **Days since practiced** for a topic = days from the most recent of these dates to today, in the viewer's time zone (DASH-07): (a) the imported date of DGN-10; (b) the last day studied of any tracked problem (all time, DATA-25) whose catalog topics include the topic, LeetCode slugs directly, NeetCode slugs through the link of DGN-16. With no such date: **"Not enough data"** and one line why: "Your public LeetCode profile shows only your last 20 accepted problems." Never "0 days", never blank, never the oldest known date (Q3). The same day shows "Today".
+  - *Amended 2026-12-27 (#391, product owner):* in (b) a tracked problem of `leetcode.com` or `neetcode.io` matches the catalog by its slug; the NeetCode link of DGN-16 is dropped. With an empty catalog only the imported dates are known.
 - **DGN-24** **Stale note.** When a date is known and older than `DGN_STALE_DAYS`, the cell adds "Not practiced for a while". It never changes the status (Q4).
+  - *Amended 2026-12-27 (#391, product owner):* unchanged; the same `DGN_STALE_DAYS` is the window of the recency metric (DGN-54).
 - **DGN-25** **Summary numbers** at the top: solved Easy, Medium, Hard and All from the import, and "Profile imported &lt;date&gt;" (design finding 4).
+  - *Amended 2026-12-27 (#391, product owner):* the difficulty counts are unchanged; DGN-53 adds one number made from them.
 - **DGN-26** **Order.** Gap first, then Steady, then Strength, then "Not enough data"; inside a group, by topic name.
+  - *Amended 2026-12-27 (#391, product owner):* unchanged; the 21 topics are always listed.
 - **DGN-27** **Tracked data without the setting.** The diagnosis does not need **Track coding problems** on. With it off, DGN-23 (b) has no input (O4). The page then shows one line under the table: the diagnosis sees more with **Track coding problems** on (P6, 2026-12-07).
+  - *Amended 2026-12-27 (#391, product owner):* with the setting off the practised count (DGN-50) gets no new problems either.
+
+**Goal, practised count and metrics** (*added 2026-12-27, #391, product owner*)
+
+- **DGN-49** **Goal.** Each account has one goal: the number of solved problems per **core** topic. Default `DGN_GOAL_DEFAULT`, a whole number from `DGN_GOAL_MIN` to `DGN_GOAL_MAX` (DATA-13; no stored value means the default). Targets: core = goal, important = goal × `DGN_IMPORTANT_GOAL_SHARE`, smaller = goal × `DGN_SMALLER_GOAL_SHARE`, rounded half up (30 → 30, 15, 8; 20 → 20, 10, 5; 50 → 50, 25, 13). The user changes it with `PUT /api/settings/diagnosis-goal`; the server checks the range, and so does the database. It needs no extension.
+- **DGN-50** **Practised**, per topic: the number of **different** catalog problems with this topic among the user's tracked problems of `leetcode.com` and `neetcode.io`, all time (DATA-25). The same slug on both sites is one problem; a slug that is not in the catalog is ignored (DGN-18). Solved and practised are separate: practised is never added to solved and never changes a status.
+- **DGN-51** **Coverage:** the number of topics that are a Gap, the number of topics that have a status, and the number of topics. With no import: "unknown", never 0.
+- **DGN-52** **Depth:** the number of topics with solved ≥ target, and the number of topics. With no import: "unknown", never 0.
+- **DGN-53** **Difficulty:** the share of Medium and Hard among the solved problems, (medium + hard) / (easy + medium + hard). Good from `DGN_MEDIUM_HARD_MIN_SHARE`. With no import or nothing solved: "unknown".
+- **DGN-54** **Recency:** the number of topics practised within `DGN_STALE_DAYS` (a known date of DGN-23 that is not stale), and the number of topics. It works with no import.
+- **DGN-55** **What the page explains** (final texts and screens: #325). What each of the four metrics means. What is **not** measured: speed, how well the user explains a solution, and whether help was used. That the topics and targets are CareerOS's own guide, not an official rule.
+
+The four metrics, the target, the group and the practised count are **not** sent to the AI provider (DGN-31, DGN-32 are unchanged).
 
 ### 4.4 Weekly AI paragraph (D9, O7, O10, Q10)
 
@@ -109,6 +139,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
   - *Amended 2026-12-27 (#324):* the notice, the username and the import are checked again right before the call to the provider. When one of them changed, no call is made, and neither the 7 days nor the 60 minutes start. A change after that check cannot stop the call (a few milliseconds before it is sent, and while it runs): the paragraph is then neither stored nor shown, and the 7 days run, because the call was paid.
   - *Amended 2026-12-27 (#324):* the call is not started when too little of the request's time is left for the whole call and for storing its result. That is a failed try with no call.
   - *Reply (#324).* `POST /api/diagnosis/summary` answers `200` with one `status`: `ready` (`paragraph`, `createdAt`), `notice`, `not_due` (`nextAt`), `no_data` (no topic has a status or a date), `busy` (another view is writing it) or `unavailable` (DGN-35, and during the 60 minutes). A stored paragraph is returned also while AI is off: it needs no call.
+  - *Amended 2026-12-27 (#391, product owner):* a goal change (DGN-49) during a weekly paragraph does not void it, and a stored paragraph is not rewritten until it is due. It can therefore describe statuses of the old goal for up to 7 days.
 - **DGN-31** **One-time notice (Q10, O7).** Before the first paragraph, the summary area shows a notice instead: "This summary is written by AI. To write it, CareerOS sends your numbers (solved counts per topic and per difficulty, each topic's status and days since practice) to Anthropic, our AI provider. It sends no email, name or LeetCode username." Buttons **Continue** and **Not now**. Nothing is sent to the provider before **Continue**. **Continue** is stored per account and feature (`weekly_summary`, DATA-23). **Not now** stores nothing; the numbers stay; the notice shows again on the next visit. Final wording: copy review agent and the product owner. *Amended 2026-12-27 (#324):* the server checks the notice when it starts and again right before it sends the numbers. Turning the switch off in the few milliseconds after the second check cannot stop that request.
 - **DGN-32** **Input sent.** Only the diagnosis output of DGN-20: per topic the name, solved count, status, days since (or "unknown") and the stale note; the difficulty counts. No email, user id, username, problem slug or title.
 - **DGN-33** **Output.** JSON validated with a schema in `packages/shared`: `{ "paragraph": string }`, 1 to `WEEKLY_SUMMARY_MAX_CHARS` characters. The system prompt asks for at most 3 sentences, one or two topics to focus on this week, only numbers given in the input, no solutions, no links.
@@ -143,7 +174,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 5. A reply with GraphQL `errors` or a missing field stores nothing (DGN-09). `matchedUser: null` shows the "couldn't find" message (DGN-11).
 6. With `LEETCODE_IMPORT_ENABLED` off, no request reaches the LeetCode address (DGN-12).
 7. Removing the username deletes the username, the counts and the cached paragraph; study time and problem history are unchanged (DGN-03).
-8. The rules function: a tag with target 10 and 6 solved → share 0.6; a tag with target 10 and 25 solved → share 1 (capped); a tag not in the NeetCode 250 is not listed; share 0.6 → Strength; 0.35 → Steady; 0.34 → Gap; a known date 31 days old adds the note and keeps the status; no date → "Not enough data", never "0 days"; a NeetCode slug linked in the catalog gives a date to the LeetCode topics; an unknown slug is ignored (DGN-18, DGN-22..24).
+8. The rules function: a tag with target 10 and 6 solved → share 0.6; a tag with target 10 and 25 solved → share 1 (capped); a LeetCode tag that is not one of the 21 topics is not listed; share 0.6 → Strength; 0.35 → Steady; 0.34 → Gap; a known date 31 days old adds the note and keeps the status; no date → "Not enough data", never "0 days"; a tracked NeetCode slug that the catalog also has gives a date to its topics; an unknown slug is ignored (DGN-18, DGN-22..24). *Amended 2026-12-27 (#391):* with the default goal the targets are 30, 15 and 8; target 15: 5 solved → Gap, 6 → Steady, 9 → Strength; target 8: 2 → Gap, 3 → Steady, 5 → Strength; an empty catalog still gives 21 topics; a problem tracked on both sites is practised once; with no import coverage, depth and difficulty are "unknown" (DGN-49..54).
 9. Without accepting the notice, no provider call is made; after **Continue**, one call is made; a second view within 7 days makes no call; two parallel views make one call (DGN-30, DGN-31).
 10. The provider input contains no email, user id, username, slug or title (a test on the built request, DGN-32).
 11. An output over 600 characters or with a wrong shape is not stored or shown; a paragraph with `<b>` is shown as text (DGN-33..35).
@@ -156,6 +187,8 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 ## 6. Out of scope for v2.0
 
 - AI code review, the content script and the Reviews page (v2.1).
+- The NeetCode 150 and 250 lists, and any link between a NeetCode problem and a LeetCode problem with another slug (*added 2026-12-27, #391*).
+- A target per topic set by hand, and setting the goal by talking with the AI (roadmap) (*added 2026-12-27, #391*).
 - A gap → problem list link (Q8).
 - A periodic or background import; an import through the extension (D11).
 - Trends over time from several import snapshots (only the latest import is kept).
@@ -170,7 +203,7 @@ All decided by the product owner on 2026-12-07: every recommendation below is ac
 |---|---|---|
 | P1 | Confirm the **TL** constants of section 3 (username rule, 5 attempts/24 h, 5 s timeout, 24 h global pause after a block, 600 characters, 300 tokens, 20 s, 60 min retry). | Accept |
 | P2 | **Spend cap** value (`AI_MONTHLY_SPEND_CAP_USD`, O8). | USD 5 while the product owner is the only user (section 3, DGN-41) |
-| P3 | **Denominator and topic list.** Profile topic counts cover every LeetCode problem with that tag (for example 1,900+ for array), so "share of the whole catalog" is near 0 for everyone. Which target per topic, and which topics are listed? | Target = number of NeetCode 250 problems with that tag; list only tags that appear in the NeetCode 250; then confirm the 0.60 and 0.35 thresholds |
+| P3 | **Denominator and topic list.** Profile topic counts cover every LeetCode problem with that tag (for example 1,900+ for array), so "share of the whole catalog" is near 0 for everyone. Which target per topic, and which topics are listed? | Target = number of NeetCode 250 problems with that tag; list only tags that appear in the NeetCode 250; then confirm the 0.60 and 0.35 thresholds. *Amended 2026-12-27 (#391, product owner):* replaced by CareerOS's own 21 topics and targets from the user's goal (DGN-22, DGN-49); the NeetCode 250 is not used; 0.60 and 0.35 stay |
 | P4 | **O5**: accept unverified usernames, and delete imported data on remove or change (written so in DGN-02, DGN-03). | Accept |
 | P5 | **Catalog terms (O11)**: the bulk read of the LeetCode question list (about 42 calls, spike rating medium to high) was not part of option 1. Accept it as one slow manual run with minimal fields? | Accept, with DGN-15..17 limits |
 | P6 | **O4 for v2.0**: diagnosis works without **Track coding problems** (DGN-27). Should the page also say it sees more with the setting on? | Yes, one line under the table |
@@ -189,7 +222,7 @@ The repository does not hold these facts. They must be checked from the source a
 | V3 | Anthropic: where data is processed, and the transfer mechanism for LGPD (data processing addendum, contract clauses). Text for SEC-13. | #326 |
 | V4 | Anthropic: list of sub-processors and where it is published. | #326 |
 | V5 | LeetCode username rules (characters, max length) to confirm `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX`. Closed 2026-12-27: no official source found, so both values stay; a valid name they refuse is a reason to widen them. | #322 |
-| V6 | NeetCode terms for the 150/250 list (spike f.3); ask NeetCode if unclear. Product owner reads. | #319 data load |
+| V6 | NeetCode terms for the 150/250 list (spike f.3); ask NeetCode if unclear. Product owner reads. Closed 2026-12-27 (#391, product owner): the terms forbid derivative works and distribution and do not mention the lists, so the lists are not used. | #319 data load |
 | V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). | #327 |
 | V8 | The Vercel IP test (DGN-14, section 9). Closed 2026-12-27: works. | the import is released |
 

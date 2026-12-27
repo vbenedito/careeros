@@ -3,7 +3,7 @@
  * The database re-validates everything (DATA-07); these schemas are the first boundary.
  */
 import { z } from "zod";
-import { DATA, ENTITLEMENTS, PROBLEMS, TRACKING } from "./constants";
+import { DATA, DIAGNOSIS, ENTITLEMENTS, PROBLEMS, TRACKING } from "./constants";
 import { isValidDomain } from "./domain";
 import {
   isProblemDomain,
@@ -242,3 +242,8 @@ export function parseIngestV2Reply(value: unknown): IngestV2Reply | null {
     })),
   };
 }
+
+/** DGN-49: the body of `PUT /api/settings/diagnosis-goal`. */
+export const DiagnosisGoalRequestSchema = z.strictObject({
+  goal: z.int().min(DIAGNOSIS.DGN_GOAL_MIN).max(DIAGNOSIS.DGN_GOAL_MAX),
+});

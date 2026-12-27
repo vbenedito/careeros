@@ -29,13 +29,45 @@ describe("loadDiagnosis", () => {
     expect(result).toMatchObject({
       ok: true,
       diagnosis: {
-        topics: [
-          { slug: "graph", solved: 1, status: "gap", daysSince: "unknown", stale: false },
-          { slug: "array", solved: 7, status: "strength", daysSince: 2, stale: false },
-        ],
         solvedByDifficulty: { easy: 4, medium: 3, hard: 2, all: 9 },
       },
     });
+  });
+
+  it("DGN-22 DGN-49 has the 21 topics; with no row the goal is 30", async () => {
+    const topics = await topicsOf();
+    expect(topics.size).toBe(21);
+    expect(topics.get("array")).toMatchObject({
+      target: 30,
+      solved: 18,
+      status: "strength",
+      daysSince: 2,
+    });
+    expect(topics.get("graph")).toMatchObject({ target: 15, solved: 1, status: "gap" });
+  });
+
+  it("DGN-49 DATA-13 takes the goal of the user's row", async () => {
+    db.tables.account_settings = [{ diagnosis_goal: 100 }];
+    expect((await topicsOf()).get("array")).toMatchObject({ target: 100, status: "gap" });
+  });
+
+  it("DGN-22 DGN-50 works with an empty catalog", async () => {
+    db.tables.problem_catalog = [];
+    db.tables.get_problem_last_days = [
+      { domain: "leetcode.com", problem_slug: SLUG, last_day: "2026-01-01" },
+    ];
+    const topics = await topicsOf();
+    expect(topics.size).toBe(21);
+    expect(topics.get("array")).toMatchObject({ status: "strength", practised: 0 });
+  });
+
+  it("DGN-50 counts a problem tracked on both sites once", async () => {
+    db.tables.get_problem_last_days = ["leetcode.com", "neetcode.io"].map((domain) => ({
+      domain,
+      problem_slug: SLUG,
+      last_day: "2026-01-01",
+    }));
+    expect((await topicsOf()).get("array")?.practised).toBe(1);
   });
 
   it("DGN-13 a username without an import gives no counts, only tracked days", async () => {
@@ -67,7 +99,6 @@ describe("loadDiagnosis", () => {
     const orders = db.requests.map((r) => [r.name, new URL(r.url).searchParams.get("order")]);
     expect(Object.fromEntries(orders)).toMatchObject({
       problem_catalog: "slug.asc",
-      problem_topics: "slug.asc",
       leetcode_topic_counts: "topic_slug.asc",
       get_problem_last_days: "domain.asc,problem_slug.asc",
     });
@@ -97,7 +128,7 @@ describe("loadDiagnosis", () => {
   );
 
   it("DGN-43 every other failed read fails too, and the log holds a code and a status", async () => {
-    for (const name of ["problem_topics", "leetcode_profiles", "leetcode_topic_counts"]) {
+    for (const name of ["account_settings", "leetcode_profiles", "leetcode_topic_counts"]) {
       db.failures[name] = [{ code: "42501", status: 403 }];
       expect(await load(), name).toEqual({ ok: false, reason: "permanent" });
     }

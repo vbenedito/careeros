@@ -94,6 +94,31 @@ describe("settings (integration)", () => {
     expect(again.status).toBe(404);
   });
 
+  it("DGN-49 DATA-13 SEC-08 set the diagnosis goal through the API", async () => {
+    const { id, cookie } = await signedInUser("goal");
+    const put = (goal: unknown, origin?: string) =>
+      call(
+        "/api/settings/diagnosis-goal",
+        cookie,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ goal }),
+        },
+        origin,
+      );
+    const stored = () =>
+      sql(`select diagnosis_goal, track_problems from public.account_settings
+           where user_id = '${id}'`);
+    expect((await put(50, "https://evil.example")).status).toBe(403);
+    expect((await put(101)).status).toBe(400);
+    expect(stored()).toBe("");
+    const res = await put(50);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ goal: 50 });
+    expect(stored()).toBe("50|f");
+  });
+
   it("DASH-12 add (normalized, idempotent), list on the page, remove", async () => {
     const { id, cookie } = await signedInUser("sites");
     const added = await addSite(cookie, "https://www.LeetCode.com/problems/two-sum");
