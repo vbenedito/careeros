@@ -4,6 +4,8 @@ Status: **Proposed** (waits for gate 5 of v2.0) · Issue: #318 · Source: [v2 di
 
 This spec defines v2.0: the import of the public LeetCode profile, the problem catalog, the diagnosis numbers and rules, the weekly AI paragraph and the LLM infrastructure it needs. AI code review is v2.1 and is not specified here. The IDs are untested until #319–#327 add their tests.
 
+Amended 2026-12-27 (#322, product owner): the real-route test of DGN-14 runs in production after the merge, with one exception to DGN-12 for the minutes of the test; V5 closed without an official source.
+
 Amended specs (each carries an `Amended 2026-12-07 (#318)` line): [PRB-19 note in 05-problem-sites](../v1/05-problem-sites.md), [SEC-13 and the data inventory](../v0/07-security-privacy.md), [DATA](../v0/04-data-model.md) (DATA-12, DATA-19..25), [DASH](../v0/06-dashboard.md) (DASH-01, routes, DASH-19, DASH-20). ENT is **not** changed: v2.0 adds no plan limit (diagnosis is free, D18; the import cooldown and the weekly cadence are product constants, not plan limits).
 
 ## 1. Objective
@@ -16,7 +18,7 @@ Tell the user what they are good at and what they neglect, per topic, from data 
 |---|---|
 | D7 (reworded) | The public LeetCode profile gives **counts** by difficulty and by topic, the languages used, and **only the last 20 accepted submissions**. The full list of solved problems is **not** available. "Days since practiced" (D9) comes only from those last 20 and from data CareerOS already tracks (problem slugs, when **Track coding problems** is on). |
 | Terms of use | **Option 1 of the spike (strict limits)**: import only when the user asks; one user at a time; a cooldown (24 h; an import when the username is saved, then a manual refresh, O6); a clear User-Agent; stop on any 403 or 429; store counts only. The product owner accepts the remaining terms risk (spike rating: high). |
-| Vercel IP test | **Early test works** (2026-12-07, region `iad1`, 21/21 calls HTTP 200 with JSON; section 9). One run of the real route is still required before #322 is merged (DGN-14). |
+| Vercel IP test | **Early test works** (2026-12-07, region `iad1`, 21/21 calls HTTP 200 with JSON; section 9). One run of the real route is still required before the import is released (DGN-14). |
 | Q1 | The page is called **Diagnosis**. |
 | Q2 | The landing page after sign-in stays **Dashboard**. |
 | Q3 | "Not enough data" is accepted: a topic with no known date shows no date. |
@@ -35,8 +37,8 @@ Values marked **TL** are the tech lead's proposals, confirmed by the product own
 | Name | Value | Notes |
 |---|---|---|
 | `LEETCODE_GRAPHQL_URL` | `https://leetcode.com/graphql/` | The only LeetCode address the server calls |
-| `LEETCODE_USERNAME_PATTERN` | `^[A-Za-z0-9_-]+$` | TL. Checked before any call. Exact LeetCode rules unverified (V5) |
-| `LEETCODE_USERNAME_MAX` | 30 | TL. Characters. Unverified (V5) |
+| `LEETCODE_USERNAME_PATTERN` | `^[A-Za-z0-9_-]+$` | TL. Checked before any call. No official LeetCode rule found (V5) |
+| `LEETCODE_USERNAME_MAX` | 30 | TL. Characters. No official LeetCode rule found (V5) |
 | `LEETCODE_RECENT_AC_LIMIT` | 20 | The public cap seen in the spike. The import asks for exactly this many |
 | `LEETCODE_IMPORT_COOLDOWN_H` | 24 | Decided. Hours between successful imports of one account |
 | `LEETCODE_IMPORT_ATTEMPTS_MAX` | 5 | TL. Import attempts (success or failure) per account per rolling 24 h |
@@ -73,9 +75,9 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-09** **Validation.** The reply is validated with a schema in `packages/shared`. GraphQL `errors`, missing or wrong-typed fields: fail closed, store nothing, log the status only.
 - **DGN-10** **What is stored (counts only).** From a valid reply the server stores: the solved count per difficulty (Easy, Medium, Hard, All); per topic (LeetCode tag slug), the solved count and the date of the most recent accepted submission among the last 20 whose slug is in the catalog with that tag (null when none); the import time. It does **not** store the submission list, titles, slugs, submission ids, languages, the profile's name, avatar, ranking or any other field. Topic counts are never added together (one problem has several tags).
 - **DGN-11** **Errors shown** (design S4): `matchedUser` null → "We couldn't find this username, or the profile isn't public."; block, timeout or pause → "Couldn't read the profile now. Try again later."; busy → DGN-06. Each says what to do next. A failed import keeps the last good data.
-- **DGN-12** **Kill switch.** With `LEETCODE_IMPORT_ENABLED` not `true`, the server never calls LeetCode; the card still saves and removes the username and says the import is turned off for now. `LEETCODE_IMPORT_ENABLED` is set to `true` in production only when the privacy page text of SEC-13 (amended #318, the LeetCode import part) is live and section 9 has a result that allows it (DGN-14).
+- **DGN-12** **Kill switch.** With `LEETCODE_IMPORT_ENABLED` not `true`, the server never calls LeetCode; the card still saves and removes the username and says the import is turned off for now. `LEETCODE_IMPORT_ENABLED` is set to `true` in production only when the privacy page text of SEC-13 (amended #318, the LeetCode import part) is live and section 9 has a result that allows it (DGN-14). **One exception** (product owner, 2026-12-27): it may be `true` for the few minutes of the DGN-14 test, and is turned off right after it.
 - **DGN-13** **Fallback.** The diagnosis works with no username and with a failed import: it then uses tracked data only (DGN-23), as for NeetCode (D7).
-- **DGN-14** **Vercel IP test.** Before #322 is merged, the tech lead runs one import of the product owner's own username from a Vercel deployment of the real route (status codes only, nothing stored) and records the result in section 9. If LeetCode blocks it, `LEETCODE_IMPORT_ENABLED` stays off and the product owner decides the next step (spike f.2). The import is not released before section 9 has a result.
+- **DGN-14** **Vercel IP test.** Amended 2026-12-27 (#322, product owner): #322 is merged with the import off; then the product owner turns it on in production for a few minutes, runs one import of his own username through the real route, removes the username (which deletes the imported data, DGN-03) and turns the import off again. The tech lead records the result in section 9 (outcome and status codes only, no counts and no username). If LeetCode blocks it, `LEETCODE_IMPORT_ENABLED` stays off and the product owner decides the next step (spike f.2). The import is not released before section 9 has a result.
 
 ### 4.2 Problem catalog (D8, D27, O11)
 
@@ -141,7 +143,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 11. An output over 600 characters or with a wrong shape is not stored or shown; a paragraph with `<b>` is shown as text (DGN-33..35).
 12. `AI_ENABLED` off, or the month's cost at the cap: no call, the failure text shows, and the numbers are shown (DGN-35, DGN-40, DGN-41).
 13. No client bundle contains the API key name or value; no log line contains the username or model text (DGN-37, DGN-43).
-14. Section 9 has a recorded Vercel IP test result before the import is released (DGN-14). `LEETCODE_IMPORT_ENABLED` is not `true` in production until the SEC-13 privacy page text for the import is live (release check of #327, DGN-12).
+14. Section 9 has a recorded Vercel IP test result before the import is released (DGN-14). `LEETCODE_IMPORT_ENABLED` is not `true` in production until the SEC-13 privacy page text for the import is live (release check of #327, DGN-12), except during the DGN-14 test.
 15. Deleting the account deletes every row of DATA-20..24 for that user, including the cooldown record and the import attempts; the catalog is unchanged (DATA-12).
 16. Weekly summary switch (DGN-36): off deletes the `weekly_summary` notice row and the cached paragraph in one transaction, and no paragraph is written on the next view; after turning it on, the next view shows the notice and nothing is sent before **Continue**.
 
@@ -180,14 +182,14 @@ The repository does not hold these facts. They must be checked from the source a
 | V2 | Anthropic API: whether inputs or outputs are used to train models under the commercial terms. If yes, stop and ask the product owner. | #321 merged |
 | V3 | Anthropic: where data is processed, and the transfer mechanism for LGPD (data processing addendum, contract clauses). Text for SEC-13. | #326 |
 | V4 | Anthropic: list of sub-processors and where it is published. | #326 |
-| V5 | LeetCode username rules (characters, max length) to confirm `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX`. | #322 |
+| V5 | LeetCode username rules (characters, max length) to confirm `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX`. Closed 2026-12-27: no official source found, so both values stay; a valid name they refuse is a reason to widen them. | #322 |
 | V6 | NeetCode terms for the 150/250 list (spike f.3); ask NeetCode if unclear. Product owner reads. | #319 data load |
 | V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). | #327 |
-| V8 | The Vercel IP test (DGN-14, section 9). | #322 merged |
+| V8 | The Vercel IP test (DGN-14, section 9). | the import is released |
 
 ## 9. Vercel IP test — early result: works (2026-12-07)
 
-Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the real route), recorded by the tech lead. It shows that LeetCode answers Vercel IPs. DGN-14 still asks for one run of the **real route** before #322 is merged; add that row below.
+Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the real route), recorded by the tech lead. It shows that LeetCode answers Vercel IPs. DGN-14 still asks for one run of the **real route** before the import is released; add that row below.
 
 | Field | Value |
 |---|---|
@@ -200,4 +202,4 @@ Run by the product owner on 2026-12-07 from a throwaway Vercel project (not the 
 | Latency | 101–264 ms per call |
 | Result (works / blocked / mixed) | **Works** (from `iad1` only; other regions not tested) |
 | Decision if blocked (product owner) | Not needed |
-| Real route run (DGN-14, before #322 merge) | PENDING |
+| Real route run (DGN-14, before the release) | PENDING |
