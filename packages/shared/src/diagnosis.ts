@@ -9,7 +9,10 @@ import type { WeeklySummaryInput } from "./weekly-summary";
 
 export type DiagnosisStatus = WeeklySummaryInput["topics"][number]["status"];
 
-/** DGN-23, DGN-50: the catalog only links a tracked problem to its topics. It may be empty. */
+/**
+ * DGN-23, DGN-50: here the catalog links a tracked problem to its topics. It may be empty. The
+ * import needs it too (DGN-10): with an empty catalog it stores no date.
+ */
 export interface DiagnosisCatalog {
   problems: readonly { slug: string; topicSlugs: readonly string[] }[];
 }

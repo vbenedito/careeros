@@ -85,6 +85,9 @@ erDiagram
     text difficulty "Easy, Medium or Hard"
     text_array topic_slugs "slugs of PROBLEM_TOPICS, no FK"
     boolean paid
+    boolean neetcode_150 "unused, removed by the next migration"
+    boolean neetcode_250 "unused, removed by the next migration"
+    text neetcode_slug "unused, removed by the next migration"
   }
   LEETCODE_PROFILES {
     uuid user_id PK "default auth.uid()"
@@ -169,7 +172,7 @@ erDiagram
 | `public.plans` | One row per plan, one column per limit; v1 has `free` with `max_tracked_domains = 12` and `max_problem_rules = 5` (#285). Changed only by a migration (`update public.plans set ... where id = 'free'`) | `id` primary key, `max_tracked_domains > 0`, `max_problem_rules > 0` (not null) | ENT-01 |
 | `public.admins` | Users who may open `/admin`. A row means admin; rows are added **by hand in the Supabase SQL editor** by the project owner (no client role can write; no seed, no user id in the repository) | `user_id` primary key → `auth.users` on delete cascade | ADM-01, ADM-02 |
 | `public.problem_topics` | LeetCode topic tags: slug and display name | `slug` primary key (`PROBLEM_SLUG_PATTERN`, ≤ 100); name 1–60 chars. Changed only by a migration | DGN-15, DATA-19 |
-| `public.problem_catalog` | One row per LeetCode problem: frontend id, slug, difficulty, topics, paid flag. No problem text. **Empty until the data migration** of [`scripts/catalog`](../../scripts/catalog/README.md) (#319) | `slug` primary key; difficulty list; every topic matches the slug pattern (no FK from an array: the build script and pgTAP check that it exists). Changed only by a migration | DGN-15..19, DATA-19 |
+| `public.problem_catalog` | One row per LeetCode problem: frontend id, slug, difficulty, topics, paid flag. `neetcode_150`, `neetcode_250` and `neetcode_slug` are unused and are removed by the next migration. No problem text. **Empty until the data migration** of [`scripts/catalog`](../../scripts/catalog/README.md) (#319) | `slug` primary key; difficulty list; every topic matches the slug pattern (no FK from an array: the build script and pgTAP check that it exists). Changed only by a migration | DGN-15..19, DATA-19 |
 | `public.leetcode_profiles` | Public LeetCode username (not verified) and the counts of the last import | Username pattern and length (`LEETCODE`); counts ≥ 0, set together with `imported_at` or all null | DATA-20, DGN-01..03, DGN-10 |
 | `public.leetcode_topic_counts` | Solved count and latest known accepted date per topic; no problem slug or title | Topic slug pattern; `solved` ≥ 0; replaced as a whole by each import | DATA-21, DGN-10 |
 | `public.diagnosis_summaries` | Latest weekly AI paragraph and the last failed try | Paragraph 1–600 characters; `paragraph`, `model` and `created_at` together or all null; all null only with `last_failed_at`. Written only by `finish_` and `fail_weekly_summary` | DATA-22, DGN-29, DGN-30 |
@@ -249,7 +252,7 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 
 Supabase loads the `safeupdate` library for API connections (PostgREST signs in as `authenticator`). It refuses an `UPDATE` or `DELETE` without `WHERE` with SQLSTATE `21000`, inside `SECURITY DEFINER` functions too. **Every `UPDATE` and `DELETE` in a function needs a `WHERE`**, also on a table with one row (`where id` on `private.leetcode_import_state`, #387). `on conflict do update` is not affected.
 
-pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import and weekly summary functions signed in as `authenticator`.
+pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import and weekly summary functions and `set_diagnosis_goal` signed in as `authenticator`.
 
 ### LeetCode import (DATA-20)
 
@@ -354,7 +357,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261226200000_import_state_where.sql` | `begin_leetcode_import`, `private.end_leetcode_claim` and `fail_leetcode_import` again, with `where id` on the updates of the import state (#387) |
 | `20261226210000_catalog_topics.sql` | `get_catalog_topics` (#387, for #322, DATA-19) |
 | `20261227100000_weekly_summary.sql` | `private.weekly_summary_claims` and `begin_`, `check_`, `finish_`, `fail_` and `release_weekly_summary` (#324, DATA-22) |
-| `20261227200000_diagnosis_goal.sql` | Drops the three NeetCode columns of `problem_catalog`; adds `account_settings.diagnosis_goal` and `set_diagnosis_goal` (#391, DATA-13, DATA-19) |
+| `20261227200000_diagnosis_goal.sql` | Marks the NeetCode columns of `problem_catalog` as unused (table comment); adds `account_settings.diagnosis_goal` and `set_diagnosis_goal` (#391, DATA-13, DATA-19) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 

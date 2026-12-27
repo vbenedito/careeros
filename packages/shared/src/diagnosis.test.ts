@@ -68,9 +68,36 @@ describe("topics and targets", () => {
     });
   });
 
+  it("DGN-22 pins the slug and group of every topic", () => {
+    expect(DIAGNOSIS_TOPICS.map((t) => `${t.slug}:${t.group}`)).toStrictEqual([
+      "array:core",
+      "string:core",
+      "hash-table:core",
+      "dynamic-programming:core",
+      "two-pointers:important",
+      "sliding-window:important",
+      "binary-search:important",
+      "linked-list:important",
+      "stack:important",
+      "tree:important",
+      "depth-first-search:important",
+      "breadth-first-search:important",
+      "graph:important",
+      "heap-priority-queue:important",
+      "backtracking:important",
+      "greedy:important",
+      "trie:smaller",
+      "union-find:smaller",
+      "topological-sort:smaller",
+      "prefix-sum:smaller",
+      "bit-manipulation:smaller",
+    ]);
+  });
+
   it.each([
     [10, 10, 5, 3],
     [20, 20, 10, 5],
+    [25, 25, 13, 6],
     [30, 30, 15, 8],
     [50, 50, 25, 13],
     [100, 100, 50, 25],
@@ -375,7 +402,7 @@ describe("tracked problems and the catalog", () => {
     expect(daysByTopic(domain, slug)).toEqual(["unknown", "unknown"]);
   });
 
-  it("DGN-23 an empty catalog gives imported dates only", () => {
+  it("DGN-23 with an empty catalog no tracked row dates a topic; a stored imported date counts", () => {
     const result = diagnose(
       input({
         catalog: { problems: [] },

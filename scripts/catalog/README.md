@@ -4,7 +4,7 @@ Type: living · Owner: tech lead · Last reviewed: 2026-12-27 (#391)
 
 Writes the data migration of `problem_topics` and `problem_catalog` ([DGN-15..17](../../specs/v2/01-diagnosis.md), DATA-19).
 
-**Not run yet** (#319). Until then the tables are empty; the diagnosis works without them, but shows no practised counts and no dates from tracked problems.
+**Not run yet** (#319). Until then the tables are empty; the diagnosis works without them, but shows no practised counts and no dates at all: tracked problems and imported submissions both get their topics from the catalog. After the load, a user must import again to get imported dates.
 
 ## Rules
 

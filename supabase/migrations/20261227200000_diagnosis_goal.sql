@@ -2,18 +2,13 @@
 -- DATA-13, DATA-19; specs/v2/01-diagnosis.md DGN-22, DGN-49.
 
 -- ---------------------------------------------------------------------------------------------
--- DATA-19: CareerOS does not use the NeetCode lists (V6). The table is empty in production.
--- No function reads these columns (get_catalog_topics reads slug and topic_slugs).
+-- DATA-19: CareerOS does not use the NeetCode lists (V6). The columns stay for now, unused: a drop
+-- comes in a later migration, once no deployed code reads them (docs/process/release.md).
 -- ---------------------------------------------------------------------------------------------
-alter table public.problem_catalog
-  drop constraint problem_catalog_neetcode_slug_check,
-  drop column neetcode_150,
-  drop column neetcode_250,
-  drop column neetcode_slug;
-
 comment on table public.problem_catalog is
   'LeetCode problem catalog (DATA-19): id, slug, difficulty, topic tags and paid flag. No problem '
-  'text. Loaded and changed only by migrations (DGN-17).';
+  'text. neetcode_150, neetcode_250 and neetcode_slug are unused and removed by the next '
+  'migration. Loaded and changed only by migrations (DGN-17).';
 
 -- ---------------------------------------------------------------------------------------------
 -- DATA-13, DGN-49: the goal, in solved problems per core topic. No row means 30.

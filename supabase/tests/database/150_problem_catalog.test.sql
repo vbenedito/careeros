@@ -2,7 +2,7 @@
 -- Every signed-in user reads all rows; nobody but a migration writes them.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(38);
 
 select tests.create_user('kate');
 select tests.create_user('liam');
@@ -13,10 +13,12 @@ select tests.create_user('liam');
 select columns_are('public', 'problem_topics', array['slug', 'name'],
   'DATA-19 DGN-15 problem_topics holds a slug and a display name only');
 select columns_are('public', 'problem_catalog',
-  array['frontend_id', 'slug', 'difficulty', 'topic_slugs', 'paid'],
+  array['frontend_id', 'slug', 'difficulty', 'topic_slugs', 'paid', 'neetcode_150', 'neetcode_250',
+        'neetcode_slug'],
   'DATA-19 DGN-15 DGN-19 problem_catalog holds no problem text and no user column');
 select col_is_pk('public', 'problem_topics', 'slug', 'DATA-19 problem_topics.slug is the primary key');
 select col_is_pk('public', 'problem_catalog', 'slug', 'DATA-19 problem_catalog.slug is the primary key');
+select col_is_unique('public', 'problem_catalog', 'neetcode_slug', 'DATA-19 neetcode_slug is unique');
 select ok(
   (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class
    where oid in ('public.problem_topics'::regclass, 'public.problem_catalog'::regclass)),
@@ -31,15 +33,28 @@ select is(
    where not exists (select 1 from public.problem_topics p where p.slug = t.slug)),
   0, 'DGN-15 every topic of a shipped problem is in problem_topics'
 );
+select is(
+  (select count(*)::int from public.problem_catalog where neetcode_150 and not neetcode_250),
+  0, 'DGN-16 every shipped NeetCode 150 problem is also in the NeetCode 250'
+);
+select is(
+  (select count(*)::int from public.problem_catalog a
+   join public.problem_catalog b on b.slug = a.neetcode_slug),
+  0, 'DGN-16 no shipped NeetCode slug is also the LeetCode slug of another problem'
+);
+
 -- From here on the test uses its own rows only (rolled back at the end).
 delete from public.problem_catalog;
 delete from public.problem_topics;
 insert into public.problem_topics (slug, name) values ('array', 'Array'), ('hash-table', 'Hash Table');
-insert into public.problem_catalog (frontend_id, slug, difficulty, topic_slugs, paid)
+insert into public.problem_catalog
+  (frontend_id, slug, difficulty, topic_slugs, paid, neetcode_150, neetcode_250, neetcode_slug)
 values
-  (1, 'two-sum', 'Easy', array['array', 'hash-table'], false),
-  (2, 'no-topic', 'Hard', '{}', true),
-  (3, 'three-sum', 'Medium', array['array'], false);
+  (1, 'two-sum', 'Easy', array['array', 'hash-table'], false, true, true, 'two-integer-sum'),
+  (2, 'no-topic', 'Hard', '{}', true, false, false, null),
+  (3, 'also-no-link', 'Medium', array['array'], false, false, true, null);
+select is((select count(*)::int from public.problem_catalog where neetcode_slug is null), 2,
+  'DATA-19 several problems may have no NeetCode slug');
 
 -- =============================================================================================
 -- DATA-19: checks
@@ -77,6 +92,12 @@ select throws_ok(
 select throws_ok(
   $$ insert into public.problem_catalog (frontend_id, slug, difficulty, paid, topic_slugs) values (9, 'nine', 'Easy', false, array['Hash Table']) $$,
   '23514', null, 'DATA-19 a topic must match the slug pattern');
+select throws_ok(
+  $$ insert into public.problem_catalog (frontend_id, slug, difficulty, paid, neetcode_slug) values (9, 'nine', 'Easy', false, 'nine') $$,
+  '23514', null, 'DGN-16 the NeetCode slug is stored only when it differs');
+select throws_ok(
+  $$ insert into public.problem_catalog (frontend_id, slug, difficulty, paid, neetcode_slug) values (9, 'nine', 'Easy', false, 'two-integer-sum') $$,
+  '23505', null, 'DGN-16 a NeetCode slug links to one LeetCode problem');
 
 -- =============================================================================================
 -- DGN-19: grants and policies
