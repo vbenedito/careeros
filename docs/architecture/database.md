@@ -1,6 +1,6 @@
 # Database design
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-26
+Type: living · Owner: tech lead · Last reviewed: 2026-12-27
 
 Low-level design of the Supabase Postgres database in `supabase/`. The rules are in [DATA](../../specs/v0/04-data-model.md), [ENT](../../specs/v1/02-entitlements.md), [PRB](../../specs/v1/01-problems.md) and SEC-07; this page shows how the migrations implement them. The big picture is in the [overview](overview.md).
 
@@ -20,6 +20,7 @@ erDiagram
   AUTH_USERS ||--o{ AI_CALLS : "user_id (on delete cascade)"
   AUTH_USERS ||--o{ LEETCODE_IMPORT_ATTEMPTS : "user_id (on delete cascade)"
   AUTH_USERS ||--o| LEETCODE_IMPORT_COOLDOWNS : "user_id (on delete cascade)"
+  AUTH_USERS ||--o| WEEKLY_SUMMARY_CLAIMS : "user_id (on delete cascade)"
   STUDY_SESSIONS ||--o| STUDY_SESSION_PROBLEMS : "(id, user_id, domain) (on delete cascade)"
 
   AUTH_USERS {
@@ -142,9 +143,20 @@ erDiagram
     uuid claim_id
     timestamptz paused_until
   }
+  WEEKLY_SUMMARY_CLAIMS {
+    uuid user_id PK
+    uuid claim_id
+    timestamptz started_at
+    timestamptz notice_accepted_at "this and the next three: the data at begin"
+    timestamptz profile_created_at
+    timestamptz profile_imported_at
+    timestamptz last_import_at
+    timestamptz failed_at "at most one of these two"
+    timestamptz finished_at
+  }
 ```
 
-`auth.users` belongs to Supabase Auth. `link_requests` and the three `leetcode_import_*` tables live in the `private` schema, which PostgREST does not expose. `plans` belongs to no user: it has no foreign key, and in v1 every account is on `free` through `private.plan_of` (no per-account plan record yet, ENT-02). `problem_topics` and `problem_catalog` belong to no user either: they are reference data (DATA-19).
+`auth.users` belongs to Supabase Auth. `link_requests`, the three `leetcode_import_*` tables and `weekly_summary_claims` live in the `private` schema, which PostgREST does not expose. `plans` belongs to no user: it has no foreign key, and in v1 every account is on `free` through `private.plan_of` (no per-account plan record yet, ENT-02). `problem_topics` and `problem_catalog` belong to no user either: they are reference data (DATA-19).
 
 ## Tables and types
 
@@ -162,12 +174,13 @@ erDiagram
 | `public.problem_catalog` | One row per LeetCode problem: frontend id, slug, difficulty, topics, paid flag, NeetCode 150/250 membership, NeetCode slug when it differs. No problem text. **Empty until the data migration** of [`scripts/catalog`](../../scripts/catalog/README.md) (waits for V6) | `slug` primary key; difficulty list; every topic matches the slug pattern (no FK from an array: the build script and pgTAP check that it exists); `neetcode_slug` unique and different from `slug`. Changed only by a migration | DGN-15..19, DATA-19 |
 | `public.leetcode_profiles` | Public LeetCode username (not verified) and the counts of the last import | Username pattern and length (`LEETCODE`); counts ≥ 0, set together with `imported_at` or all null | DATA-20, DGN-01..03, DGN-10 |
 | `public.leetcode_topic_counts` | Solved count and latest known accepted date per topic; no problem slug or title | Topic slug pattern; `solved` ≥ 0; replaced as a whole by each import | DATA-21, DGN-10 |
-| `public.diagnosis_summaries` | Latest weekly AI paragraph and the last failed try | Paragraph 1–600 characters; `paragraph`, `model` and `created_at` together or all null; all null only with `last_failed_at`. No write path yet (#324) | DATA-22, DGN-29, DGN-30 |
+| `public.diagnosis_summaries` | Latest weekly AI paragraph and the last failed try | Paragraph 1–600 characters; `paragraph`, `model` and `created_at` together or all null; all null only with `last_failed_at`. Written only by `finish_` and `fail_weekly_summary` | DATA-22, DGN-29, DGN-30 |
 | `public.ai_notices` | AI notices the user accepted; a row = the switch is on | `feature` is `weekly_summary` | DATA-23, DGN-31, DGN-36 |
 | `public.ai_calls` | Metadata of each AI call, never text | Status list; `task` and `model` must look like identifiers; tokens and latency ≥ 0 | DATA-24, DGN-41, DGN-42 |
 | `private.leetcode_import_attempts` | One row per import attempt | Rows of 24 hours or older pruned by the user's next `begin_leetcode_import` | DATA-20, DGN-05 |
 | `private.leetcode_import_cooldowns` | Time of the account's last successful import | Not deleted by a username change or Remove | DATA-20, DGN-05 |
 | `private.leetcode_import_state` | The one import slot of the service and the pause after a block | Exactly one row, inserted by the migration; no user data | DATA-20, DGN-06, DGN-08 |
+| `private.weekly_summary_claims` | Last try to write a weekly paragraph: ids and times only | One row per user; at most one of `failed_at` and `finished_at`. Not deleted by the switch, Remove or a username change | DATA-22, DGN-30 |
 | `private.link_requests` | Rate-limit log for extension links | Rows older than 1 hour pruned on each call | AUTH-08 |
 
 `packages/shared/src/db-parity.test.ts` fails if the `hostname` regex or limits drift from `isValidDomain()` in `packages/shared/src/domain.ts`, (ENT-11) if the `free` row set by the last migration differs from `ENTITLEMENTS` in `packages/shared`, (PSR-15) if `max_problem_rules` of the `free` row differs from `ENTITLEMENTS`, (PSR-06, PSR-07, PSR-01) if the rule limits in `problem_rules` and `add_problem_rule` differ from `PROBLEMS`, and (PRB-05, PRB-18, PSR-24) if the slug or id pattern and length in the parser, the trigger and the stored-id check differ from `PROBLEMS`, or `private.problem_domains()` differs from `PROBLEM_DOMAINS` and `BUILT_IN_PROBLEM_RULES` (the literal domain CHECK was replaced by a trigger in #285, so there is one list in SQL; the parser and the trigger call the function and hold no domain literal).
@@ -219,8 +232,13 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `begin_leetcode_import(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the import slot: see [LeetCode import](#leetcode-import-data-20) | DATA-20, DGN-05, DGN-06, DGN-08 |
 | `finish_leetcode_import(p_user_id, p_claim_id, p_solved_easy, p_solved_medium, p_solved_hard, p_solved_all, p_topics) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the input strictly (`INVALID_ARGUMENT`, `INVALID_TOPICS`, `22023`: exact keys, slug pattern, whole counts, ISO UTC times, no duplicate, at most 200 topics), then stores everything or nothing | DATA-20, DATA-21, DGN-09, DGN-10 |
 | `fail_leetcode_import(p_user_id, p_claim_id, p_blocked) → boolean` | `definer`, `search_path = ''` | `service_role` | Frees the slot; with `p_blocked` pauses every import for 24 hours | DATA-20, DGN-08, DGN-11 |
+| `begin_weekly_summary(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the user's claim: see [Weekly summary](#weekly-summary-data-22) | DATA-22, DGN-30 |
+| `check_weekly_summary(p_user_id, p_claim_id) → boolean` | `definer`, `search_path = ''` | `service_role` | The last step before the provider call: whether the claim still runs and its data is unchanged. Writes nothing | DATA-22, DGN-31, DGN-36 |
+| `finish_weekly_summary(p_user_id, p_claim_id, p_paragraph, p_model) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the paragraph and the model id (`INVALID_PARAGRAPH`, `INVALID_MODEL`, `22023`, never with the value), then stores the paragraph or nothing | DATA-22, DGN-29, DGN-30, DGN-33 |
+| `fail_weekly_summary(p_user_id, p_claim_id)`, `release_weekly_summary(p_user_id, p_claim_id)` → boolean | `definer`, `search_path = ''` | `service_role` | End a try: failed (the next one waits 60 minutes), or no call was made because there was nothing to summarize or the check said no (no wait) | DATA-22, DGN-30, DGN-35 |
+| `private.weekly_summary_basis(p_user_id)`, `private.weekly_summary_claim_holds(p_claim)` | invoker (run as the definer wrappers) | none | The times that identify the notice, the username row and the import; whether they are still those of the claim | DGN-03, DGN-30, DGN-36 |
 | `get_ai_usage_since(p_since)` | `invoker`, `stable`, `search_path = ''` | `service_role` | Token sums per model over all users since a time; a null time is an error | DATA-24, DGN-41 |
-| `private.lock_account(p_user_id) → boolean` | invoker (runs as the definer wrappers) | none | Locks 1 and 2 of the [LeetCode import](#leetcode-import-data-20); false when the account does not exist | DATA-09, DATA-12 |
+| `private.lock_account(p_user_id) → boolean` | invoker (runs as the definer wrappers) | none | Locks 1 and 2 of the [LeetCode import](#leetcode-import-data-20), also used by the weekly summary; false when the account does not exist | DATA-09, DATA-12 |
 | `private.lock_caller() → uuid` | invoker (runs as the definer wrappers) | none | Refuses no user, an anonymous JWT or a deleted account (`PT401`), locks the account, returns the caller | DATA-09, DATA-20 |
 | `private.end_leetcode_claim(p_user_id, p_claim_id) → text` | invoker (runs as the definer wrappers) | none | Checks the owner of the claim and frees the slot: `current`, `void` (freed, store nothing) or `stale` (nothing changed). Shared by `finish` and `fail` | DATA-20, DGN-06 |
 | `private.delete_leetcode_data(p_user_id)` | invoker (runs as the definer wrappers) | none | The delete shared by a username change and Remove | DGN-03 |
@@ -232,7 +250,7 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 
 Supabase loads the `safeupdate` library for API connections (PostgREST signs in as `authenticator`). It refuses an `UPDATE` or `DELETE` without `WHERE` with SQLSTATE `21000`, inside `SECURITY DEFINER` functions too. **Every `UPDATE` and `DELETE` in a function needs a `WHERE`**, also on a table with one row (`where id` on `private.leetcode_import_state`, #387). `on conflict do update` is not affected.
 
-pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import functions signed in as `authenticator`.
+pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import and weekly summary functions signed in as `authenticator`.
 
 ### LeetCode import (DATA-20)
 
@@ -244,6 +262,18 @@ One import is three steps of the server route: `begin_leetcode_import`, at most 
 - **Owner of the claim.** `finish` and `fail` first look for the claim in the user's own attempt rows; a claim of another user changes nothing. After an account deletion the attempt row is gone, and the slot is freed only when no other user's attempt holds the claim.
 - **Username changed or removed meanwhile.** Both mark the user's attempt rows `voided`, so `finish` frees the slot, returns false and stores nothing, not even the cooldown.
 - **A refused input** (`22023`) rolls back and leaves the slot taken: the route must then call `fail_leetcode_import`, or the slot waits for its lease.
+
+### Weekly summary (DATA-22)
+
+One paragraph is four steps of the server route: `begin_weekly_summary`, `check_weekly_summary` right before the provider call, one call to the AI provider, then `finish_weekly_summary` or `fail_weekly_summary` (`release_weekly_summary` when there is nothing to summarize or the check says no). Each function takes locks 1 and 2 of the import (`private.lock_account`), and no lock is held during the provider call.
+
+- **`begin`** returns `outcome`: `no_account`, `notice`, `busy`, `not_due` or `retry_wait` (checked in this order) with `next_at` for the last three, or `ok` with `claim_id`. Only `ok` writes.
+- **7 days** run from the latest of: the stored paragraph, the user's last `ok` call in `ai_calls`, and the last `finished_at` of the claim. The last two survive the switch, Remove and a username change.
+- **60 minutes** run from the latest of: `last_failed_at`, the last call that is not `ok`, and `failed_at` of the claim.
+- **Lease.** A claim that never ended is `busy` for 120 seconds (the route stops after 60) and then counts as failed at `started_at`, because its call may have cost money.
+- **Data changed meanwhile.** The claim holds the times of the notice, the username row, its import and the account's last import. When one of them is different, `check` answers false (no call, nothing waits) and `finish` stores nothing. Only a change in the few milliseconds after `check`, or during the call, still costs a call. The last one catches a username that was saved, imported and removed during one try. The server reads the user's numbers after `begin`, so every later import, username or notice change is seen.
+- **Repeat.** `finish` can be called again after a lost reply: it answers true only while its own paragraph is still stored. A replaced or failed claim stores nothing.
+- **Time** is `clock_timestamp()`, read after the lock: `now()` is the start of the transaction, before the wait.
 
 ### Limit error (ENT-05, ENT-06; PSR-15 for problem rules)
 
@@ -276,9 +306,9 @@ Account deletion has no RPC: the dashboard calls `auth.admin.deleteUser` with th
 | `study_session_problems_user_idx (user_id)` | History delete, RLS, FK cascade |
 | `problem_rules_active_key` (unique `user_id, domain, prefix` where `removed_at is null`) | No duplicate prefix among active rules; removed rows never block a re-add (PSR-09) |
 | `problem_rules_user_domain_idx (user_id, domain)` | Rule lookup of ingest (active or removed), history delete, FK cascade |
-| `leetcode_profiles_pkey`, `leetcode_topic_counts_pkey`, `diagnosis_summaries_pkey`, `ai_notices_pkey`, `leetcode_import_cooldowns_pkey` (`user_id` first) | Own-row reads, FK cascade |
+| `leetcode_profiles_pkey`, `leetcode_topic_counts_pkey`, `diagnosis_summaries_pkey`, `ai_notices_pkey`, `leetcode_import_cooldowns_pkey`, `weekly_summary_claims_pkey` (`user_id` first) | Own-row reads, FK cascade |
 | `ai_calls_created_idx (created_at)` | Month sum (DGN-41) |
-| `ai_calls_user_idx (user_id)` | FK cascade |
+| `ai_calls_user_idx (user_id)` | Last calls of a user (DGN-30), FK cascade |
 | `leetcode_import_attempts_user_created_idx (user_id, created_at)` | Attempt count and prune, FK cascade |
 | `link_requests_user_created_idx (user_id, created_at)` | Quota count and prune |
 
@@ -294,6 +324,7 @@ Account deletion has no RPC: the dashboard calls `auth.admin.deleteUser` with th
 | `diagnosis_summaries` | Until the username is removed or changed, the switch is turned off, or the account is deleted |
 | `ai_notices` | Until the switch is turned off or the account is deleted |
 | `ai_calls`, `private.leetcode_import_cooldowns` | Until the account is deleted |
+| `private.weekly_summary_claims` | The last try only, until the account is deleted |
 | `private.leetcode_import_attempts` | Rows of 24 hours or older are deleted by the next import request of the same user |
 | `private.link_requests` | Rows older than 1 hour are deleted by the next request of the same user |
 | Backups | 90 days as encrypted workflow artifacts ([operations §4](../operations.md#4-backups)) |
@@ -323,6 +354,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261226100000_diagnosis.sql` | `leetcode_profiles`, `leetcode_topic_counts`, `diagnosis_summaries`, `ai_notices`, `ai_calls`, the private import bookkeeping, their functions and `get_problem_last_days` (#320, DATA-20..25) |
 | `20261226200000_import_state_where.sql` | `begin_leetcode_import`, `private.end_leetcode_claim` and `fail_leetcode_import` again, with `where id` on the updates of the import state (#387) |
 | `20261226210000_catalog_topics.sql` | `get_catalog_topics` (#387, for #322, DATA-19) |
+| `20261227100000_weekly_summary.sql` | `private.weekly_summary_claims` and `begin_`, `check_`, `finish_`, `fail_` and `release_weekly_summary` (#324, DATA-22) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 
@@ -350,6 +382,7 @@ How they reach production: [release process](../process/release.md#database-migr
 | `150_problem_catalog` | Exact columns, checks, grants (also `service_role`), read by every signed-in user, anonymous refusal, account deletion leaves it unchanged; shipped rows are consistent (DGN-15..19, DATA-19) |
 | `160_diagnosis` | Exact columns, checks, grants per role, isolation, anonymous refusal; username save, change and Remove; every `begin` outcome, rolling attempts, cooldown, lease, stale claim, username changed during an import, claim of another user, pause; no action of one user changes a row of another; topic replace and strict input; notice and switch; usage sums; last days and time zones; account deletion during an import (DATA-20..25, DGN-01..11, DGN-31, DGN-36, DGN-41, DGN-42) |
 | `170_catalog_topics` | `get_catalog_topics`: definition and grants, known and unknown slugs, the limit of 20, errors that never repeat a slug, anonymous refusal (DATA-19, DGN-10, DGN-43) |
+| `180_weekly_summary` | Columns, grants and refusals; every `begin` outcome and its time; `check` for a running, ended, replaced and foreign claim; lease, replaced and repeated ends, claim of another user; the switch, Remove and a username change do not restart the waits; notice, username or import changed during a try; account deletion during a try (DATA-22, DGN-29..36, DATA-12) |
 
 ## Backups
 

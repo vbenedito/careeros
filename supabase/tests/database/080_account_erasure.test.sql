@@ -34,7 +34,7 @@ values
   ('e0000000-0000-4000-8000-000000000001', tests.user_id('erased'), 'leetcode.com', 'two-sum'),
   ('e0000000-0000-4000-8000-000000000002', tests.user_id('kept'), 'leetcode.com', 'two-sum');
 
--- v2.0 diagnosis (DATA-20..24 and the private import bookkeeping, #320).
+-- v2.0 diagnosis (DATA-20..24 and the private import bookkeeping, #320; the weekly summary claim, #324).
 insert into public.leetcode_profiles (user_id, username)
 values (tests.user_id('erased'), 'erased'), (tests.user_id('kept'), 'kept');
 insert into public.leetcode_topic_counts (user_id, topic_slug, solved)
@@ -50,6 +50,9 @@ insert into private.leetcode_import_attempts (user_id)
 values (tests.user_id('erased')), (tests.user_id('kept'));
 insert into private.leetcode_import_cooldowns (user_id, last_import_at)
 values (tests.user_id('erased'), now()), (tests.user_id('kept'), now());
+insert into private.weekly_summary_claims (user_id, claim_id, started_at, notice_accepted_at)
+values (tests.user_id('erased'), gen_random_uuid(), now(), now()),
+       (tests.user_id('kept'), gen_random_uuid(), now(), now());
 
 -- Every base table in the application schemas with a user_id column OR a column that references
 -- auth.users(id) by foreign key, whatever its name (pg_constraint).
@@ -96,7 +99,7 @@ $$;
 select is(
   (select array_agg(schema_name || '.' || table_name order by schema_name, table_name) from user_tables
    where schema_name || '.' || table_name <> all (array['private.leetcode_import_attempts', 'private.leetcode_import_cooldowns',
-     'private.link_requests', 'public.account_settings', 'public.admins', 'public.ai_calls',
+     'private.link_requests', 'private.weekly_summary_claims', 'public.account_settings', 'public.admins', 'public.ai_calls',
      'public.ai_notices', 'public.diagnosis_summaries', 'public.leetcode_profiles',
      'public.leetcode_topic_counts', 'public.problem_rules', 'public.study_session_problems',
      'public.study_sessions', 'public.tracked_domains'])),
@@ -107,7 +110,7 @@ select is(
 select ok(
   (select array_agg(schema_name || '.' || table_name order by schema_name, table_name) from user_tables)
     @> array['private.leetcode_import_attempts', 'private.leetcode_import_cooldowns',
-     'private.link_requests', 'public.account_settings', 'public.admins', 'public.ai_calls',
+     'private.link_requests', 'private.weekly_summary_claims', 'public.account_settings', 'public.admins', 'public.ai_calls',
      'public.ai_notices', 'public.diagnosis_summaries', 'public.leetcode_profiles',
      'public.leetcode_topic_counts', 'public.problem_rules', 'public.study_session_problems',
      'public.study_sessions', 'public.tracked_domains'],
@@ -134,7 +137,7 @@ select is(
 select ok(
   pg_temp.tables_holding(tests.user_id('kept'))
     @> array['private.leetcode_import_attempts', 'private.leetcode_import_cooldowns',
-     'private.link_requests', 'public.account_settings', 'public.admins', 'public.ai_calls',
+     'private.link_requests', 'private.weekly_summary_claims', 'public.account_settings', 'public.admins', 'public.ai_calls',
      'public.ai_notices', 'public.diagnosis_summaries', 'public.leetcode_profiles',
      'public.leetcode_topic_counts', 'public.problem_rules', 'public.study_session_problems',
      'public.study_sessions', 'public.tracked_domains'],

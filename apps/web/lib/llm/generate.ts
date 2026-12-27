@@ -18,21 +18,28 @@ export interface GenerateDeps {
   store: LlmCallStore;
   /** Tests pass a fake; the default is Anthropic. */
   createProvider?: (apiKey: string) => LlmProvider;
+  /**
+   * Runs once, after every gate and right before the provider call (DGN-31). Anything but `true`, or
+   * an error, means no call and no metadata row. It can only stop a call, never allow one.
+   */
+  beforeCall?: () => Promise<boolean>;
 }
 
 /**
  * `off`: kill switch, cap or key not set. `spend_unknown`: the month's cost could not be read.
- * `invalid_input`: the caller's input does not match the task's schema. The other reasons are the
+ * `invalid_input`: the caller's input does not match the task's schema. `stopped`: `beforeCall` did
+ * not allow the call. The other reasons are the
  * statuses of DGN-42. Every reason means "no output"; DGN-35 shows the same text for all.
  */
 export type GenerateFailure =
   | "off"
   | "spend_unknown"
   | "invalid_input"
+  | "stopped"
   | Exclude<LlmCallStatus, "ok">;
 
 export type GenerateResult<T extends LlmTaskName> =
-  | { ok: true; output: LlmTasks[T]["output"]; usage: LlmUsage }
+  | { ok: true; output: LlmTasks[T]["output"]; usage: LlmUsage; model: string }
   | { ok: false; reason: GenerateFailure };
 
 const NO_USAGE: LlmUsage = { inputTokens: 0, outputTokens: 0 };
@@ -98,8 +105,8 @@ function parseOutput<T extends LlmTaskName>(
  *
  * What the spend cap (DGN-41) does and does not guarantee:
  * - It is checked before the call against the calls already recorded. Parallel calls can all pass the
- *   check, so the month can end above the cap by the cost of the calls in flight. #324 allows one
- *   call at a time per user (its per-user lock); nothing here limits calls across users.
+ *   check, so the month can end above the cap by the cost of the calls in flight. The weekly summary
+ *   allows one call at a time per user (its claim, DGN-30); nothing here limits calls across users.
  * - A call with no usage (timeout, network or HTTP error) is recorded with 0 tokens, although the
  *   provider may still charge for it.
  * - When the record cannot be written, the output is still returned (the money is spent, and dropping
@@ -110,7 +117,7 @@ function parseOutput<T extends LlmTaskName>(
 export async function generate<T extends LlmTaskName>(
   task: T,
   input: LlmTasks[T]["input"],
-  { userId, store, createProvider = anthropicProvider }: GenerateDeps,
+  { userId, store, createProvider = anthropicProvider, beforeCall }: GenerateDeps,
 ): Promise<GenerateResult<T>> {
   const config: LlmTaskConfig<T> = LLM_TASKS[task];
 
@@ -153,6 +160,11 @@ export async function generate<T extends LlmTaskName>(
     return { ok: false, reason: "invalid_input" };
   }
 
+  if (beforeCall) {
+    const allowed = await beforeCall().catch(() => false);
+    if (allowed !== true) return { ok: false, reason: "stopped" };
+  }
+
   const started = performance.now();
   const result = await callWithTimeout(
     () => createProvider(apiKey),
@@ -178,5 +190,5 @@ export async function generate<T extends LlmTaskName>(
     return { ok: false, reason: "invalid_output" };
   }
   await finish("ok", result.usage, latencyMs);
-  return { ok: true, output, usage: result.usage };
+  return { ok: true, output, usage: result.usage, model: config.model };
 }

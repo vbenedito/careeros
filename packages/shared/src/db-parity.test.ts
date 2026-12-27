@@ -490,6 +490,30 @@ describe("database parity: diagnosis", () => {
     ]);
   });
 
+  it("DGN-29 DGN-30 the interval and the retry wait of begin_weekly_summary equal WEEKLY_SUMMARY", () => {
+    const { sql: summary } = latestFunctionSql("public.begin_weekly_summary");
+    expect(occurrences(summary, /interval '(\d+) days'/g)).toEqual([
+      `${WEEKLY_SUMMARY.WEEKLY_SUMMARY_INTERVAL_D}`,
+    ]);
+    expect(occurrences(summary, /interval '(\d+) minutes'/g)).toEqual([
+      `${WEEKLY_SUMMARY.WEEKLY_SUMMARY_RETRY_AFTER_MIN}`,
+    ]);
+    // The lease; the route's test checks that the route cannot live longer.
+    expect(occurrences(summary, /interval '(\d+) seconds'/g)).toEqual(["120"]);
+    const spec = readFileSync(resolve(specsDir, "04-data-model.md"), "utf8");
+    expect(spec).toContain("a lease of 120 seconds");
+  });
+
+  it("DATA-22 DGN-33 finish_weekly_summary checks the paragraph and the model like the tables", () => {
+    const { sql: store } = latestFunctionSql("public.finish_weekly_summary");
+    expect(occurrences(store, /char_length\(p_paragraph\) not between 1 and (\d+)/g)).toEqual([
+      `${WEEKLY_SUMMARY.WEEKLY_SUMMARY_MAX_CHARS}`,
+    ]);
+    expect(occurrences(store, /p_model !~ '([^']+)'/g)).toEqual(
+      occurrences(tables, /check \(model ~ '([^']+)'\)/g),
+    );
+  });
+
   it("DATA-19 DGN-07 get_catalog_topics takes at most LEETCODE_RECENT_AC_LIMIT slugs", () => {
     // Read from the §3 table: packages/shared gets the constant with the import (#322).
     const spec = readFileSync(resolve(specsDir, "../v2/01-diagnosis.md"), "utf8");

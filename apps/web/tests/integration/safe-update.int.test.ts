@@ -71,6 +71,26 @@ describe("database functions on an API connection (#387)", () => {
     expect(ok).toBe(true);
   });
 
+  it.each([
+    ["check", "public.check_weekly_summary(:'u', :'claim')", "busy"],
+    ["finish", "public.finish_weekly_summary(:'u', :'claim', 'Focus.', 'model-1')", "not_due"],
+    ["fail", "public.fail_weekly_summary(:'u', :'claim')", "retry_wait"],
+    ["release", "public.release_weekly_summary(:'u', :'claim')", "ok"],
+  ])("DATA-22 DGN-30 a weekly summary can begin and %s", (name, call, next) => {
+    const { ok, output } = asApi(`\\set u ${userId}
+      set local role authenticated;
+      select set_config('request.jwt.claims', '{"sub":"${userId}","role":"authenticated"}', true) \\g /dev/null
+      select public.accept_ai_notice('weekly_summary') \\g /dev/null
+      reset role;
+      set local role service_role;
+      select outcome, claim_id as claim from public.begin_weekly_summary(:'u') \\gset
+      \\echo begin :outcome
+      select '${name}', ${call};
+      select outcome from public.begin_weekly_summary(:'u');`);
+    expect(output).toBe(`begin ok\n${name}|t\n${next}\n`);
+    expect(ok).toBe(true);
+  });
+
   it("DATA-20 DGN-03 DGN-36 the user's own writes work", () => {
     const { ok, output } = asApi(`${started()}
       reset role;

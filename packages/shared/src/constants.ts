@@ -158,6 +158,8 @@ export const WEEKLY_SUMMARY = {
   WEEKLY_SUMMARY_MAX_CHARS: 600,
   WEEKLY_SUMMARY_MAX_OUTPUT_TOKENS: 300,
   WEEKLY_SUMMARY_TIMEOUT_MS: 20_000,
+  WEEKLY_SUMMARY_INTERVAL_D: 7,
+  WEEKLY_SUMMARY_RETRY_AFTER_MIN: 60,
 } as const;
 
 /** specs/v2/01-diagnosis.md §3: limits of the diagnosis rules (DGN-22, DGN-24). */

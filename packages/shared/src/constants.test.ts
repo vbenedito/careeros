@@ -159,7 +159,7 @@ describe("constants match the specs", () => {
     }
   });
 
-  it("DGN-33 DGN-38 specs/v2/01-diagnosis.md §3 table equals WEEKLY_SUMMARY", () => {
+  it("DGN-29 DGN-30 DGN-33 DGN-38 specs/v2/01-diagnosis.md §3 table equals WEEKLY_SUMMARY", () => {
     const spec = specConstants("../v2/01-diagnosis.md");
     for (const [name, value] of Object.entries(WEEKLY_SUMMARY)) {
       expect(spec.get(name), name).toEqual([value]);
