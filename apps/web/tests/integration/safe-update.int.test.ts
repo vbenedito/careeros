@@ -91,6 +91,16 @@ describe("database functions on an API connection (#387)", () => {
     expect(ok).toBe(true);
   });
 
+  it("DATA-13 DGN-49 the goal can be set twice", () => {
+    const { ok, output } = asApi(`set local role authenticated;
+      select set_config('request.jwt.claims', '{"sub":"${userId}","role":"authenticated"}', true) \\g /dev/null
+      select public.set_diagnosis_goal(20);
+      select public.set_diagnosis_goal(40);
+      select diagnosis_goal from public.account_settings;`);
+    expect(output.trim()).toBe("40");
+    expect(ok).toBe(true);
+  });
+
   it("DATA-20 DGN-03 DGN-36 the user's own writes work", () => {
     const { ok, output } = asApi(`${started()}
       reset role;

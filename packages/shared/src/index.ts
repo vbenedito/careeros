@@ -14,4 +14,5 @@ export * from "./posts";
 export * from "./problem-name";
 export * from "./problems";
 export * from "./schemas";
+export * from "./topics";
 export * from "./weekly-summary";

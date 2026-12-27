@@ -151,13 +151,16 @@ describe("weekly summary: what is sent and stored", () => {
       expect(calls[0]?.user, secret).not.toContain(secret);
     }
     const data = /<data>\n(.*)\n<\/data>/.exec(calls[0]?.user ?? "")?.[1];
-    expect(JSON.parse(data ?? "")).toEqual({
-      topics: [
+    const sent = JSON.parse(data ?? "");
+    expect(sent).toEqual({
+      topics: expect.arrayContaining([
+        // The last tracked day of `graph` is unknown: the tracked problem is an `array` one.
         { name: "Graph", solved: 1, status: "gap", daysSince: "unknown", stale: false },
-        { name: "Array", solved: 7, status: "strength", daysSince: 2, stale: false },
-      ],
+        { name: "Array", solved: 18, status: "strength", daysSince: 2, stale: false },
+      ]),
       solvedByDifficulty: { easy: 4, medium: 3, hard: 2, all: 9 },
     });
+    expect(sent.topics).toHaveLength(21);
   });
 
   it("DGN-33 DATA-22 finish gets the claim, the paragraph and the model of the call", async () => {

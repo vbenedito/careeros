@@ -21,13 +21,7 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString().replace("Z",
 export const HOUR = 3600_000;
 export const DAY = 24 * HOUR;
 
-const problem = (slug: string, topics: string[], neetcode250 = true): Row => ({
-  slug,
-  difficulty: "Easy",
-  topic_slugs: topics,
-  neetcode_250: neetcode250,
-  neetcode_slug: null,
-});
+const problem = (slug: string, topics: string[]): Row => ({ slug, topic_slugs: topics });
 
 /**
  * One user's rows and a simple model of the claim functions. The real rules are tested in pgTAP
@@ -50,10 +44,7 @@ export class FakeDatabase {
   #basis = "";
 
   tables: Record<string, Row[]> = {
-    problem_topics: [
-      { slug: "array", name: "Array" },
-      { slug: "graph", name: "Graph" },
-    ],
+    account_settings: [],
     problem_catalog: [
       problem(SLUG, ["array"]),
       problem("zz-other", ["graph"]),
@@ -74,7 +65,7 @@ export class FakeDatabase {
       },
     ],
     leetcode_topic_counts: [
-      { topic_slug: "array", solved: 7, last_accepted_at: ago(2 * DAY) },
+      { topic_slug: "array", solved: 18, last_accepted_at: ago(2 * DAY) },
       { topic_slug: "graph", solved: 1, last_accepted_at: null },
     ],
     get_problem_last_days: [],

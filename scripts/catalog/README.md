@@ -1,10 +1,10 @@
 # Problem catalog build
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-23 (#319)
+Type: living · Owner: tech lead · Last reviewed: 2026-12-27 (#391)
 
 Writes the data migration of `problem_topics` and `problem_catalog` ([DGN-15..17](../../specs/v2/01-diagnosis.md), DATA-19).
 
-**Not run yet.** The first run waits for V6 (NeetCode terms, read by the product owner). Until then the tables are empty.
+**Not run yet** (#319). Until then the tables are empty; the diagnosis works without them, but shows no practised counts and no dates at all: tracked problems and imported submissions both get their topics from the catalog. After the load, a user must import again to get imported dates.
 
 ## Rules
 
@@ -14,14 +14,6 @@ Writes the data migration of `problem_topics` and `problem_catalog` ([DGN-15..17
 
 ## Steps
 
-1. Write `neetcode.json` (keep it out of the repository): one entry per problem of the NeetCode 250. `list` is `150` for a problem that is also in the 150. Add `neetcode_slug` only when NeetCode uses another slug.
-
-   ```json
-   [
-     { "slug": "two-sum", "list": 150, "neetcode_slug": "two-integer-sum" },
-     { "slug": "concatenation-of-array", "list": 250 }
-   ]
-   ```
-
-2. Run `node scripts/catalog/build.ts --neetcode neetcode.json --out supabase/migrations/<timestamp>_problem_catalog_data.sql`. It lists every problem it finds in the two lists and writes nothing when there is one.
+1. Run `node scripts/catalog/build.ts --out supabase/migrations/<timestamp>_problem_catalog_data.sql`. It lists every mistake it finds and writes nothing when there is one.
+2. It fails when a topic of the diagnosis ([`topics.ts`](../../packages/shared/src/topics.ts), DGN-22) is on no downloaded problem, and names the slug. The slug is wrong: fix it there and in any stored data that uses it, then run the script again.
 3. Open a PR with the new migration. CI applies it and checks the rows (pgTAP `150_problem_catalog`).

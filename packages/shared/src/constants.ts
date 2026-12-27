@@ -162,11 +162,20 @@ export const WEEKLY_SUMMARY = {
   WEEKLY_SUMMARY_RETRY_AFTER_MIN: 60,
 } as const;
 
-/** specs/v2/01-diagnosis.md §3: limits of the diagnosis rules (DGN-22, DGN-24). */
+/** specs/v2/01-diagnosis.md §3: limits of the diagnosis rules (DGN-22, DGN-24, DGN-49, DGN-53). */
 export const DIAGNOSIS = {
   DGN_STRENGTH_MIN_SHARE: 0.6,
   DGN_GAP_MAX_SHARE: 0.35,
   DGN_STALE_DAYS: 30,
+  /** DGN-49: the goal is the number of solved problems per core topic. */
+  DGN_GOAL_DEFAULT: 30,
+  DGN_GOAL_MIN: 10,
+  DGN_GOAL_MAX: 100,
+  /** DGN-49: the part of the goal that is the target of an important or a smaller topic. */
+  DGN_IMPORTANT_GOAL_SHARE: 0.5,
+  DGN_SMALLER_GOAL_SHARE: 0.25,
+  /** DGN-53: at least this share of the solved problems is Medium or Hard. */
+  DGN_MEDIUM_HARD_MIN_SHARE: 0.5,
 } as const;
 
 /** AUTH-07a: version of the dashboard ↔ extension message protocol. */

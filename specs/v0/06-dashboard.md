@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-11-04)** · Source: *V0 UI/UX Design and Implementation Brief* · Related ADRs: 0007 (UI stack)
 
+Amended 2026-12-27 (#391, product owner): new route `PUT /api/settings/diagnosis-goal`; DASH-19 shows targets, practised counts and four metrics; DASH-20 routes are named. The route table now names the built routes `/api/settings/leetcode` and `/api/settings/leetcode/import` (it said `/api/leetcode/*`).
+
 Amended 2026-11-11 (#131): §2 route table and sign-in messages, DASH-07 component, error pages, to match `apps/web/app`.
 
 Amended 2026-11-12 (grill E4, H4, H6): DASH-12 re-adding a tracked site at the limit succeeds and database errors are logged; DASH-14 separates a failed deletion from a wrong confirmation.
@@ -43,8 +45,9 @@ Answers three questions: *how much did I study, how was it spread across days, o
 | `/api/extension/link` (POST) | Token hash for the extension handoff (AUTH-08) | required |
 | `/api/settings/problems` (PUT) | Turn **Track LeetCode problems** (#233, proposed: **Track coding problems**, label approved) on or off (DASH-16; #176, proposed) | required |
 | `/diagnosis` | Diagnosis page (DASH-19; #318) | required |
-| `/api/leetcode/profile` (PUT, DELETE) | Save the LeetCode username and import, or remove it and its data (DASH-20, DGN-01..03; #318) | required |
-| `/api/leetcode/import` (POST) | **Import again** (DGN-04, DGN-05; #318) | required |
+| `/api/settings/leetcode` (PUT, DELETE) | Save the LeetCode username and import, or remove it and its data (DASH-20, DGN-01..03; #318) | required |
+| `/api/settings/leetcode/import` (POST) | **Import again** (DGN-04, DGN-05; #318) | required |
+| `/api/settings/diagnosis-goal` (PUT) | Set the diagnosis goal (DGN-49; #391) | required |
 | `/api/diagnosis/summary` (POST) | Get or write the weekly paragraph (DGN-28..35; #318) | required |
 | `/api/ai/notice` (POST) | Accept the one-time AI notice (DGN-31; #318) | required |
 | `/api/account/delete` (POST) | Account deletion (DASH-14) | required |
@@ -106,8 +109,8 @@ No other pages or navigation items in v0. *Amended 2026-12-07 (#318):* v2.0 adds
 
 ## 5b. Diagnosis *(#318, proposed)*
 
-- **DASH-19** **Diagnosis page** (`/diagnosis`): `h1` "Diagnosis", no period selector. Top: the summary numbers and "Profile imported &lt;date&gt;" (DGN-25). Then "This week's summary" (DGN-28..35, including the one-time notice). Then the **Topics** table (DGN-21..26): topic, solved, status, days since practiced with "Not enough data" and the stale note. Under the table, when **Track coding problems** is off, one line says the diagnosis sees more with it on (DGN-27, P6). States per DGN-46. Numbers load like the dashboard (DASH-15, viewer's time zone from DASH-07); the paragraph is fetched after the page renders from `POST /api/diagnosis/summary`. AI text is rendered as text nodes only.
-- **DASH-20** **LeetCode username card** in Settings, right after the problem tracking card (design finding 6): field, **Save**, last import time, **Import again** (disabled during the cooldown, with the next allowed time), **Remove** (red text button, then a confirm step that says the imported data and the weekly summary are deleted and study time stays). A **Weekly summary** switch turns the AI paragraph off or on (DGN-36, P8). States and texts per DGN-11 and DGN-47.
+- **DASH-19** **Diagnosis page** (`/diagnosis`): `h1` "Diagnosis", no period selector. Top: the summary numbers and "Profile imported &lt;date&gt;" (DGN-25). Then "This week's summary" (DGN-28..35, including the one-time notice). Then the **Topics** table (DGN-21..26): topic, solved, status, days since practiced with "Not enough data" and the stale note. Under the table, when **Track coding problems** is off, one line says the diagnosis sees more with it on (DGN-27, P6). States per DGN-46. Numbers load like the dashboard (DASH-15, viewer's time zone from DASH-07); the paragraph is fetched after the page renders from `POST /api/diagnosis/summary`. AI text is rendered as text nodes only. *Amended 2026-12-27 (#391, product owner):* each topic also shows its target and practised count (DGN-49, DGN-50); the page shows the four metrics and what is not measured (DGN-51..55), and lets the user change the goal through `PUT /api/settings/diagnosis-goal` `{ "goal": 10..100 }` (Origin check and session, SEC-08). Final places and texts: #325.
+- **DASH-20** **LeetCode username card** in Settings, right after the problem tracking card (design finding 6): field, **Save**, last import time, **Import again** (disabled during the cooldown, with the next allowed time), **Remove** (red text button, then a confirm step that says the imported data and the weekly summary are deleted and study time stays). A **Weekly summary** switch turns the AI paragraph off or on (DGN-36, P8). States and texts per DGN-11 and DGN-47. *Amended 2026-12-27 (#391, product owner):* the card calls `/api/settings/leetcode` and `/api/settings/leetcode/import`; it does not change otherwise.
 
 ## 6. Data loading
 

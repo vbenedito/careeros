@@ -1,13 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  type LeetCodeQuestion,
-  type NeetCodeEntry,
-  NeetCodeListSchema,
-} from "../../packages/shared/src/catalog.ts";
+import type { LeetCodeQuestion } from "../../packages/shared/src/catalog.ts";
+import { DIAGNOSIS_TOPICS } from "../../packages/shared/src/topics.ts";
 import {
   buildCatalog,
   fetchQuestions,
-  neetcodeErrors,
   PAGE_DELAY_MS,
   PAGE_SIZE,
   QUESTION_LIST_URL,
@@ -23,110 +19,59 @@ const question = (id: number, extra: Partial<LeetCodeQuestion> = {}): LeetCodeQu
   ...extra,
 });
 const questions = Array.from({ length: 260 }, (_, i) => question(i + 1));
-/** 150 problems of the 150 and 100 more of the 250. */
-const neetcode: NeetCodeEntry[] = Array.from({ length: 250 }, (_, i) => ({
-  slug: `problem-${i + 1}`,
-  list: i < 150 ? 150 : 250,
-}));
-const withFirst = (entry: Partial<NeetCodeEntry>) => [
-  { ...(neetcode[0] as NeetCodeEntry), ...entry },
-  ...neetcode.slice(1),
-];
+/** One question per diagnosis topic, so that no topic is missing. */
+const allTopics = DIAGNOSIS_TOPICS.map(({ slug, name }, i) =>
+  question(1000 + i, { topicTags: [{ slug, name }] }),
+);
+const complete = [...questions, ...allTopics];
 
 describe("buildCatalog", () => {
-  it("DGN-16 marks the 150 as part of the 250 and leaves other problems out of both", () => {
-    const { problems } = buildCatalog(questions, neetcode);
-    expect(problems.filter((p) => p.neetcode150)).toHaveLength(150);
-    expect(problems.filter((p) => p.neetcode250)).toHaveLength(250);
-    expect(problems[0]).toMatchObject({ neetcode150: true, neetcode250: true });
-    expect(problems[200]).toMatchObject({ neetcode150: false, neetcode250: true });
-    expect(problems[255]).toMatchObject({ neetcode150: false, neetcode250: false });
-  });
-
-  it("DGN-16 keeps the NeetCode slug only when it differs", () => {
-    const link = (neetcode_slug: string) =>
-      buildCatalog(questions, withFirst({ neetcode_slug })).problems[0]?.neetcodeSlug;
-    expect(link("other-name")).toBe("other-name");
-    expect(link("problem-1")).toBeNull();
-  });
-
   it("DGN-15 lists each topic once and sorts a problem's topics", () => {
     const tags = [
       { name: "Hash Table", slug: "hash-table" },
       { name: "Array", slug: "array" },
       { name: "Array", slug: "array" },
     ];
-    const catalog = buildCatalog(
-      [question(1, { topicTags: tags }), ...questions.slice(1)],
-      neetcode,
-    );
-    expect(catalog.topics).toEqual([
+    const catalog = buildCatalog([question(1, { topicTags: tags }), ...complete.slice(1)]);
+    expect(catalog.topics.filter((t) => ["array", "hash-table"].includes(t.slug))).toEqual([
       { slug: "array", name: "Array" },
       { slug: "hash-table", name: "Hash Table" },
     ]);
     expect(catalog.problems[0]?.topicSlugs).toEqual(["array", "hash-table"]);
   });
 
-  it.each<[string, LeetCodeQuestion[], NeetCodeEntry[], string]>([
-    ["a bad slug", [...questions, question(300, { titleSlug: "Bad_Slug" })], neetcode, "Bad_Slug"],
-    [
-      "a repeated id",
-      [...questions, question(1, { titleSlug: "other" })],
-      neetcode,
-      "id listed twice: 1",
-    ],
-    [
-      "a control character in a topic name",
-      [...questions, question(300, { topicTags: [{ name: "A\u0000", slug: "nul" }] })],
-      neetcode,
-      "invalid name of topic nul",
-    ],
-    ["a repeated slug", [...questions, question(1)], neetcode, "listed twice: problem-1"],
-    [
-      "a topic with two names",
-      [...questions, question(300, { topicTags: [{ name: "Arrays", slug: "array" }] })],
-      neetcode,
-      "array has two names",
-    ],
-    ["a short NeetCode list", questions, neetcode.slice(1), "NeetCode 150 has 149"],
-    ["an unknown problem", questions, withFirst({ slug: "gone" }), "not on LeetCode's list: gone"],
-    ["a repeated entry", questions, withFirst({ slug: "problem-2" }), "listed twice: problem-2"],
-    [
-      "a NeetCode slug that is another LeetCode problem",
-      questions,
-      withFirst({ neetcode_slug: "problem-9" }),
-      "another LeetCode problem: problem-9",
-    ],
-  ])("DGN-15 DGN-16 refuses %s", (_name, list, entries, message) => {
-    expect(() => buildCatalog(list, entries)).toThrow(message);
+  it("DGN-17 DGN-22 fails and names every diagnosis topic that no problem has", () => {
+    const without = complete.filter(
+      (q) => !q.topicTags.some((t) => t.slug === "graph" || t.slug === "topological-sort"),
+    );
+    expect(() => buildCatalog(without)).toThrow(
+      "no downloaded problem has the diagnosis topic: graph\n" +
+        "no downloaded problem has the diagnosis topic: topological-sort",
+    );
+    expect(() => buildCatalog(complete)).not.toThrow();
   });
 
-  it("DGN-17 finds mistakes of the NeetCode list on its own, before any request", () => {
-    expect(neetcodeErrors(neetcode)).toEqual([]);
-    expect(neetcodeErrors([{ slug: "Bad", list: 150 }])).toEqual([
-      'invalid slug in the NeetCode list: "Bad"',
-      "the NeetCode 150 has 1 problems",
-      "the NeetCode 250 has 1 problems",
-    ]);
+  it.each<[string, LeetCodeQuestion[], string]>([
+    ["a bad slug", [...complete, question(300, { titleSlug: "Bad_Slug" })], "Bad_Slug"],
+    ["a repeated id", [...complete, question(1, { titleSlug: "other" })], "id listed twice: 1"],
+    [
+      "a control character in a topic name",
+      [...complete, question(300, { topicTags: [{ name: "A\u0000", slug: "nul" }] })],
+      "invalid name of topic nul",
+    ],
+    ["a repeated slug", [...complete, question(1)], "listed twice: problem-1"],
+    [
+      "a topic with two names",
+      [...complete, question(300, { topicTags: [{ name: "Arrays", slug: "array" }] })],
+      "array has two names",
+    ],
+  ])("DGN-15 refuses %s", (_name, list, message) => {
+    expect(() => buildCatalog(list)).toThrow(message);
   });
 
   it("DGN-17 reports every error of a run at once", () => {
-    const bad = [
-      ...questions,
-      question(300, { titleSlug: "A" }),
-      question(301, { titleSlug: "B" }),
-    ];
-    expect(() => buildCatalog(bad, neetcode)).toThrow(/"A"[\s\S]*"B"/);
-  });
-});
-
-describe("NeetCodeListSchema", () => {
-  it("DGN-15 refuses an unknown key, so no title or other text gets in", () => {
-    expect(NeetCodeListSchema.safeParse([{ slug: "a", list: 150 }]).success).toBe(true);
-    expect(NeetCodeListSchema.safeParse([{ slug: "a", list: 150, title: "A" }]).success).toBe(
-      false,
-    );
-    expect(NeetCodeListSchema.safeParse([{ slug: "a", list: 75 }]).success).toBe(false);
+    const bad = [...complete, question(300, { titleSlug: "A" }), question(301, { titleSlug: "B" })];
+    expect(() => buildCatalog(bad)).toThrow(/"A"[\s\S]*"B"/);
   });
 });
 
@@ -142,29 +87,16 @@ describe("renderMigration", () => {
             difficulty: "Hard",
             topicSlugs: ["array", "dijkstra"],
             paid: true,
-            neetcode150: false,
-            neetcode250: true,
-            neetcodeSlug: "lucky-seven",
           },
-          {
-            frontendId: 8,
-            slug: "eight",
-            difficulty: "Easy",
-            topicSlugs: [],
-            paid: false,
-            neetcode150: false,
-            neetcode250: false,
-            neetcodeSlug: null,
-          },
+          { frontendId: 8, slug: "eight", difficulty: "Easy", topicSlugs: [], paid: false },
         ],
       },
       "2030-01-01",
     );
     expect(sql).toContain("('dijkstra', 'Dijkstra''s');");
-    expect(sql).toContain(
-      "(7, 'seven', 'Hard', '{array,dijkstra}', true, false, true, 'lucky-seven'),",
-    );
-    expect(sql).toContain("(8, 'eight', 'Easy', '{}', false, false, false, null);");
+    expect(sql).toContain("(7, 'seven', 'Hard', '{array,dijkstra}', true),");
+    expect(sql).toContain("(8, 'eight', 'Easy', '{}', false);");
+    expect(sql).not.toContain("neetcode");
     expect(sql.indexOf("delete from public.problem_catalog;")).toBeLessThan(
       sql.indexOf("insert into"),
     );

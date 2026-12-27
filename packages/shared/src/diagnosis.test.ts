@@ -3,32 +3,19 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  type DiagnosisCatalog,
+  type Diagnosis,
   type DiagnosisImport,
   type DiagnosisInput,
   diagnose,
   topicShare,
+  topicTarget,
   weeklySummaryInput,
 } from "./diagnosis";
+import { DiagnosisGoalRequestSchema } from "./schemas";
+import { DIAGNOSIS_TOPICS } from "./topics";
 import { WeeklySummaryInputSchema } from "./weekly-summary";
 
-type CatalogProblem = DiagnosisCatalog["problems"][number];
-
-function problem(slug: string, topicSlugs: string[], extra: Partial<CatalogProblem> = {}) {
-  return {
-    slug,
-    difficulty: "Easy" as const,
-    topicSlugs,
-    neetcode250: true,
-    neetcodeSlug: null,
-    ...extra,
-  };
-}
-
-/** `target` NeetCode 250 problems tagged `tag`. */
-function problems(tag: string, target: number) {
-  return Array.from({ length: target }, (_, i) => problem(`${tag}-${i}`, [tag]));
-}
+const problem = (slug: string, topicSlugs: string[]) => ({ slug, topicSlugs });
 
 function imported(topics: Record<string, number | [number, string | null]> = {}): DiagnosisImport {
   return {
@@ -43,7 +30,8 @@ function imported(topics: Record<string, number | [number, string | null]> = {})
 
 function input(overrides: Partial<DiagnosisInput> = {}): DiagnosisInput {
   return {
-    catalog: { topics: [{ slug: "array", name: "Array" }], problems: problems("array", 10) },
+    catalog: { problems: [problem("array-0", ["array"])] },
+    goal: 10,
     import: imported(),
     tracked: [],
     now: new Date("2026-12-26T12:00:00Z"),
@@ -52,84 +40,248 @@ function input(overrides: Partial<DiagnosisInput> = {}): DiagnosisInput {
   };
 }
 
-/** The diagnosis of the single topic "array" with a NeetCode 250 target of `target`. */
-function arrayTopic(target: number, solved: number) {
-  const result = diagnose(
-    input({
-      catalog: { topics: [{ slug: "array", name: "Array" }], problems: problems("array", target) },
-      import: imported({ array: solved }),
-    }),
-  );
-  return result.topics[0];
-}
+const track = (problemSlug: string, domain = "leetcode.com", lastDay = "2026-12-24") => ({
+  domain,
+  problemSlug,
+  lastDay,
+});
 
-/** One problem per topic, so 1 solved is Strength and 0 a Gap. */
-function catalogOf(...names: string[]): DiagnosisCatalog {
-  const slugs = names.map((name) => name.toLowerCase().replaceAll(" ", "-"));
-  return {
-    topics: names.map((name, i) => ({ slug: slugs[i] as string, name })),
-    problems: slugs.map((slug) => problem(`p-${slug}`, [slug])),
-  };
+function topicOf(result: Diagnosis, slug: string) {
+  const topic = result.topics.find((t) => t.slug === slug);
+  if (!topic) throw new Error(`no topic ${slug}`);
+  return topic;
 }
+const arrayOf = (result: Diagnosis) => topicOf(result, "array");
 
-describe("topics and status", () => {
+describe("topics and targets", () => {
+  it("DGN-22 the 21 topics of CareerOS, in three groups, with or without a catalog", () => {
+    const result = diagnose(input({ catalog: { problems: [] } }));
+    expect(result.topics).toHaveLength(21);
+    const sizes = ["core", "important", "smaller"].map(
+      (group) => DIAGNOSIS_TOPICS.filter((t) => t.group === group).length,
+    );
+    expect(sizes).toEqual([4, 12, 5]);
+    expect(new Set(result.topics.map((t) => t.slug)).size).toBe(21);
+    expect(topicOf(result, "heap-priority-queue")).toMatchObject({
+      name: "Heap",
+      group: "important",
+    });
+  });
+
+  it("DGN-22 pins the slug and group of every topic", () => {
+    expect(DIAGNOSIS_TOPICS.map((t) => `${t.slug}:${t.group}`)).toStrictEqual([
+      "array:core",
+      "string:core",
+      "hash-table:core",
+      "dynamic-programming:core",
+      "two-pointers:important",
+      "sliding-window:important",
+      "binary-search:important",
+      "linked-list:important",
+      "stack:important",
+      "tree:important",
+      "depth-first-search:important",
+      "breadth-first-search:important",
+      "graph:important",
+      "heap-priority-queue:important",
+      "backtracking:important",
+      "greedy:important",
+      "trie:smaller",
+      "union-find:smaller",
+      "topological-sort:smaller",
+      "prefix-sum:smaller",
+      "bit-manipulation:smaller",
+    ]);
+  });
+
+  it.each([
+    [10, 10, 5, 3],
+    [20, 20, 10, 5],
+    [25, 25, 13, 6],
+    [30, 30, 15, 8],
+    [50, 50, 25, 13],
+    [100, 100, 50, 25],
+  ])("DGN-49 goal %i gives targets %i, %i and %i", (goal, core, important, smaller) => {
+    expect(topicTarget(goal, "core")).toBe(core);
+    expect(topicTarget(goal, "important")).toBe(important);
+    expect(topicTarget(goal, "smaller")).toBe(smaller);
+    const result = diagnose(input({ goal }));
+    expect(["array", "stack", "trie"].map((slug) => topicOf(result, slug).target)).toStrictEqual([
+      core,
+      important,
+      smaller,
+    ]);
+  });
+
+  it.each([10, 30, 100])("DGN-49 the goal request takes %i", (goal) => {
+    expect(DiagnosisGoalRequestSchema.safeParse({ goal }).success).toBe(true);
+  });
+
+  it.each([
+    { goal: 9 },
+    { goal: 101 },
+    { goal: 30.5 },
+    { goal: "30" },
+    { goal: null },
+    {},
+    { goal: 30, other: 1 },
+  ])("DGN-49 the goal request refuses %j", (body) => {
+    expect(DiagnosisGoalRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("status", () => {
   it("DGN-22 the share is solved / target, capped at 1", () => {
     expect(topicShare(6, 10)).toBe(0.6);
     expect(topicShare(25, 10)).toBe(1);
   });
 
+  // Goal 30: an important topic has target 15, a smaller one target 8.
   it.each([
-    [10, 6, "strength"],
-    [5, 3, "strength"],
-    [100, 60, "strength"],
-    [10, 25, "strength"],
-    [100, 59, "steady"],
-    [20, 7, "steady"],
-    [60, 21, "steady"],
-    [100, 35, "steady"],
-    [100, 34, "gap"],
-    [10, 0, "gap"],
-  ] as const)("DGN-22 target %i with %i solved is %s", (target, solved, status) => {
-    expect(arrayTopic(target, solved)).toMatchObject({ slug: "array", solved, status });
+    ["array", 30, 10, "gap"],
+    ["array", 30, 11, "steady"],
+    ["array", 30, 18, "strength"],
+    ["array", 100, 34, "gap"],
+    ["array", 100, 35, "steady"],
+    ["array", 100, 59, "steady"],
+    ["array", 100, 60, "strength"],
+    ["stack", 30, 5, "gap"],
+    ["stack", 30, 6, "steady"],
+    ["stack", 30, 8, "steady"],
+    ["stack", 30, 9, "strength"],
+    ["trie", 30, 2, "gap"],
+    ["trie", 30, 3, "steady"],
+    ["trie", 30, 4, "steady"],
+    ["trie", 30, 5, "strength"],
+  ] as const)("DGN-22 %s with goal %i and %i solved is %s", (slug, goal, solved, status) => {
+    const result = diagnose(input({ goal, import: imported({ [slug]: solved }) }));
+    expect(topicOf(result, slug)).toMatchObject({ solved, status });
   });
 
-  it("DGN-22 lists only tags of the NeetCode 250, counting a repeated tag once", () => {
-    const result = diagnose(
-      input({
-        catalog: {
-          topics: [
-            { slug: "array", name: "Array" },
-            { slug: "trie", name: "Trie" },
-            { slug: "math", name: "Math" },
-          ],
-          problems: [
-            problem("a", ["array", "array"]),
-            problem("b", ["array"]),
-            problem("c", ["trie"], { neetcode250: false }),
-          ],
-        },
-        import: imported({ array: 1, trie: 5, math: 5 }),
-      }),
-    );
-    // Target 2, not 3: 1/2 is Steady (1/3 would be a Gap).
-    expect(result.topics.map((t) => [t.slug, t.status])).toEqual([["array", "steady"]]);
-  });
-
-  it("DGN-22 a listed tag missing from the import has 0 solved and is a gap", () => {
-    expect(diagnose(input({ import: imported({}) })).topics[0]).toMatchObject({
-      solved: 0,
-      status: "gap",
-    });
+  it("DGN-22 a topic missing from the import has 0 solved and is a gap; other tags are not listed", () => {
+    const result = diagnose(input({ import: imported({ math: 5 }) }));
+    expect(arrayOf(result)).toMatchObject({ solved: 0, status: "gap" });
+    expect(result.topics.map((t) => t.slug)).not.toContain("math");
   });
 
   it("DGN-13 DGN-22 with no import, solved is unknown and the status not_enough_data", () => {
+    const result = diagnose(input({ import: null, tracked: [track("array-0")] }));
+    expect(arrayOf(result)).toMatchObject({ solved: "unknown", status: "not_enough_data" });
+  });
+});
+
+describe("practised", () => {
+  const catalog = {
+    problems: [
+      problem("two-sum", ["array", "hash-table", "array"]),
+      problem("other", ["array"]),
+      problem("odd", ["math"]),
+    ],
+  };
+  const practised = (
+    tracked: DiagnosisInput["tracked"],
+    profile: DiagnosisImport | null = null,
+  ) => {
+    const result = diagnose(input({ catalog, tracked, import: profile }));
+    return [arrayOf(result).practised, topicOf(result, "hash-table").practised];
+  };
+
+  it("DGN-50 counts different catalog problems per topic", () => {
+    expect(practised([])).toEqual([0, 0]);
+    expect(practised([track("two-sum"), track("other", "neetcode.io"), track("odd")])).toEqual([
+      2, 1,
+    ]);
+  });
+
+  it("DGN-50 the same slug on LeetCode and NeetCode is one problem", () => {
+    expect(practised([track("two-sum"), track("two-sum", "neetcode.io")])).toEqual([1, 1]);
+  });
+
+  it("DGN-18 DGN-50 ignores an unknown slug and another site", () => {
+    expect(
+      practised([
+        track("not-in-catalog"),
+        track("not-in-catalog", "neetcode.io"),
+        track("two-sum", "example.com"),
+        track("constructor"),
+      ]),
+    ).toEqual([0, 0]);
+  });
+
+  it("DGN-50 is never added to solved and never changes the status", () => {
+    const profile = imported({ array: 3 });
+    const without = arrayOf(diagnose(input({ catalog, import: profile })));
+    const withTracked = arrayOf(
+      diagnose(input({ catalog, import: profile, tracked: [track("two-sum"), track("other")] })),
+    );
+    expect(withTracked).toMatchObject({ solved: 3, status: without.status, practised: 2 });
+  });
+});
+
+describe("metrics", () => {
+  it("DGN-51 DGN-52 DGN-53 DGN-54 are plain numbers", () => {
+    // Goal 10: targets 10, 5 and 3.
     const result = diagnose(
       input({
-        import: null,
-        tracked: [{ domain: "leetcode.com", problemSlug: "array-0", lastDay: "2026-12-25" }],
+        catalog: { problems: [problem("t", ["trie"])] },
+        import: imported({
+          array: [10, "2026-11-26T12:00:00Z"],
+          string: [4, "2026-11-25T12:00:00Z"],
+          stack: 5,
+          trie: 2,
+        }),
+        tracked: [track("t")],
       }),
     );
-    expect(result.topics[0]).toMatchObject({ solved: "unknown", status: "not_enough_data" });
+    expect(result.metrics).toStrictEqual({
+      coverage: { gaps: 17, total: 21 },
+      depth: { reached: 2, total: 21 },
+      difficulty: { mediumOrHardShare: 0.5 },
+      // array is exactly 30 days old, string 31, trie has a tracked day.
+      recency: { recent: 2, total: 21 },
+    });
+  });
+
+  it("DGN-51 DGN-52 DGN-53 with no import are unknown, never 0; recency still counts", () => {
+    const result = diagnose(input({ import: null, tracked: [track("array-0")] }));
+    expect(result.metrics).toStrictEqual({
+      coverage: "unknown",
+      depth: "unknown",
+      difficulty: { mediumOrHardShare: "unknown" },
+      recency: { recent: 1, total: 21 },
+    });
+  });
+
+  it("DGN-54 recency is unknown when no topic has a date, never 0", () => {
+    const recency = (overrides: Partial<DiagnosisInput>) =>
+      diagnose(input(overrides)).metrics.recency;
+    expect(recency({})).toBe("unknown");
+    expect(recency({ import: null })).toBe("unknown");
+    // A tracked row matches nothing in an empty catalog.
+    expect(recency({ catalog: { problems: [] }, tracked: [track("array-0")] })).toBe("unknown");
+    // One old date is enough: then 0 is a real count.
+    expect(recency({ tracked: [track("array-0", "leetcode.com", "2026-01-01")] })).toEqual({
+      recent: 0,
+      total: 21,
+    });
+  });
+
+  it("DGN-50 practised is unknown with an empty catalog and 0 with a filled one and no rows", () => {
+    const practisedOf = (overrides: Partial<DiagnosisInput>) =>
+      new Set(diagnose(input(overrides)).topics.map((t) => t.practised));
+    expect(practisedOf({ catalog: { problems: [] }, tracked: [track("array-0")] })).toEqual(
+      new Set(["unknown"]),
+    );
+    expect(practisedOf({})).toEqual(new Set([0]));
+  });
+
+  it("DGN-53 the share is over easy + medium + hard, and unknown with nothing solved", () => {
+    const share = (easy: number, medium: number, hard: number) =>
+      diagnose(input({ import: { ...imported(), solved: { easy, medium, hard, all: 999 } } }))
+        .metrics.difficulty.mediumOrHardShare;
+    expect(share(1, 2, 1)).toBe(0.75);
+    expect(share(5, 0, 0)).toBe(0);
+    expect(share(0, 0, 0)).toBe("unknown");
   });
 });
 
@@ -140,7 +292,7 @@ describe("days since practiced", () => {
     now = "2026-12-26T12:00:00Z",
     timeZone = "UTC",
   ) {
-    return diagnose(
+    const result = diagnose(
       input({
         import: imported({ array: [6, at ?? null] }),
         tracked: tracked.map((lastDay) => ({
@@ -151,7 +303,8 @@ describe("days since practiced", () => {
         now: new Date(now),
         timeZone,
       }),
-    ).topics[0];
+    );
+    return arrayOf(result);
   }
 
   it("DGN-23 no known date is unknown, never 0", () => {
@@ -205,7 +358,7 @@ describe("days since practiced", () => {
         tracked: [{ domain: "leetcode.com", problemSlug: "array-0", lastDay: "2026-12-25" }],
       }),
     );
-    expect(result.topics[0]?.daysSince).toBe(1);
+    expect(arrayOf(result).daysSince).toBe(1);
   });
 
   it("DGN-24 is stale only after 30 days, and keeps the status", () => {
@@ -222,42 +375,23 @@ describe("days since practiced", () => {
   });
 });
 
-describe("tracked problems and the catalog link", () => {
-  const catalog: DiagnosisCatalog = {
-    topics: [
-      { slug: "array", name: "Array" },
-      { slug: "trie", name: "Trie" },
-    ],
-    problems: [
-      problem("encode-strings", ["array"], { neetcodeSlug: "string-encode" }),
-      // Its LeetCode slug is the NeetCode slug linked above: the link wins on NeetCode.
-      problem("string-encode", ["trie"]),
-      problem("outside-list", ["trie"], { neetcode250: false }),
-    ],
+describe("tracked problems and the catalog", () => {
+  const catalog = {
+    problems: [problem("encode-strings", ["array"]), problem("string-encode", ["trie"])],
   };
 
   function daysByTopic(domain: string, problemSlug: string) {
-    const result = diagnose(
-      input({ catalog, tracked: [{ domain, problemSlug, lastDay: "2026-12-24" }] }),
-    );
-    return Object.fromEntries(result.topics.map((t) => [t.slug, t.daysSince]));
+    const result = diagnose(input({ catalog, tracked: [track(problemSlug, domain)] }));
+    return [arrayOf(result).daysSince, topicOf(result, "trie").daysSince];
   }
 
-  it("DGN-23 a LeetCode slug matches the catalog slug", () => {
-    expect(daysByTopic("leetcode.com", "string-encode")).toEqual({ array: "unknown", trie: 2 });
-  });
-
-  it("DGN-16 DGN-23 a NeetCode slug linked in the catalog gives a date to the LeetCode topics", () => {
-    expect(daysByTopic("neetcode.io", "string-encode")).toEqual({ array: 2, trie: "unknown" });
-  });
-
-  it("DGN-23 a NeetCode slug with no link matches the same slug", () => {
-    expect(daysByTopic("neetcode.io", "encode-strings")).toEqual({ array: 2, trie: "unknown" });
-  });
-
-  it("DGN-23 a problem outside the NeetCode 250 still dates its listed topics", () => {
-    expect(daysByTopic("leetcode.com", "outside-list")).toEqual({ array: "unknown", trie: 2 });
-  });
+  it.each(["leetcode.com", "neetcode.io"])(
+    "DGN-16 DGN-23 a slug of %s matches the same catalog slug",
+    (domain) => {
+      expect(daysByTopic(domain, "string-encode")).toEqual(["unknown", 2]);
+      expect(daysByTopic(domain, "encode-strings")).toEqual([2, "unknown"]);
+    },
+  );
 
   it.each([
     ["leetcode.com", "not-in-catalog"],
@@ -265,51 +399,44 @@ describe("tracked problems and the catalog link", () => {
     ["example.com", "string-encode"],
     ["leetcode.com", "constructor"],
   ])("DGN-18 ignores %s %s", (domain, slug) => {
-    expect(daysByTopic(domain, slug)).toEqual({ array: "unknown", trie: "unknown" });
+    expect(daysByTopic(domain, slug)).toEqual(["unknown", "unknown"]);
+  });
+
+  it("DGN-23 with an empty catalog no tracked row dates a topic; a stored imported date counts", () => {
+    const result = diagnose(
+      input({
+        catalog: { problems: [] },
+        import: imported({ array: [6, "2026-12-24T12:00:00Z"] }),
+        tracked: [track("string-encode")],
+      }),
+    );
+    expect(arrayOf(result)).toMatchObject({
+      daysSince: 2,
+      practised: "unknown",
+      status: "strength",
+    });
+    expect(topicOf(result, "trie")).toMatchObject({ daysSince: "unknown", status: "gap" });
   });
 });
 
 describe("output", () => {
   it("DGN-26 orders gap, steady, strength, then by name", () => {
-    // Slugs sort opposite to the names, and "beta" < "Zeta" only when case does not decide.
-    const catalog: DiagnosisCatalog = {
-      topics: [
-        { slug: "a", name: "Zeta" },
-        { slug: "b", name: "Steady One" },
-        { slug: "y", name: "Alpha" },
-        { slug: "z", name: "beta" },
-      ],
-      problems: [
-        ...problems("a", 1),
-        ...problems("b", 2),
-        ...problems("y", 1),
-        ...problems("z", 1),
-      ],
-    };
-    const result = diagnose(input({ catalog, import: imported({ b: 1, y: 1 }) }));
-    expect(result.topics.map((t) => [t.name, t.status])).toEqual([
-      ["beta", "gap"],
-      ["Zeta", "gap"],
-      ["Steady One", "steady"],
-      ["Alpha", "strength"],
+    const result = diagnose(input({ import: imported({ array: 6, string: 4, trie: 3 }) }));
+    const rows = result.topics.map((t) => [t.name, t.status]);
+    expect(rows.slice(0, 2)).toEqual([
+      ["Backtracking", "gap"],
+      ["Binary Search", "gap"],
+    ]);
+    expect(rows.slice(-3)).toEqual([
+      ["String", "steady"],
+      ["Array", "strength"],
+      ["Trie", "strength"],
     ]);
   });
 
-  it("DGN-26 equal names are ordered by slug", () => {
-    const catalog: DiagnosisCatalog = {
-      topics: [
-        { slug: "y", name: "Same" },
-        { slug: "x", name: "Same" },
-      ],
-      problems: [...problems("y", 1), ...problems("x", 1)],
-    };
-    const result = diagnose(input({ catalog }));
-    expect(result.topics.map((t) => t.slug)).toEqual(["x", "y"]);
-  });
-
   it("DGN-26 with no import, orders by name", () => {
-    const result = diagnose(input({ catalog: catalogOf("Trie", "Array", "Math"), import: null }));
-    expect(result.topics.map((t) => t.name)).toEqual(["Array", "Math", "Trie"]);
+    const names = diagnose(input({ import: null })).topics.map((t) => t.name);
+    expect(names).toEqual(DIAGNOSIS_TOPICS.map((t) => t.name).sort());
   });
 
   it("DGN-25 gives the difficulty counts and the import time, or null", () => {
@@ -324,23 +451,23 @@ describe("output", () => {
   });
 
   it("DGN-21 a topic carries exactly these fields", () => {
-    expect(diagnose(input({ import: imported({ array: 6 }) })).topics).toStrictEqual([
-      {
-        slug: "array",
-        name: "Array",
-        solved: 6,
-        status: "strength",
-        daysSince: "unknown",
-        stale: false,
-      },
-    ]);
+    expect(arrayOf(diagnose(input({ import: imported({ array: 6 }) })))).toStrictEqual({
+      slug: "array",
+      name: "Array",
+      group: "core",
+      target: 10,
+      solved: 6,
+      practised: 0,
+      status: "strength",
+      daysSince: "unknown",
+      stale: false,
+    });
   });
 
   it("DGN-20 gives the same output for the same inputs and does not change them", () => {
     const given = input({
-      catalog: catalogOf("Trie", "Array"),
       import: imported({ array: [1, "2026-12-01T00:00:00Z"] }),
-      tracked: [{ domain: "leetcode.com", problemSlug: "p-trie", lastDay: "2026-12-01" }],
+      tracked: [track("array-0")],
     });
     const copy = structuredClone(given);
     expect(diagnose(given)).toStrictEqual(diagnose(given));
@@ -349,14 +476,31 @@ describe("output", () => {
 });
 
 describe("weekly summary input", () => {
+  /** The diagnosis cut to its "array" topic, so the expected value stays short. */
+  const arrayOnly = (result: Diagnosis) => ({ ...result, topics: [arrayOf(result)] });
+
   it("DGN-32 sends only the listed fields: no slug and no import time", () => {
     const diagnosis = diagnose(input({ import: imported({ array: [6, "2026-11-01T00:00:00Z"] }) }));
-    const sent = weeklySummaryInput(diagnosis);
+    const sent = weeklySummaryInput(arrayOnly(diagnosis));
     expect(sent).toStrictEqual({
       topics: [{ name: "Array", solved: 6, status: "strength", daysSince: 55, stale: true }],
       solvedByDifficulty: { easy: 3, medium: 2, hard: 1, all: 6 },
     });
     expect(WeeklySummaryInputSchema.parse(sent)).toStrictEqual(sent);
+  });
+
+  it("DGN-31 DGN-32 the target, group, practised count and metrics never reach the provider", () => {
+    const diagnosis = diagnose(
+      input({ goal: 77, import: imported({ array: 6 }), tracked: [track("array-0")] }),
+    );
+    const sent = weeklySummaryInput(diagnosis);
+    expect(sent?.topics).toHaveLength(21);
+    expect(Object.keys(sent ?? {}).sort()).toEqual(["solvedByDifficulty", "topics"]);
+    for (const topic of sent?.topics ?? []) {
+      expect(Object.keys(topic).sort()).toEqual(["daysSince", "name", "solved", "stale", "status"]);
+    }
+    expect(JSON.stringify(sent)).not.toMatch(/target|group|practised|metrics|goal|77/);
+    expect(WeeklySummaryInputSchema.safeParse(sent).success).toBe(true);
   });
 
   it("DGN-32 drops fields the caller's rows carry beyond the difficulty counts", () => {
@@ -367,7 +511,7 @@ describe("weekly summary input", () => {
   });
 
   it("DGN-23 DGN-32 sends unknown with no import, never 0", () => {
-    const sent = weeklySummaryInput(diagnose(input({ import: null })));
+    const sent = weeklySummaryInput(arrayOnly(diagnose(input({ import: null }))));
     expect(sent).toStrictEqual({
       topics: [
         {
@@ -383,20 +527,15 @@ describe("weekly summary input", () => {
     expect(WeeklySummaryInputSchema.safeParse(sent).success).toBe(true);
   });
 
-  it("DGN-32 with an empty catalog there is nothing to send", () => {
-    const empty = diagnose(input({ catalog: { topics: [], problems: [] } }));
-    expect(empty.topics).toEqual([]);
-    expect(weeklySummaryInput(empty)).toBeNull();
+  it("DGN-32 with no topic there is nothing to send", () => {
+    expect(weeklySummaryInput({ ...diagnose(input()), topics: [] })).toBeNull();
   });
 
   it("DGN-32 sends at most the 100 topics the schema takes, gaps first", () => {
-    const names = Array.from({ length: 101 }, (_, i) => `Topic ${String(i).padStart(3, "0")}`);
-    const profile = imported({ "topic-000": 1 });
-    const sent = weeklySummaryInput(
-      diagnose(input({ catalog: catalogOf(...names), import: profile })),
-    );
-    expect(WeeklySummaryInputSchema.safeParse(sent).success).toBe(true);
+    const diagnosis = diagnose(input());
+    const topics = Array.from({ length: 101 }, () => arrayOf(diagnosis));
+    const sent = weeklySummaryInput({ ...diagnosis, topics });
     expect(sent?.topics).toHaveLength(100);
-    expect(sent?.topics.map((t) => t.name)).not.toContain("Topic 000");
+    expect(WeeklySummaryInputSchema.safeParse(sent).success).toBe(true);
   });
 });

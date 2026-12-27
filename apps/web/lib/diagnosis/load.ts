@@ -1,10 +1,10 @@
 /**
- * Reads what the diagnosis needs and runs the rules (DGN-20..27): the catalog, the last import and
- * the tracked days. Everything is read with the user's session (RLS). All or nothing: when one read
+ * Reads what the diagnosis needs and runs the rules (DGN-20..27, DGN-49..54): the catalog, the
+ * goal, the last import and the tracked days. Everything is read with the user's session (RLS). All or nothing: when one read
  * fails there is no diagnosis, because partial data would show wrong gaps.
  */
 import "server-only";
-import { type Diagnosis, type DiagnosisCatalog, diagnose } from "@careeros/shared";
+import { DIAGNOSIS, type Diagnosis, diagnose } from "@careeros/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { classifyLoadError, type LoadErrorKind } from "@/lib/dashboard/load-error";
 import { logDbError } from "@/lib/leetcode/import";
@@ -56,10 +56,7 @@ interface ProfileRow {
 }
 interface ProblemRow {
   slug: string;
-  difficulty: DiagnosisCatalog["problems"][number]["difficulty"];
   topic_slugs: string[];
-  neetcode_250: boolean;
-  neetcode_slug: string | null;
 }
 
 /** `timeZone` is already validated by `resolveTimeZone` (DASH-07). Never throws. */
@@ -70,17 +67,14 @@ export async function loadDiagnosis(
 ): Promise<DiagnosisResult> {
   try {
     // No username, user id or slug is in a URL: RLS picks the user's rows, and the pages are counted.
-    const [topics, problems, profiles, counts, tracked] = await Promise.all([
-      readAll<{ slug: string; name: string }>((from, to) =>
-        session.from("problem_topics").select("slug,name").order("slug").range(from, to),
-      ),
+    const [problems, settings, profiles, counts, tracked] = await Promise.all([
       readAll<ProblemRow>((from, to) =>
-        session
-          .from("problem_catalog")
-          .select("slug,difficulty,topic_slugs,neetcode_250,neetcode_slug")
-          .order("slug")
-          .range(from, to),
+        session.from("problem_catalog").select("slug,topic_slugs").order("slug").range(from, to),
       ),
+      session
+        .from("account_settings")
+        .select("diagnosis_goal")
+        .then((reply) => rowsOf<{ diagnosis_goal: number }>(reply)),
       session
         .from("leetcode_profiles")
         .select("solved_easy,solved_medium,solved_hard,solved_all,imported_at")
@@ -103,15 +97,10 @@ export async function loadDiagnosis(
     const profile = profiles[0];
     const diagnosis = diagnose({
       catalog: {
-        topics,
-        problems: problems.map((p) => ({
-          slug: p.slug,
-          difficulty: p.difficulty,
-          topicSlugs: p.topic_slugs,
-          neetcode250: p.neetcode_250,
-          neetcodeSlug: p.neetcode_slug,
-        })),
+        problems: problems.map((p) => ({ slug: p.slug, topicSlugs: p.topic_slugs })),
       },
+      // DGN-49: no row means the default goal.
+      goal: settings[0]?.diagnosis_goal ?? DIAGNOSIS.DGN_GOAL_DEFAULT,
       import: profile?.imported_at
         ? {
             solved: {

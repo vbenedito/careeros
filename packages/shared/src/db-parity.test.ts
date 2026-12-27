@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_DIFFICULTIES, CATALOG_TOPIC_NAME_MAX } from "./catalog";
 import {
   DATA,
+  DIAGNOSIS,
   ENTITLEMENTS,
   LEETCODE,
   PROBLEMS,
@@ -436,6 +437,21 @@ describe("database parity: problem catalog", () => {
     expect(occurrences(sql, /char_length\(name\) between 1 and (\d+)/g)).toEqual([
       `${CATALOG_TOPIC_NAME_MAX}`,
     ]);
+  });
+});
+
+/** DATA-13: the diagnosis goal is checked by the column and again by the RPC. */
+describe("database parity: diagnosis goal", () => {
+  const sql = readFileSync(resolve(migrationsDir, "20261227200000_diagnosis_goal.sql"), "utf8");
+  const { sql: set } = latestFunctionSql("public.set_diagnosis_goal");
+  const { DGN_GOAL_DEFAULT, DGN_GOAL_MIN, DGN_GOAL_MAX } = DIAGNOSIS;
+
+  it("DGN-49 the default and the limits equal DIAGNOSIS, in the column and in the RPC", () => {
+    expect(occurrences(sql, /diagnosis_goal smallint not null default (\d+)/g)).toEqual([
+      `${DGN_GOAL_DEFAULT}`,
+    ]);
+    expect(sql).toContain(`check (diagnosis_goal between ${DGN_GOAL_MIN} and ${DGN_GOAL_MAX})`);
+    expect(set).toContain(`p_goal < ${DGN_GOAL_MIN} or p_goal > ${DGN_GOAL_MAX}`);
   });
 });
 

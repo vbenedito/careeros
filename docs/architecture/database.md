@@ -51,6 +51,7 @@ erDiagram
     uuid user_id PK "default auth.uid()"
     boolean track_problems "default false"
     timestamptz updated_at
+    smallint diagnosis_goal "10 to 100, default 30"
   }
   STUDY_SESSION_PROBLEMS {
     uuid session_id PK "FK with user_id, domain"
@@ -84,9 +85,9 @@ erDiagram
     text difficulty "Easy, Medium or Hard"
     text_array topic_slugs "slugs of PROBLEM_TOPICS, no FK"
     boolean paid
-    boolean neetcode_150
-    boolean neetcode_250
-    text neetcode_slug "only when it differs"
+    boolean neetcode_150 "unused, removed by the next migration"
+    boolean neetcode_250 "unused, removed by the next migration"
+    text neetcode_slug "unused, removed by the next migration"
   }
   LEETCODE_PROFILES {
     uuid user_id PK "default auth.uid()"
@@ -165,13 +166,13 @@ erDiagram
 | Domain `public.hostname` | A normalized hostname | ≤ 253 chars, the `DOMAIN_PATTERN` regex, no leading `www.` | TRK-03 |
 | `public.tracked_domains` | Study sites per user | `unique (user_id, domain)`; trigger `tracked_domains_limit` allows at most the number in the user's plan (12 on `free`; advisory lock per user; lists already over the limit are kept, deletes always allowed) | DATA-01, ENT-03, SYNC-09 |
 | `public.study_sessions` | One row per closed interval | `ended_at > started_at`; length ≤ 1830 s; immutable; `unique (id, user_id, domain)` for the slug FK | DATA-02, DATA-03, DATA-16 |
-| `public.account_settings` | One row per user; `track_problems` (off by default, no row = off) | Written only by `set_problem_tracking` | DATA-13, PRB-01 |
+| `public.account_settings` | One row per user; `track_problems` (off by default, no row = off) and `diagnosis_goal` (10–100, no row = 30) | Written only by `set_problem_tracking` and `set_diagnosis_goal` | DATA-13, PRB-01, DGN-49 |
 | `public.study_session_problems` | Problem id of an interval, deletable while the interval stays | Composite FK `(session_id, user_id, domain)` → `study_sessions (id, user_id, domain)` cascade; column check: ≤ 100 chars matching `PROBLEM_ID_PATTERN` (widened, #285); trigger `study_session_problems_rule_check` (replaces the literal domain check, same `23514`): a domain in `private.problem_domains()` needs a slug (`PROBLEM_SLUG_PATTERN`), another domain needs a rule of the same user and an id of at most `PROBLEM_ID_MAX` (64); a domain with only a removed rule is accepted so a restore can load kept history. Inserted only by ingest v2, deleted only by `set_problem_tracking` (or the account cascade) | DATA-16, PRB-05, PRB-16, PSR-24 |
 | `public.problem_rules` | A user's problem rules (PSR-22): domain, literal path prefix (1–3 segments), id kind (`slug` or `id`), label, `confirmed_at`. A removed rule is a tombstone: `removed_at` set, `prefix` and `label` null. No FK from `domain` to `tracked_domains` | Checks on kind, segment pattern and length, prefix count, label length; an active row has prefix and label, a tombstone neither; partial unique index on `(user_id, domain, prefix)` where `removed_at is null`; trigger `problem_rules_limit` (cap from `plans`, error hint `PSR-15`). Written only by `add_problem_rule`, `remove_problem_rule` and `delete_problem_history` | PSR-01, PSR-09, PSR-15, PSR-22, DATA-18 |
 | `public.plans` | One row per plan, one column per limit; v1 has `free` with `max_tracked_domains = 12` and `max_problem_rules = 5` (#285). Changed only by a migration (`update public.plans set ... where id = 'free'`) | `id` primary key, `max_tracked_domains > 0`, `max_problem_rules > 0` (not null) | ENT-01 |
 | `public.admins` | Users who may open `/admin`. A row means admin; rows are added **by hand in the Supabase SQL editor** by the project owner (no client role can write; no seed, no user id in the repository) | `user_id` primary key → `auth.users` on delete cascade | ADM-01, ADM-02 |
 | `public.problem_topics` | LeetCode topic tags: slug and display name | `slug` primary key (`PROBLEM_SLUG_PATTERN`, ≤ 100); name 1–60 chars. Changed only by a migration | DGN-15, DATA-19 |
-| `public.problem_catalog` | One row per LeetCode problem: frontend id, slug, difficulty, topics, paid flag, NeetCode 150/250 membership, NeetCode slug when it differs. No problem text. **Empty until the data migration** of [`scripts/catalog`](../../scripts/catalog/README.md) (waits for V6) | `slug` primary key; difficulty list; every topic matches the slug pattern (no FK from an array: the build script and pgTAP check that it exists); `neetcode_slug` unique and different from `slug`. Changed only by a migration | DGN-15..19, DATA-19 |
+| `public.problem_catalog` | One row per LeetCode problem: frontend id, slug, difficulty, topics, paid flag. `neetcode_150`, `neetcode_250` and `neetcode_slug` are unused and are removed by the next migration. No problem text. **Empty until the data migration** of [`scripts/catalog`](../../scripts/catalog/README.md) (#319) | `slug` primary key; difficulty list; every topic matches the slug pattern (no FK from an array: the build script and pgTAP check that it exists). Changed only by a migration | DGN-15..19, DATA-19 |
 | `public.leetcode_profiles` | Public LeetCode username (not verified) and the counts of the last import | Username pattern and length (`LEETCODE`); counts ≥ 0, set together with `imported_at` or all null | DATA-20, DGN-01..03, DGN-10 |
 | `public.leetcode_topic_counts` | Solved count and latest known accepted date per topic; no problem slug or title | Topic slug pattern; `solved` ≥ 0; replaced as a whole by each import | DATA-21, DGN-10 |
 | `public.diagnosis_summaries` | Latest weekly AI paragraph and the last failed try | Paragraph 1–600 characters; `paragraph`, `model` and `created_at` together or all null; all null only with `last_failed_at`. Written only by `finish_` and `fail_weekly_summary` | DATA-22, DGN-29, DGN-30 |
@@ -204,7 +205,7 @@ Deny by default: the first migration revokes every client privilege and forces R
 | `private.*` | nothing | RLS forced on every table |
 | `anon` | nothing on any table or function | — |
 
-There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementation) are the only write path for `study_sessions` and `study_session_problems`; `set_problem_tracking` is the only write path for `account_settings` and, with `remove_problem_rule` (delete history) and `delete_problem_history`, one of the paths that delete ids; `add_problem_rule` and `remove_problem_rule` are the only write path for `problem_rules` (DATA-05, DATA-06, DATA-06b, DATA-13, DATA-16, DATA-17, DATA-18).
+There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementation) are the only write path for `study_sessions` and `study_session_problems`; `set_problem_tracking` and `set_diagnosis_goal` are the only write paths for `account_settings`; `set_problem_tracking` is, with `remove_problem_rule` (delete history) and `delete_problem_history`, one of the paths that delete ids; `add_problem_rule` and `remove_problem_rule` are the only write path for `problem_rules` (DATA-05, DATA-06, DATA-06b, DATA-13, DATA-16, DATA-17, DATA-18).
 
 ## Functions (RPC)
 
@@ -221,6 +222,7 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `private.check_problem_row()` | `definer` (trigger) | none | `before insert` on `study_session_problems`: built-in domain → slug; another domain → a rule of the row's user and an id of at most 64 characters; else `23514` (same SQLSTATE as the old domain CHECK) | PSR-24, DATA-16 |
 | `private.enforce_problem_rule_limit()` | `definer` (trigger) | none | `before insert` on `problem_rules`: reads `max_problem_rules` of `plan_of(new.user_id)`; refuses at or above it with `P0001`, hint `PSR-15`, detail `{"code":"LIMIT_REACHED","limit":5,"plan":"free","kind":"problem_rules"}`; a missing plan row refuses (fail closed) | PSR-15, ENT-03, ENT-05 |
 | `set_problem_tracking(p_enabled, p_delete_history)` | `definer`, `search_path = ''` | `authenticated` | Same per-user lock as ingest; upserts the caller's setting; with `(false, true)` deletes every slug row of the caller; `(true, true)` and nulls refused (`INVALID_ARGUMENT`, `22023`); never touches `study_sessions` | DATA-17, PRB-16 |
+| `set_diagnosis_goal(p_goal)` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock (`private.lock_caller`): upserts the caller's goal; null or outside 10–100 is `INVALID_GOAL` (`22023`, never with the value); does not change `track_problems` | DATA-13, DGN-49 |
 | `get_daily_totals(p_from, p_to, p_tz)` | `invoker` (RLS applies) | `authenticated` | One zero-filled row per local day; range ≤ 92 days; checks the time zone (`INVALID_RANGE`, `INVALID_TIME_ZONE`) | DATA-10 |
 | `get_domain_totals(p_from, p_to, p_tz)` | `invoker` | `authenticated` | Seconds per domain, largest first | DATA-11 |
 | `private.problem_domains() → text[]` | invoker, `immutable`, `search_path = ''` | none | The one SQL list of sites that can carry a problem slug (`PROBLEM_DOMAINS`); read by `private.parse_session_element`; also read by `private.check_problem_row` and `add_problem_rule` (the literal CHECK was dropped in #285). Changing it is a new migration | PRB-18, DATA-16 |
@@ -250,7 +252,7 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 
 Supabase loads the `safeupdate` library for API connections (PostgREST signs in as `authenticator`). It refuses an `UPDATE` or `DELETE` without `WHERE` with SQLSTATE `21000`, inside `SECURITY DEFINER` functions too. **Every `UPDATE` and `DELETE` in a function needs a `WHERE`**, also on a table with one row (`where id` on `private.leetcode_import_state`, #387). `on conflict do update` is not affected.
 
-pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import and weekly summary functions signed in as `authenticator`.
+pgTAP connects as `postgres`, without the library and without the right to load it, so it cannot see this. Two checks do: `db-parity.test.ts` reads the latest definition of every function in the migrations, and `apps/web/tests/integration/safe-update.int.test.ts` runs the import and weekly summary functions and `set_diagnosis_goal` signed in as `authenticator`.
 
 ### LeetCode import (DATA-20)
 
@@ -355,6 +357,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261226200000_import_state_where.sql` | `begin_leetcode_import`, `private.end_leetcode_claim` and `fail_leetcode_import` again, with `where id` on the updates of the import state (#387) |
 | `20261226210000_catalog_topics.sql` | `get_catalog_topics` (#387, for #322, DATA-19) |
 | `20261227100000_weekly_summary.sql` | `private.weekly_summary_claims` and `begin_`, `check_`, `finish_`, `fail_` and `release_weekly_summary` (#324, DATA-22) |
+| `20261227200000_diagnosis_goal.sql` | Marks the NeetCode columns of `problem_catalog` as unused (table comment); adds `account_settings.diagnosis_goal` and `set_diagnosis_goal` (#391, DATA-13, DATA-19) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 
@@ -383,6 +386,7 @@ How they reach production: [release process](../process/release.md#database-migr
 | `160_diagnosis` | Exact columns, checks, grants per role, isolation, anonymous refusal; username save, change and Remove; every `begin` outcome, rolling attempts, cooldown, lease, stale claim, username changed during an import, claim of another user, pause; no action of one user changes a row of another; topic replace and strict input; notice and switch; usage sums; last days and time zones; account deletion during an import (DATA-20..25, DGN-01..11, DGN-31, DGN-36, DGN-41, DGN-42) |
 | `170_catalog_topics` | `get_catalog_topics`: definition and grants, known and unknown slugs, the limit of 20, errors that never repeat a slug, anonymous refusal (DATA-19, DGN-10, DGN-43) |
 | `180_weekly_summary` | Columns, grants and refusals; every `begin` outcome and its time; `check` for a running, ended, replaced and foreign claim; lease, replaced and repeated ends, claim of another user; the switch, Remove and a username change do not restart the waits; notice, username or import changed during a try; account deletion during a try (DATA-22, DGN-29..36, DATA-12) |
+| `190_diagnosis_goal` | The goal column, its default and check; `set_diagnosis_goal` grants, refusals and range; tracking and goal do not change each other; isolation; account deletion (DATA-13, DGN-49) |
 
 ## Backups
 
