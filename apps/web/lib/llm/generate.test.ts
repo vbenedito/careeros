@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { WEEKLY_SUMMARY } from "@careeros/shared";
 import { answer, fakeProvider, INPUT, MemoryStore } from "./fixtures";
-import { buildUserMessage, generate } from "./generate";
+import { buildUserMessage, type GenerateDeps, generate } from "./generate";
 import { LLM_PRICES_USD_PER_MTOK, LLM_TASKS } from "./tasks";
 import type { LlmCallRecord, LlmProvider, LlmRequest } from "./types";
 
@@ -18,11 +18,12 @@ let store: MemoryStore;
 let errors: ReturnType<typeof vi.spyOn>;
 const complete = vi.fn<LlmProvider["complete"]>();
 
-const run = (input: unknown = INPUT) =>
+const run = (input: unknown = INPUT, deps: Pick<GenerateDeps, "beforeCall"> = {}) =>
   generate("weekly_summary", input as typeof INPUT, {
     userId: USER,
     store,
     createProvider: fakeProvider(complete),
+    ...deps,
   });
 const sent = (): LlmRequest => {
   const request = complete.mock.calls[0]?.[0];
@@ -254,6 +255,41 @@ describe("generate: gates (DGN-40, DGN-41)", () => {
     expect(results.map((r) => r.ok)).toEqual([true, true]);
     // The next one sees both records and is refused.
     expect(await run()).toEqual({ ok: false, reason: "refused_by_cap" });
+  });
+});
+
+describe("generate: beforeCall (DGN-31, DGN-38)", () => {
+  it("DGN-31 DGN-38 it runs once, after every gate; true lets the call go", async () => {
+    const beforeCall = vi.fn(async () => {
+      expect(complete).not.toHaveBeenCalled();
+      return true;
+    });
+    expect(await run(INPUT, { beforeCall })).toMatchObject({ ok: true });
+    expect(beforeCall).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it("DGN-31 DGN-42 false or an error: no call and no record", async () => {
+    for (const beforeCall of [
+      async () => false,
+      async () => {
+        throw new Error("boom");
+      },
+    ]) {
+      expect(await run(INPUT, { beforeCall })).toEqual({ ok: false, reason: "stopped" });
+    }
+    expect(complete).not.toHaveBeenCalled();
+    expect(store.calls).toEqual([]);
+  });
+
+  it("DGN-40 DGN-41 it cannot open a closed gate: with AI off or the cap reached it does not run", async () => {
+    const beforeCall = vi.fn(async () => true);
+    vi.stubEnv("AI_MONTHLY_SPEND_CAP_USD", "0");
+    expect(await run(INPUT, { beforeCall })).toEqual({ ok: false, reason: "refused_by_cap" });
+    vi.stubEnv("AI_ENABLED", "");
+    expect(await run(INPUT, { beforeCall })).toEqual({ ok: false, reason: "off" });
+    expect(beforeCall).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
   });
 });
 

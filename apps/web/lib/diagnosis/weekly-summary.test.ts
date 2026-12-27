@@ -11,7 +11,7 @@ import { generate } from "@/lib/llm";
 import { answer, fakeProvider, MemoryStore } from "@/lib/llm/fixtures";
 import type { LlmProviderResult, LlmRequest } from "@/lib/llm/types";
 import { CLAIM, DAY, EMAIL, FakeDatabase, HOUR, SLUG, USER, USERNAME } from "./fixtures";
-import { weeklySummary } from "./weekly-summary";
+import { AFTER_CALL_MS, LATEST_CALL_START_MS, ROUTE_MAX_MS, weeklySummary } from "./weekly-summary";
 
 const PARAGRAPH = "Focus on Graph this week.";
 let logged: string[] = [];
@@ -48,7 +48,9 @@ async function view(timeZone = "UTC") {
     session: db.client,
     admin: () => db.client,
     timeZone,
-    write: (input) => generate("weekly_summary", input, { userId: USER, store, createProvider }),
+    startedAt: performance.now(),
+    write: (input, beforeCall) =>
+      generate("weekly_summary", input, { userId: USER, store, createProvider, beforeCall }),
   });
   // Every reply is one of the typed outcomes.
   expect(WeeklySummaryReplySchema.parse(reply)).toEqual(reply);
@@ -190,13 +192,119 @@ describe("weekly summary: what is sent and stored", () => {
 
   it("DGN-03 DGN-36 the username, import or notice changes during the call: nothing is returned", async () => {
     provide = () => {
-      db.basisHolds = false;
+      db.importAgain();
       return answer(JSON.stringify({ paragraph: PARAGRAPH }));
     };
     expect(await view()).toEqual(unavailable);
     expect(db.summary).toBeNull();
     // finish ended the claim itself.
-    expect(claimCalls()).toEqual(["begin_weekly_summary", "finish_weekly_summary"]);
+    expect(claimCalls()).toEqual([
+      "begin_weekly_summary",
+      "check_weekly_summary",
+      "finish_weekly_summary",
+    ]);
+  });
+});
+
+describe("weekly summary: the last check before the call (DGN-31, DGN-36)", () => {
+  /** Runs `change` while the catalog is read, once. */
+  const duringRead = (change: () => void) => {
+    let done = false;
+    db.before = ({ name }) => {
+      if (name !== "problem_catalog" || done) return;
+      done = true;
+      change();
+    };
+  };
+
+  it.each([
+    ["the switch is turned off", "switchOff", "notice"],
+    ["the username is removed", "removeUsername", "no_data"],
+    ["the username is changed", "changeUsername", "no_data"],
+    ["a new import is stored", "importAgain", "ready"],
+  ] as const)(
+    "DGN-31 DGN-36 AC16 %s during the reads: nothing is sent, and nothing waits",
+    async (_, change, next) => {
+      // Tracked days keep the try alive after the import data is gone.
+      const tracked = [{ domain: "leetcode.com", problem_slug: SLUG, last_day: "2026-01-01" }];
+      db.tables.get_problem_last_days = tracked;
+      duringRead(db[change]);
+      expect(await view()).toEqual(unavailable);
+      expect(calls).toHaveLength(0);
+      expect(store.calls).toEqual([]);
+      expect(claimCalls()).toEqual([
+        "begin_weekly_summary",
+        "check_weekly_summary",
+        "release_weekly_summary",
+      ]);
+      // Neither a failed try nor the 7 days: the next view starts fresh.
+      expect(db.claim).toBe("none");
+      db.tables.get_problem_last_days = [];
+      expect((await view()).status).toBe(next);
+    },
+  );
+
+  it("DGN-31 the check comes after the month's spend is read, right before the call", async () => {
+    const steps: string[] = [];
+    vi.spyOn(store, "tokensSince").mockImplementation(async () => {
+      steps.push("spend");
+      return [];
+    });
+    db.before = ({ name }) => {
+      if (name === "check_weekly_summary") steps.push("check");
+    };
+    provide = () => {
+      steps.push("call");
+      return answer(JSON.stringify({ paragraph: PARAGRAPH }));
+    };
+    await view();
+    expect(steps).toEqual(["spend", "check", "call"]);
+  });
+
+  it.each([
+    ["an error", { code: "57014", status: 500 }],
+    ["a broken connection", "network"],
+    ["no answer (null)", null],
+  ] as const)(
+    "DGN-31 DGN-35 a check with %s: no call, and it is a failed try",
+    async (_, failure) => {
+      if (failure) db.failures.check_weekly_summary = [failure];
+      else db.nullCheck = true;
+      expect(await view()).toEqual(unavailable);
+      expect(calls).toHaveLength(0);
+      expect(store.calls).toEqual([]);
+      expect(db.claim).toBe("failed");
+    },
+  );
+
+  it("DGN-30 DGN-35 after slow reads the call is not started: no call, a failed try", async () => {
+    let late = 0;
+    const real = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + late);
+    duringRead(() => {
+      late = LATEST_CALL_START_MS + 1;
+    });
+    expect(await view()).toEqual(unavailable);
+    expect(calls).toHaveLength(0);
+    expect(store.calls).toEqual([]);
+    expect(db.claim).toBe("failed");
+    expect(logged.map((l) => JSON.parse(l).event)).toEqual(["summary.too_late"]);
+
+    // A slow read that leaves enough time still ends in a paragraph.
+    db.claim = "none";
+    late = 0;
+    duringRead(() => {
+      late = LATEST_CALL_START_MS - 5_000;
+    });
+    expect(await view()).toEqual(ready);
+    clock.mockRestore();
+  });
+
+  it("DGN-30 the latest start leaves room for the whole call and what follows it", () => {
+    expect(
+      LATEST_CALL_START_MS + WEEKLY_SUMMARY.WEEKLY_SUMMARY_TIMEOUT_MS + AFTER_CALL_MS,
+    ).toBeLessThanOrEqual(ROUTE_MAX_MS);
+    expect(LATEST_CALL_START_MS).toBe(30_000);
   });
 });
 
@@ -271,6 +379,7 @@ describe("weekly summary: failures (DGN-35)", () => {
     expect(await view()).toEqual(unavailable);
     expect(claimCalls()).toEqual([
       "begin_weekly_summary",
+      "check_weekly_summary",
       "finish_weekly_summary",
       "finish_weekly_summary",
       "fail_weekly_summary",
@@ -296,6 +405,7 @@ describe("weekly summary: failures (DGN-35)", () => {
       "ai_notices",
       "begin_weekly_summary",
       "problem_catalog",
+      "check_weekly_summary",
       "finish_weekly_summary",
       "fail_weekly_summary",
     ]) {
@@ -307,8 +417,10 @@ describe("weekly summary: failures (DGN-35)", () => {
     }
     db.failures = {};
     db.claim = "none";
-    db.basisHolds = false;
-    provide = () => answer(JSON.stringify({ paragraph: PARAGRAPH }));
+    provide = () => {
+      db.importAgain();
+      return answer(JSON.stringify({ paragraph: PARAGRAPH }));
+    };
     await view();
     const text = logged.join("\n");
     expect(text).toContain("summary.finish_refused");

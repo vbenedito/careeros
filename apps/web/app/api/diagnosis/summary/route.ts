@@ -12,10 +12,11 @@ import { databaseLlmCallStore, generate } from "@/lib/llm";
 import { isSameOrigin } from "@/lib/security/origin";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 
-/** Seconds. Shorter than the lease of the claim (120 s, DATA-22), so a claim outlives its request. */
+/** Seconds, a literal for Next.js (`ROUTE_MAX_MS` in the flow). Shorter than the lease of the claim (120 s, DATA-22), so a claim outlives its request. */
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
   if (!isSameOrigin(request)) return fail(403, "FORBIDDEN");
   const user = await getCurrentUser();
   if (!user) return fail(401, "NOT_AUTHENTICATED");
@@ -24,8 +25,13 @@ export async function POST(request: Request) {
     await weeklySummary(user.id, {
       session: await createClient(),
       timeZone: resolveTimeZone((await cookies()).get(TZ_COOKIE)?.value),
-      write: (input) =>
-        generate("weekly_summary", input, { userId: user.id, store: databaseLlmCallStore() }),
+      startedAt,
+      write: (input, beforeCall) =>
+        generate("weekly_summary", input, {
+          userId: user.id,
+          store: databaseLlmCallStore(),
+          beforeCall,
+        }),
     }),
   );
 }

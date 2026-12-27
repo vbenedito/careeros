@@ -93,7 +93,7 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | Server client (per request) | `lib/supabase/server.ts` | Publishable key + user cookies | Server Components and route handlers; RLS applies |
 | Proxy client | `proxy.ts` | Publishable key + request cookies | Session refresh only |
 | Admin guard | `lib/admin/guard.ts` (`server-only`) | Publishable key + user cookies | `/admin` layout and page: `getClaims()`, then the user's own `admins` row (RLS); no secret key |
-| Admin client | `lib/supabase/admin.ts` (`server-only`) | `SUPABASE_SECRET_KEY` | `/api/extension/link` (`generateLink`), `/api/account/delete` (`deleteUser`), `lib/llm/store.ts` (`ai_calls`), `lib/leetcode/import.ts` (`begin_`, `finish_` and `fail_leetcode_import`), `lib/diagnosis/weekly-summary.ts` (`begin_`, `finish_`, `fail_` and `release_weekly_summary`) |
+| Admin client | `lib/supabase/admin.ts` (`server-only`) | `SUPABASE_SECRET_KEY` | `/api/extension/link` (`generateLink`), `/api/account/delete` (`deleteUser`), `lib/llm/store.ts` (`ai_calls`), `lib/leetcode/import.ts` (`begin_`, `finish_` and `fail_leetcode_import`), `lib/diagnosis/weekly-summary.ts` (`begin_`, `check_`, `finish_`, `fail_` and `release_weekly_summary`) |
 
 | Call | From | Database object |
 |---|---|---|
@@ -104,7 +104,7 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | `tracked_domains` insert / delete | `/api/sites`, `/api/sites/[id]` | Table, RLS, 12-site trigger |
 | `save_leetcode_username`, `remove_leetcode_username` (user session), `get_catalog_topics` for the slugs of one import (user session; a `POST`, so no slug is in a URL), `begin_`, `finish_`, `fail_leetcode_import` (secret key, the session's user id) | `/api/settings/leetcode*`, `lib/leetcode/import.ts` | RPCs (DATA-19..21) |
 | `problem_topics`, `problem_catalog`, `leetcode_profiles` (counts and import time, not the username), `leetcode_topic_counts` (selects), `get_problem_last_days` | `lib/diagnosis/load.ts` | Tables and invoker RPC, RLS (DATA-19..21, DATA-25) |
-| `ai_notices`, `diagnosis_summaries` selects (user session); `begin_`, `finish_`, `fail_`, `release_weekly_summary` (secret key, the session's user id) | `lib/diagnosis/weekly-summary.ts` | Tables, RLS; RPCs (DATA-22, DATA-23) |
+| `ai_notices`, `diagnosis_summaries` selects (user session); `begin_`, `check_`, `finish_`, `fail_`, `release_weekly_summary` (secret key, the session's user id) | `lib/diagnosis/weekly-summary.ts` | Tables, RLS; RPCs (DATA-22, DATA-23) |
 | `accept_ai_notice` | `/api/ai/notice` | RPC, `security definer` (DATA-23) |
 | `consume_extension_link_quota` | `/api/extension/link` | RPC, `security definer` |
 | `admins` select (own row) | `lib/admin/guard.ts` | Table, RLS (ADM-01, ADM-02) |
@@ -121,7 +121,7 @@ Browser-side code talks to the extension through `lib/extension/messenger.ts` (2
 
 | File | Role |
 |---|---|
-| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, `ANTHROPIC_API_KEY`), input check, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage and the model, or a reason; never throws |
+| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, `ANTHROPIC_API_KEY`), input check, the caller's optional `beforeCall`, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage and the model, or a reason; never throws |
 | `tasks.ts`, `prompts/` | Per task: model id, fixed system prompt, input and output schemas (`packages/shared`), max output tokens, timeout; and the price of each model |
 | `spend.ts` | Cost of the current month (UTC) from the recorded tokens; unknown cost = no call |
 | `anthropic.ts` | The provider adapter: plain `fetch` to the Messages API, no tools, redirects refused, error bodies dropped |
@@ -161,7 +161,7 @@ Logs hold a code and an HTTP status only: never the username, a number, a reply 
 | `load.ts` | `loadDiagnosis(session, timeZone)`: reads the catalog, the import and the tracked days with the user's session and runs `diagnose` (`packages/shared`). The API returns at most 1,000 rows, so lists are read in pages with a fixed order until a short page (at most 20 pages). One failed read fails the whole diagnosis. Same failure reasons as `loadDashboard` |
 | `weekly-summary.ts` | `weeklySummary(userId, …)`: the steps below. The provider call is passed in by the route. Never throws |
 
-Steps of `POST /api/diagnosis/summary`: a stored paragraph younger than 7 days, with the notice accepted, is returned (also while AI is off); with `AI_ENABLED` off the answer is `unavailable` and nothing is written; `begin_weekly_summary` takes the user's [claim](database.md#weekly-summary-data-22); the numbers are read; `generate`; `finish_weekly_summary`, tried twice because the call is paid. A failure after `begin` calls `fail_weekly_summary`, also at most twice. Only a stored paragraph is returned.
+Steps of `POST /api/diagnosis/summary`: a stored paragraph younger than 7 days, with the notice accepted, is returned (also while AI is off); with `AI_ENABLED` off the answer is `unavailable` and nothing is written; `begin_weekly_summary` takes the user's [claim](database.md#weekly-summary-data-22); the numbers are read; `generate`, which runs `beforeCall` right before the provider call; `finish_weekly_summary`, tried twice because the call is paid. `beforeCall` asks `check_weekly_summary` whether the notice, the username and the import are unchanged (if not: `release_weekly_summary`, no call, no wait), then checks that at most 30 s have passed since the request arrived, so that the 20 s call and what follows it fit in the 60 s of the route (if not: a failed try with no call). A failure after `begin` calls `fail_weekly_summary`, also at most twice. Only a stored paragraph is returned.
 
 | `status` | When |
 |---|---|
@@ -170,7 +170,7 @@ Steps of `POST /api/diagnosis/summary`: a stored paragraph younger than 7 days, 
 | `not_due` | One was written less than 7 days ago and is not stored any more; `nextAt` says when the next one is due |
 | `no_data` | No topic has a status or a date; no call was made |
 | `busy` | Another view is writing it |
-| `unavailable` | AI off, cap reached, any failure, the 60 minutes after one, or the username, import or notice changed during the call |
+| `unavailable` | AI off, cap reached, any failure, the 60 minutes after one, too little time left for the call, or the username, import or notice changed during the try |
 
 ## Error handling and logging
 

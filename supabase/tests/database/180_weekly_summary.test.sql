@@ -1,10 +1,10 @@
--- Write path of the weekly paragraph (#324): begin, finish, fail and release (DGN-29, DGN-30,
+-- Write path of the weekly paragraph (#324): begin, check, finish, fail and release (DGN-29, DGN-30,
 -- DATA-22). now() does not move inside a test, and the functions read clock_timestamp(): time passes
 -- by moving the stored times back, and stored times are compared with a margin.
 -- Two parallel sessions are tested through the API: apps/web/tests/integration/weekly-summary.int.test.ts.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(91);
+select plan(107);
 
 select tests.create_user('ana');
 select tests.create_user('ben');
@@ -45,6 +45,10 @@ create function pg_temp.finish_for(name text, paragraph text default 'Focus on g
 returns boolean
 language sql
 as $$ select public.finish_weekly_summary(tests.user_id(name), (select id from claim), paragraph, 'model-1') $$;
+create function pg_temp.check_for(name text)
+returns boolean
+language sql
+as $$ select public.check_weekly_summary(tests.user_id(name), (select id from claim)) $$;
 create function pg_temp.fail_for(name text)
 returns boolean
 language sql
@@ -113,18 +117,19 @@ select is(
       and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
       and has_function_privilege(r.name, p.oid, 'execute')
     order by 1),
-  array['begin_weekly_summary:service_role', 'fail_weekly_summary:service_role',
+  array['begin_weekly_summary:service_role', 'check_weekly_summary:service_role', 'fail_weekly_summary:service_role',
         'finish_weekly_summary:service_role', 'release_weekly_summary:service_role'],
-  'DATA-22 SEC-07 only service_role can call the four functions, and nobody the helpers');
+  'DATA-22 SEC-07 only service_role can call the five functions, and nobody the helpers');
 select ok(
-  (select bool_and(prosecdef) and count(*) = 4 from pg_proc
+  (select bool_and(prosecdef) and count(*) = 5 from pg_proc
    where pronamespace = 'public'::regnamespace
-     and proname in ('begin_weekly_summary', 'finish_weekly_summary', 'fail_weekly_summary', 'release_weekly_summary')),
-  'DATA-22 the four functions are SECURITY DEFINER');
+     and proname in ('begin_weekly_summary', 'check_weekly_summary', 'finish_weekly_summary', 'fail_weekly_summary', 'release_weekly_summary')),
+  'DATA-22 the five functions are SECURITY DEFINER');
 select tests.authenticate_as(tests.user_id('ana'));
 select throws_ok(q, '42501', null, 'DGN-30 SEC-07 a signed-in user is refused: ' || q)
 from unnest(array[
   $$ select * from public.begin_weekly_summary(tests.user_id('ana')) $$,
+  $$ select public.check_weekly_summary(tests.user_id('ana'), gen_random_uuid()) $$,
   $$ select public.finish_weekly_summary(tests.user_id('ana'), gen_random_uuid(), 'x', 'm') $$,
   $$ select public.fail_weekly_summary(tests.user_id('ana'), gen_random_uuid()) $$,
   $$ select public.release_weekly_summary(tests.user_id('ana'), gen_random_uuid()) $$]) as q;
@@ -136,6 +141,8 @@ reset role;
 -- =============================================================================================
 select throws_ok($$ select * from public.begin_weekly_summary(null) $$, '22023', 'INVALID_ARGUMENT',
   'DGN-30 begin needs a user');
+select throws_ok($$ select public.check_weekly_summary(tests.user_id('ana'), null) $$,
+  '22023', 'INVALID_ARGUMENT', 'DGN-31 check needs a claim');
 select throws_ok($$ select public.finish_weekly_summary(tests.user_id('ana'), null, 'x', 'm') $$,
   '22023', 'INVALID_ARGUMENT', 'DGN-30 finish needs a claim');
 select throws_ok($$ select public.fail_weekly_summary(null, gen_random_uuid()) $$,
@@ -165,6 +172,9 @@ select is(pg_temp.begin_for('ana'), 'ok', 'DGN-30 begin gives a claim');
 select is(pg_temp.begin_for('ana'), 'busy', 'DGN-30 AC9 a second view is told busy while the first one runs');
 select is(pg_temp.wait_min('ana'), 2, 'DGN-30 busy ends with the lease of 120 seconds');
 select is(pg_temp.begin_for('ben'), 'ok', 'DGN-30 the claim of one user does not block another');
+select is(pg_temp.check_for('ben'), true, 'DGN-31 check answers true for a running claim with unchanged data');
+select is(pg_temp.check_for('ana'), false, 'DGN-31 SEC-07 check refuses the claim of another user');
+select is(pg_temp.begin_for('ben'), 'busy', 'DGN-31 check does not end the claim');
 select is(pg_temp.finish_for('ana'), false, 'DGN-30 SEC-07 the claim of another user is refused');
 select is(public.release_weekly_summary(tests.user_id('ana'), (select id from claim)), false,
   'DGN-30 SEC-07 release refuses the claim of another user');
@@ -181,6 +191,7 @@ select is(pg_temp.summary_of('ana'), 'Focus on graphs.|model-1|f',
   'DATA-22 finish replaces the paragraph and clears the last failure');
 select ok((select created_at between now() and clock_timestamp() from public.diagnosis_summaries),
   'DGN-29 created_at is the time the paragraph was stored');
+select is(pg_temp.check_for('ana'), false, 'DGN-31 check refuses a finished claim');
 select is(pg_temp.finish_for('ana', 'Other.'), true, 'DGN-30 finish repeated after a lost reply answers true');
 select is(pg_temp.summary_of('ana'), 'Focus on graphs.|model-1|f', 'DGN-30 a repeated finish changes nothing');
 select is(pg_temp.fail_for('ana'), false, 'DGN-30 fail after a stored finish changes nothing');
@@ -198,6 +209,7 @@ select pg_temp.start_again();
 select pg_temp.take_claim('ana');
 select is(pg_temp.fail_for('ana'), true, 'DGN-35 fail ends the claim');
 select is(pg_temp.summary_of('ana'), '-|-|t', 'DATA-22 DGN-30 a failed first try is a row without a paragraph');
+select is(pg_temp.check_for('ana'), false, 'DGN-31 check refuses a failed claim');
 select is(pg_temp.fail_for('ana'), false, 'DGN-30 a repeated fail does not move the wait');
 select is(pg_temp.finish_for('ana'), false, 'DGN-30 a failed claim stores nothing');
 select is(pg_temp.begin_for('ana'), 'retry_wait', 'DGN-30 no new try right after a failure');
@@ -248,6 +260,8 @@ select pg_temp.take_claim('ana');
 update private.weekly_summary_claims set started_at = now() - interval '60 minutes';
 create temp table old_claim on commit drop as select id from claim;
 select is(pg_temp.begin_for('ana'), 'ok', 'DGN-30 60 minutes after its start a new try replaces it');
+select is(public.check_weekly_summary(tests.user_id('ana'), (select id from old_claim)), false,
+  'DGN-31 check refuses the replaced claim');
 select is(public.finish_weekly_summary(tests.user_id('ana'), (select id from old_claim), 'Late.', 'm'), false,
   'DGN-30 a late finish of the replaced claim is refused');
 select is(public.fail_weekly_summary(tests.user_id('ana'), (select id from old_claim)), false,
@@ -294,13 +308,14 @@ select pg_temp.call_of('ana', 'ok', interval '7 days');
 select is(pg_temp.begin_for('ana'), 'ok', 'DGN-30 an ok call of 7 days ago no longer counts');
 
 -- =============================================================================================
--- The user's data changes while the provider writes: nothing is stored
+-- The user's data changes during a try: check answers false, and finish stores nothing
 -- =============================================================================================
 create function pg_temp.changed_during(query text, own boolean)
 returns text
 language plpgsql
 as $$
 declare
+  v_check boolean;
   v_finish boolean;
   v_repeat boolean;
 begin
@@ -311,22 +326,24 @@ begin
   else
     execute query;
   end if;
+  v_check := pg_temp.check_for('ana');
   v_finish := pg_temp.finish_for('ana');
   v_repeat := pg_temp.finish_for('ana');
-  return concat_ws(' ', v_finish, v_repeat, coalesce(pg_temp.summary_of('ana'), 'no row'));
+  return concat_ws(' ', v_check, v_finish, v_repeat, coalesce(pg_temp.summary_of('ana'), 'no row'));
 end;
 $$;
 insert into resets values ('the switch off', 'off', 'select public.turn_off_weekly_summary()');
-select is(pg_temp.changed_during(query, true), 'f f no row',
-  'DGN-03 DGN-36 AC16 ' || what || ' during the call: finish stores nothing') from resets;
-select is(pg_temp.changed_during($$ update public.leetcode_profiles set imported_at = now() $$, false), 'f f no row',
-  'DGN-30 a new import during the call: finish stores nothing');
+select is(pg_temp.changed_during(query, true), 'f f f no row',
+  'DGN-03 DGN-31 DGN-36 AC16 ' || what || ' during a try: check says no and finish stores nothing') from resets;
+select is(pg_temp.changed_during($$ update public.leetcode_profiles set imported_at = now() $$, false), 'f f f no row',
+  'DGN-30 DGN-31 a new import during a try: check says no and finish stores nothing');
 select is(pg_temp.begin_for('ana'), 'not_due', 'DGN-30 the refused paragraph was paid: the 7 days run');
 -- No username at begin; one is saved, imported and removed during the call.
 select pg_temp.start_again();
 delete from public.leetcode_profiles where true;
 select pg_temp.take_claim('ana');
 update private.leetcode_import_cooldowns set last_import_at = now() where user_id = tests.user_id('ana');
+select is(pg_temp.check_for('ana'), false, 'DGN-31 a username imported and removed during a try: check says no');
 select is(pg_temp.finish_for('ana'), false,
   'DGN-03 a username imported and removed during the call: finish stores nothing');
 select pg_temp.start_again();
@@ -334,6 +351,31 @@ delete from public.leetcode_profiles where true;
 delete from private.leetcode_import_cooldowns where true;
 select pg_temp.take_claim('ana');
 select is(pg_temp.finish_for('ana'), true, 'DGN-13 with no username, and none saved meanwhile, the paragraph is stored');
+
+-- A username never imported, removed and saved again: only created_at differs (three days ago at
+-- begin, now() after the save).
+select pg_temp.start_again();
+update public.leetcode_profiles set solved_easy = null, solved_medium = null, solved_hard = null,
+  solved_all = null, imported_at = null where true;
+delete from private.leetcode_import_cooldowns where true;
+select pg_temp.take_claim('ana');
+select pg_temp.as_user('ana', 'select public.remove_leetcode_username()');
+select pg_temp.as_user('ana', $$ select public.save_leetcode_username('ana') $$);
+select ok((select p.created_at > c.profile_created_at and p.imported_at is null
+           from public.leetcode_profiles p join private.weekly_summary_claims c using (user_id)
+           where user_id = tests.user_id('ana')), 'DGN-03 the saved row differs from the old one by created_at only');
+select is(pg_temp.check_for('ana'), false, 'DGN-03 DGN-31 a username removed and saved again: check says no');
+select is(pg_temp.finish_for('ana'), false, 'DGN-03 a username removed and saved again: finish stores nothing');
+
+-- What the server does when check says no: release, so nothing waits.
+select pg_temp.start_again();
+select pg_temp.take_claim('ana');
+select pg_temp.as_user('ana', 'select public.turn_off_weekly_summary()');
+select is(public.release_weekly_summary(tests.user_id('ana'), (select id from claim)), true,
+  'DGN-36 release ends a claim after the switch is off');
+select is(pg_temp.begin_for('ana'), 'notice', 'DGN-31 the next view sees the notice');
+select pg_temp.as_user('ana', $$ select public.accept_ai_notice('weekly_summary') $$);
+select is(pg_temp.begin_for('ana'), 'ok', 'DGN-30 DGN-31 no call was made: neither the 7 days nor the 60 minutes run');
 
 -- A lost reply, then the user withdraws: the repeated finish must not hand the paragraph out.
 select pg_temp.as_user('ana', 'select public.turn_off_weekly_summary()');
@@ -355,6 +397,7 @@ select is(pg_temp.begin_for('ana'), 'retry_wait', 'DGN-30 DGN-36 the failed try 
 select pg_temp.start_again();
 select pg_temp.take_claim('ana');
 delete from auth.users where id = tests.user_id('ana');
+select is(pg_temp.check_for('ana'), false, 'DATA-12 DGN-31 check for a deleted account says no');
 select is(pg_temp.finish_for('ana'), false, 'DATA-12 finish for a deleted account stores nothing');
 select is(pg_temp.fail_for('ana'), false, 'DATA-12 fail for a deleted account stores nothing');
 select is((select count(*)::int from private.weekly_summary_claims where user_id = tests.user_id('ana')), 0,

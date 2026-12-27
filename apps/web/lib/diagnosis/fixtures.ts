@@ -44,8 +44,10 @@ export class FakeDatabase {
   summary: { paragraph: string | null; model: string | null; created_at: string | null } | null =
     null;
   claim: "none" | "live" | "failed" | "finished" = "none";
-  /** False: the notice, the username or the import changed since begin. */
-  basisHolds = true;
+  /** The check answers null instead of a boolean. */
+  nullCheck = false;
+  /** The notice and the username row at begin. */
+  #basis = "";
 
   tables: Record<string, Row[]> = {
     problem_topics: [
@@ -68,6 +70,7 @@ export class FakeDatabase {
         solved_hard: 2,
         solved_all: 9,
         imported_at: ago(HOUR),
+        created_at: ago(DAY),
       },
     ],
     leetcode_topic_counts: [
@@ -80,6 +83,35 @@ export class FakeDatabase {
   store(paragraph: string, ageMs = 0) {
     this.summary = { paragraph, model: "model-0", created_at: ago(ageMs) };
   }
+
+  /** What the user can do during a try. */
+  switchOff = () => {
+    this.notice = false;
+    this.summary = null;
+  };
+  removeUsername = () => {
+    this.tables.leetcode_profiles = [];
+    this.tables.leetcode_topic_counts = [];
+    this.summary = null;
+  };
+  changeUsername = () => {
+    this.removeUsername();
+    this.tables.leetcode_profiles = [
+      { username: "zz_other", imported_at: null, created_at: ago(0) },
+    ];
+  };
+  importAgain = () => {
+    this.tables.leetcode_profiles = (this.tables.leetcode_profiles ?? []).map((row) => ({
+      ...row,
+      imported_at: ago(0),
+    }));
+  };
+  #currentBasis = () =>
+    JSON.stringify([
+      this.notice,
+      this.tables.leetcode_profiles?.map((p) => [p.created_at, p.imported_at]),
+    ]);
+  #holds = () => this.notice && this.#basis === this.#currentBasis();
 
   names = () => this.requests.map((r) => r.name);
   count = (name: string) => this.names().filter((n) => n === name).length;
@@ -94,6 +126,7 @@ export class FakeDatabase {
       return { outcome: "not_due", claim_id: null, next_at: ago(-7 * DAY) };
     }
     this.claim = "live";
+    this.#basis = this.#currentBasis();
     return { outcome: "ok", claim_id: CLAIM, next_at: null };
   }
 
@@ -101,7 +134,7 @@ export class FakeDatabase {
     if (this.claim === "finished") return this.summary !== null;
     if (this.claim !== "live") return false;
     this.claim = "finished";
-    if (!this.basisHolds) return false;
+    if (!this.#holds()) return false;
     this.store(String(body.p_paragraph));
     return true;
   }
@@ -114,6 +147,8 @@ export class FakeDatabase {
 
   #answer(name: string, body: Row): unknown {
     if (name === "begin_weekly_summary") return [this.#begin()];
+    if (name === "check_weekly_summary" && this.nullCheck) return null;
+    if (name === "check_weekly_summary") return this.claim === "live" && this.#holds();
     if (name === "finish_weekly_summary") return this.#finish(body);
     if (name === "fail_weekly_summary") return this.#end("failed");
     if (name === "release_weekly_summary") return this.#end("none");

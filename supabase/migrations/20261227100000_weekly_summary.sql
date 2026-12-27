@@ -1,7 +1,7 @@
 -- Write path of the weekly AI paragraph (#324): DGN-29, DGN-30, DATA-22. A claim with a lease, like
 -- the LeetCode import of 20261226100000_diagnosis.sql, but one per user: the server calls `begin`,
--- reads the user's numbers, asks the provider, then calls `finish`, `fail` or `release`. No lock is
--- held during the provider call. Additive: nothing that exists today calls these functions.
+-- reads the user's numbers, calls `check` right before it asks the provider, then `finish`, `fail`
+-- or `release`. No lock is held during the provider call. Additive: nothing that exists today calls these functions.
 --
 -- Lock order: private.lock_account (steps 1 and 2 of 20261226100000), then the user's own rows.
 --
@@ -170,6 +170,32 @@ begin
 end;
 $$;
 
+-- The last step before the provider call: true only while the claim is the user's current one, has not
+-- ended, and the notice, the username and the import are still those of begin (DGN-31, DGN-36). Writes
+-- nothing. The lock ends with this call, so a change in the few milliseconds between the answer and
+-- the request to the provider cannot stop that request; `finish` then stores nothing.
+create function public.check_weekly_summary(p_user_id uuid, p_claim_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_claim private.weekly_summary_claims;
+begin
+  if p_user_id is null or p_claim_id is null then
+    raise exception 'INVALID_ARGUMENT' using errcode = '22023', detail = 'user and claim are required';
+  end if;
+  if not private.lock_account(p_user_id) then
+    return false;
+  end if;
+  select * into v_claim from private.weekly_summary_claims c
+  where c.user_id = p_user_id and c.claim_id = p_claim_id
+    and c.failed_at is null and c.finished_at is null;
+  return found and private.weekly_summary_claim_holds(v_claim);
+end;
+$$;
+
 -- Stores a paragraph and ends the claim, in one transaction. Returns false and stores nothing when
 -- the claim is not the user's current one or already failed, or when the notice, the username or the
 -- import changed since begin (or the account was deleted). Safe to repeat: a second call returns
@@ -269,8 +295,8 @@ begin
 end;
 $$;
 
--- Ends a claim that made no provider call because there was nothing to summarize: not a failure, so
--- no wait. False when the claim is not the user's current one or already ended.
+-- Ends a claim that made no provider call, because there was nothing to summarize or because `check`
+-- answered false: not a failure, so no wait. False when the claim is not the user's current one or already ended.
 create function public.release_weekly_summary(p_user_id uuid, p_claim_id uuid)
 returns boolean
 language plpgsql
@@ -299,11 +325,13 @@ revoke all on function private.weekly_summary_basis(uuid)
 revoke all on function private.weekly_summary_claim_holds(private.weekly_summary_claims)
   from public, anon, authenticated, service_role;
 revoke all on function public.begin_weekly_summary(uuid) from public, anon, authenticated;
+revoke all on function public.check_weekly_summary(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.finish_weekly_summary(uuid, uuid, text, text)
   from public, anon, authenticated;
 revoke all on function public.fail_weekly_summary(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.release_weekly_summary(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.begin_weekly_summary(uuid) to service_role;
+grant execute on function public.check_weekly_summary(uuid, uuid) to service_role;
 grant execute on function public.finish_weekly_summary(uuid, uuid, text, text) to service_role;
 grant execute on function public.fail_weekly_summary(uuid, uuid) to service_role;
 grant execute on function public.release_weekly_summary(uuid, uuid) to service_role;

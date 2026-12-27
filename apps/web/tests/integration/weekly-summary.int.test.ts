@@ -72,6 +72,17 @@ describe("weekly summary functions through the API (integration)", () => {
     expect(Date.parse(next.next_at ?? "") - Date.now()).toBeGreaterThan(6.9 * 24 * 3600_000);
   });
 
+  it("DGN-31 DGN-36 check says yes, then no once the notice is gone; release leaves no wait", async () => {
+    const { id } = newUser();
+    const claim = { p_user_id: id, p_claim_id: (await begin(id)).claim_id };
+    const check = async () => (await admin.rpc("check_weekly_summary", claim)).data;
+    expect(await check()).toBe(true);
+    sql(`delete from public.ai_notices where user_id = '${id}'`);
+    expect(await check()).toBe(false);
+    expect((await admin.rpc("release_weekly_summary", claim)).data).toBe(true);
+    expect((await begin(id)).outcome).toBe("notice");
+  });
+
   it("DGN-30 DATA-22 fail makes the next try wait, release does not", async () => {
     const { id } = newUser();
     const claim = async (name: string) =>
@@ -89,6 +100,7 @@ describe("weekly summary functions through the API (integration)", () => {
     for (const client of [visitor, signedIn]) {
       for (const [name, args] of [
         ["begin_weekly_summary", { p_user_id: id }],
+        ["check_weekly_summary", claim],
         ["finish_weekly_summary", { ...claim, p_paragraph: "x", p_model: "m" }],
         ["fail_weekly_summary", claim],
         ["release_weekly_summary", claim],

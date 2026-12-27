@@ -72,6 +72,7 @@ describe("database functions on an API connection (#387)", () => {
   });
 
   it.each([
+    ["check", "public.check_weekly_summary(:'u', :'claim')", "busy"],
     ["finish", "public.finish_weekly_summary(:'u', :'claim', 'Focus.', 'model-1')", "not_due"],
     ["fail", "public.fail_weekly_summary(:'u', :'claim')", "retry_wait"],
     ["release", "public.release_weekly_summary(:'u', :'claim')", "ok"],

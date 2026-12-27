@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { WeeklySummaryReplySchema } from "@careeros/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDatabase, USER } from "@/lib/diagnosis/fixtures";
+import { ROUTE_MAX_MS } from "@/lib/diagnosis/weekly-summary";
 
 const state = vi.hoisted(() => ({
   sameOrigin: true,
@@ -73,7 +74,11 @@ describe("POST /api/diagnosis/summary", () => {
       paragraph: "Focus.",
     });
     expect(state.calls).toEqual([
-      ["weekly_summary", expect.any(Object), { userId: USER, store: "store" }],
+      [
+        "weekly_summary",
+        expect.any(Object),
+        { userId: USER, store: "store", beforeCall: expect.any(Function) },
+      ],
     ]);
     const begin = db.requests.find((r) => r.name === "begin_weekly_summary");
     expect(begin?.body).toEqual({ p_user_id: USER });
@@ -108,5 +113,7 @@ describe("POST /api/diagnosis/summary", () => {
     );
     const lease = /started_at \+ interval '(\d+) seconds'/.exec(readFileSync(migration, "utf8"));
     expect(Number(lease?.[1])).toBeGreaterThan(maxDuration);
+    // The flow plans its last start with the same limit.
+    expect(ROUTE_MAX_MS).toBe(maxDuration * 1000);
   });
 });

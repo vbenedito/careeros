@@ -18,16 +18,30 @@ import { logServerError } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadDiagnosis } from "./load";
 
+/** The route's `maxDuration`: the platform stops the request then, whatever it is doing. */
+export const ROUTE_MAX_MS = 60_000;
+/** Kept free after the provider call: its metadata row, `finish` twice and the last read. */
+export const AFTER_CALL_MS = 10_000;
+/** From here on a call could be paid and then lost, so it is not started. */
+export const LATEST_CALL_START_MS =
+  ROUTE_MAX_MS - WEEKLY_SUMMARY.WEEKLY_SUMMARY_TIMEOUT_MS - AFTER_CALL_MS;
+
 export interface WeeklySummaryDeps {
   /** The user's session: every read of user data, under RLS. */
   session: SupabaseClient;
   /** DASH-07: from the `tz` cookie, already validated. */
   timeZone: string;
-  /** The one provider call. The route passes `generate`: only a route may import the LLM stack (DGN-37). */
+  /** `performance.now()` when the request arrived. */
+  startedAt: number;
+  /**
+   * The one provider call. The route passes `generate`: only a route may import the LLM stack
+   * (DGN-37). `beforeCall` must run right before the provider is called and stop it unless true.
+   */
   write: (
     input: WeeklySummaryInput,
+    beforeCall: () => Promise<boolean>,
   ) => Promise<{ ok: true; output: { paragraph: string }; model: string } | { ok: false }>;
-  /** Service role, for the four claim functions only. */
+  /** Service role, for the five claim functions only. */
   admin?: () => SupabaseClient;
 }
 
@@ -82,11 +96,11 @@ const hasData = ({ topics }: Diagnosis) =>
 async function runClaim(
   admin: SupabaseClient,
   claim: Claim,
-  { session, timeZone, write }: WeeklySummaryDeps,
+  { session, timeZone, startedAt, write }: WeeklySummaryDeps,
 ): Promise<{ reply: WeeklySummaryReply; ended: boolean }> {
   const failed = { reply: UNAVAILABLE, ended: false };
 
-  // Read after `begin`: `finish` refuses when the import or the username changes from here on.
+  // Read after `begin`: `check` and `finish` refuse when the import or the username changes from here on.
   let loaded = await loadDiagnosis(session, timeZone);
   if (!loaded.ok && loaded.reason === "invalid-time-zone" && timeZone !== FALLBACK_TZ) {
     loaded = await loadDiagnosis(session, FALLBACK_TZ);
@@ -98,8 +112,30 @@ async function runClaim(
     return { reply: { status: "no_data" }, ended: true };
   }
 
-  const written = await write(input);
-  if (!written.ok) return failed; // `generate` logged the reason.
+  let changed = false;
+  /** The last step before the numbers leave: the claim still holds, and there is time for the call. */
+  const beforeCall = async () => {
+    const { data, error, status } = await admin.rpc("check_weekly_summary", claim);
+    if (error) {
+      logDbError("summary.check_failed", error, status);
+      return false;
+    }
+    if (data === false) changed = true;
+    if (data !== true) return false;
+    if (performance.now() - startedAt > LATEST_CALL_START_MS) {
+      logServerError("summary.too_late", {});
+      return false;
+    }
+    return true;
+  };
+
+  const written = await write(input, beforeCall);
+  if (changed) {
+    // The user withdrew, or the username or the import changed. Nothing was sent, so nothing waits.
+    await callTwice(admin, "release_weekly_summary", claim);
+    return { reply: UNAVAILABLE, ended: true };
+  }
+  if (!written.ok) return failed; // Logged by `generate` or above.
 
   // The call is paid: `finish` is tried twice, and a repeat of a stored one answers true again.
   const stored = await callTwice(admin, "finish_weekly_summary", {

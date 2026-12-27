@@ -233,8 +233,9 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `finish_leetcode_import(p_user_id, p_claim_id, p_solved_easy, p_solved_medium, p_solved_hard, p_solved_all, p_topics) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the input strictly (`INVALID_ARGUMENT`, `INVALID_TOPICS`, `22023`: exact keys, slug pattern, whole counts, ISO UTC times, no duplicate, at most 200 topics), then stores everything or nothing | DATA-20, DATA-21, DGN-09, DGN-10 |
 | `fail_leetcode_import(p_user_id, p_claim_id, p_blocked) → boolean` | `definer`, `search_path = ''` | `service_role` | Frees the slot; with `p_blocked` pauses every import for 24 hours | DATA-20, DGN-08, DGN-11 |
 | `begin_weekly_summary(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the user's claim: see [Weekly summary](#weekly-summary-data-22) | DATA-22, DGN-30 |
+| `check_weekly_summary(p_user_id, p_claim_id) → boolean` | `definer`, `search_path = ''` | `service_role` | The last step before the provider call: whether the claim still runs and its data is unchanged. Writes nothing | DATA-22, DGN-31, DGN-36 |
 | `finish_weekly_summary(p_user_id, p_claim_id, p_paragraph, p_model) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the paragraph and the model id (`INVALID_PARAGRAPH`, `INVALID_MODEL`, `22023`, never with the value), then stores the paragraph or nothing | DATA-22, DGN-29, DGN-30, DGN-33 |
-| `fail_weekly_summary(p_user_id, p_claim_id)`, `release_weekly_summary(p_user_id, p_claim_id)` → boolean | `definer`, `search_path = ''` | `service_role` | End a try: failed (the next one waits 60 minutes), or nothing to summarize (no wait) | DATA-22, DGN-30, DGN-35 |
+| `fail_weekly_summary(p_user_id, p_claim_id)`, `release_weekly_summary(p_user_id, p_claim_id)` → boolean | `definer`, `search_path = ''` | `service_role` | End a try: failed (the next one waits 60 minutes), or no call was made because there was nothing to summarize or the check said no (no wait) | DATA-22, DGN-30, DGN-35 |
 | `private.weekly_summary_basis(p_user_id)`, `private.weekly_summary_claim_holds(p_claim)` | invoker (run as the definer wrappers) | none | The times that identify the notice, the username row and the import; whether they are still those of the claim | DGN-03, DGN-30, DGN-36 |
 | `get_ai_usage_since(p_since)` | `invoker`, `stable`, `search_path = ''` | `service_role` | Token sums per model over all users since a time; a null time is an error | DATA-24, DGN-41 |
 | `private.lock_account(p_user_id) → boolean` | invoker (runs as the definer wrappers) | none | Locks 1 and 2 of the [LeetCode import](#leetcode-import-data-20), also used by the weekly summary; false when the account does not exist | DATA-09, DATA-12 |
@@ -264,13 +265,13 @@ One import is three steps of the server route: `begin_leetcode_import`, at most 
 
 ### Weekly summary (DATA-22)
 
-One paragraph is three steps of the server route: `begin_weekly_summary`, one call to the AI provider, then `finish_weekly_summary` or `fail_weekly_summary` (`release_weekly_summary` when there is nothing to summarize). Each function takes locks 1 and 2 of the import (`private.lock_account`), and no lock is held during the provider call.
+One paragraph is four steps of the server route: `begin_weekly_summary`, `check_weekly_summary` right before the provider call, one call to the AI provider, then `finish_weekly_summary` or `fail_weekly_summary` (`release_weekly_summary` when there is nothing to summarize or the check says no). Each function takes locks 1 and 2 of the import (`private.lock_account`), and no lock is held during the provider call.
 
 - **`begin`** returns `outcome`: `no_account`, `notice`, `busy`, `not_due` or `retry_wait` (checked in this order) with `next_at` for the last three, or `ok` with `claim_id`. Only `ok` writes.
 - **7 days** run from the latest of: the stored paragraph, the user's last `ok` call in `ai_calls`, and the last `finished_at` of the claim. The last two survive the switch, Remove and a username change.
 - **60 minutes** run from the latest of: `last_failed_at`, the last call that is not `ok`, and `failed_at` of the claim.
 - **Lease.** A claim that never ended is `busy` for 120 seconds (the route stops after 60) and then counts as failed at `started_at`, because its call may have cost money.
-- **Data changed meanwhile.** The claim holds the times of the notice, the username row, its import and the account's last import. `finish` stores nothing when one of them is different. The last one catches a username that was saved, imported and removed during one try. The server reads the user's numbers after `begin`, so every later import, username or notice change is seen.
+- **Data changed meanwhile.** The claim holds the times of the notice, the username row, its import and the account's last import. When one of them is different, `check` answers false (no call, nothing waits) and `finish` stores nothing. Only a change in the few milliseconds after `check`, or during the call, still costs a call. The last one catches a username that was saved, imported and removed during one try. The server reads the user's numbers after `begin`, so every later import, username or notice change is seen.
 - **Repeat.** `finish` can be called again after a lost reply: it answers true only while its own paragraph is still stored. A replaced or failed claim stores nothing.
 - **Time** is `clock_timestamp()`, read after the lock: `now()` is the start of the transaction, before the wait.
 
@@ -353,7 +354,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261226100000_diagnosis.sql` | `leetcode_profiles`, `leetcode_topic_counts`, `diagnosis_summaries`, `ai_notices`, `ai_calls`, the private import bookkeeping, their functions and `get_problem_last_days` (#320, DATA-20..25) |
 | `20261226200000_import_state_where.sql` | `begin_leetcode_import`, `private.end_leetcode_claim` and `fail_leetcode_import` again, with `where id` on the updates of the import state (#387) |
 | `20261226210000_catalog_topics.sql` | `get_catalog_topics` (#387, for #322, DATA-19) |
-| `20261227100000_weekly_summary.sql` | `private.weekly_summary_claims` and `begin_`, `finish_`, `fail_` and `release_weekly_summary` (#324, DATA-22) |
+| `20261227100000_weekly_summary.sql` | `private.weekly_summary_claims` and `begin_`, `check_`, `finish_`, `fail_` and `release_weekly_summary` (#324, DATA-22) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 
@@ -381,7 +382,7 @@ How they reach production: [release process](../process/release.md#database-migr
 | `150_problem_catalog` | Exact columns, checks, grants (also `service_role`), read by every signed-in user, anonymous refusal, account deletion leaves it unchanged; shipped rows are consistent (DGN-15..19, DATA-19) |
 | `160_diagnosis` | Exact columns, checks, grants per role, isolation, anonymous refusal; username save, change and Remove; every `begin` outcome, rolling attempts, cooldown, lease, stale claim, username changed during an import, claim of another user, pause; no action of one user changes a row of another; topic replace and strict input; notice and switch; usage sums; last days and time zones; account deletion during an import (DATA-20..25, DGN-01..11, DGN-31, DGN-36, DGN-41, DGN-42) |
 | `170_catalog_topics` | `get_catalog_topics`: definition and grants, known and unknown slugs, the limit of 20, errors that never repeat a slug, anonymous refusal (DATA-19, DGN-10, DGN-43) |
-| `180_weekly_summary` | Columns, grants and refusals; every `begin` outcome and its time; lease, replaced and repeated ends, claim of another user; the switch, Remove and a username change do not restart the waits; notice, username or import changed during a try; account deletion during a try (DATA-22, DGN-29..36, DATA-12) |
+| `180_weekly_summary` | Columns, grants and refusals; every `begin` outcome and its time; `check` for a running, ended, replaced and foreign claim; lease, replaced and repeated ends, claim of another user; the switch, Remove and a username change do not restart the waits; notice, username or import changed during a try; account deletion during a try (DATA-22, DGN-29..36, DATA-12) |
 
 ## Backups
 
