@@ -214,6 +214,7 @@ describe("weekly summary routes (integration)", () => {
     }
     expect(count("public.ai_notices", id)).toBe(0);
     expect(count("public.diagnosis_summaries", id)).toBe(0);
-    expect((await post(SUMMARY, header)).body).not.toMatchObject({ status: "ready" });
+    // AI is off in CI: with nothing stored, nothing can be shown.
+    expect(await post(SUMMARY, header)).toEqual({ status: 200, body: { status: "unavailable" } });
   });
 });
