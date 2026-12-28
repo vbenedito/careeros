@@ -88,7 +88,7 @@ export async function proxy(request: NextRequest) {
     result = NextResponse.redirect(url, safeMethod ? 307 : 303);
   } else if (signedIn && isDiagnosisPath(pathname) && !diagnosisEnabled()) {
     // DGN-56: a real 404. The page's own notFound() runs after `loading.tsx` has started a 200
-    // stream, so the request is rewritten to a path no route can have (`_` folders are private).
+    // stream, so the request is rewritten to a path that is no route (a `_unknown` folder would be private).
     const url = request.nextUrl.clone();
     url.pathname = "/_unknown";
     result = NextResponse.rewrite(url, { request: { headers: forwardedHeaders() } });

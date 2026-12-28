@@ -142,6 +142,26 @@ describe("LeetCode username card", () => {
     expect(screen.queryByText("Saved. Nothing imported yet.")).toBeNull();
   });
 
+  it("DASH-20 the same after the first import by Import again", async () => {
+    reply = [200, { import: { status: "imported" } }];
+    card({ importedAt: null });
+    expect(screen.getByText("Saved. Nothing imported yet.")).toBeTruthy();
+    fireEvent.click(button("Import again"));
+    await screen.findByText("Profile imported.");
+    expect(screen.queryByText("Saved. Nothing imported yet.")).toBeNull();
+  });
+
+  it("DGN-03 Remove does not open its dialog while a save is running", async () => {
+    reply = [200, { saved: true, import: { status: "imported" } }];
+    card();
+    save("other");
+    fireEvent.click(button("Remove username"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await screen.findByText(/Profile imported\./);
+    fireEvent.click(button("Remove username"));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
   it("DGN-11 a failed Import again says that the last import is kept; a 401 says sign in", async () => {
     reply = [200, { import: { status: "unavailable" } }];
     card();

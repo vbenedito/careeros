@@ -141,6 +141,7 @@ export function LeetCodeUsername({
     });
     setBusy(null);
     if (!result.ok) return setError(cardError(result.status, "import"));
+    setJustImported(result.data.import.status === "imported");
     const at = nextAllowedOf(result.data.import);
     if (at) setNext(at);
     setMessage(outcomeMessage(result.data.import, "import", { timeZone: zone, hasImport }));
