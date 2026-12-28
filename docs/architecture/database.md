@@ -228,6 +228,7 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `get_catalog_topics(p_slugs text[])` | `invoker`, `stable`, `search_path = ''` | `authenticated` | Topic slugs of at most 20 catalog problems (`LEETCODE_RECENT_AC_LIMIT`); an unknown slug returns no row. Refuses a null list, a null slug or a longer list (`INVALID_SLUGS`, `22023`, never with a value) and an anonymous JWT (`PT401`). An RPC, because the `POST` body keeps a user's solved slugs out of the URL, which gateway logs can keep | DATA-19, DGN-10 |
 | `save_leetcode_username(p_username)`, `remove_leetcode_username()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Another username, or Remove, deletes the profile, the topics and the paragraph and voids an import in flight; attempts and cooldown stay. The same username again changes nothing. `INVALID_USERNAME` (`22023`) | DATA-20, DGN-01, DGN-03 |
 | `accept_ai_notice(p_feature)`, `turn_off_weekly_summary()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Adds the `weekly_summary` row (`INVALID_FEATURE` for another one); off deletes it and the paragraph | DATA-23, DGN-31, DGN-36 |
+| `get_leetcode_next_import() → timestamptz` | `definer`, `stable`, `search_path = ''` | `authenticated` | When the caller may import again (cooldown, else 5 attempts in 24 hours), or null; no lock, no write; not the service-wide pause or slot | DATA-20, DGN-05 |
 | `begin_leetcode_import(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the import slot: see [LeetCode import](#leetcode-import-data-20) | DATA-20, DGN-05, DGN-06, DGN-08 |
 | `finish_leetcode_import(p_user_id, p_claim_id, p_solved_easy, p_solved_medium, p_solved_hard, p_solved_all, p_topics) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the input strictly (`INVALID_ARGUMENT`, `INVALID_TOPICS`, `22023`: exact keys, slug pattern, whole counts, ISO UTC times, no duplicate, at most 200 topics), then stores everything or nothing | DATA-20, DATA-21, DGN-09, DGN-10 |
 | `fail_leetcode_import(p_user_id, p_claim_id, p_blocked) → boolean` | `definer`, `search_path = ''` | `service_role` | Frees the slot; with `p_blocked` pauses every import for 24 hours | DATA-20, DGN-08, DGN-11 |
@@ -356,6 +357,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261227100000_weekly_summary.sql` | `private.weekly_summary_claims` and `begin_`, `check_`, `finish_`, `fail_` and `release_weekly_summary` (#324, DATA-22) |
 | `20261227200000_diagnosis_goal.sql` | Marks the NeetCode columns of `problem_catalog` as unused (table comment); adds `account_settings.diagnosis_goal` and `set_diagnosis_goal` (#391, DATA-13, DATA-19) |
 | `20261227210000_drop_neetcode_columns.sql` | Contract step: drops the three NeetCode columns of `problem_catalog` and their constraint (#391, DATA-19) |
+| `20261228100000_leetcode_next_import.sql` | `get_leetcode_next_import` (#325, DATA-20) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 
@@ -385,6 +387,7 @@ How they reach production: [release process](../process/release.md#database-migr
 | `170_catalog_topics` | `get_catalog_topics`: definition and grants, known and unknown slugs, the limit of 20, errors that never repeat a slug, anonymous refusal (DATA-19, DGN-10, DGN-43) |
 | `180_weekly_summary` | Columns, grants and refusals; every `begin` outcome and its time; `check` for a running, ended, replaced and foreign claim; lease, replaced and repeated ends, claim of another user; the switch, Remove and a username change do not restart the waits; notice, username or import changed during a try; account deletion during a try (DATA-22, DGN-29..36, DATA-12) |
 | `190_diagnosis_goal` | The goal column, its default and check; `set_diagnosis_goal` grants, refusals and range; tracking and goal do not change each other; isolation; account deletion (DATA-13, DGN-49) |
+| `200_leetcode_next_import` | `get_leetcode_next_import` grants and refusals; cooldown, attempts and their order; isolation; the pause is not told (DGN-05, DATA-20) |
 
 ## Backups
 

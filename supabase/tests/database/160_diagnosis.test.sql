@@ -5,7 +5,7 @@
 -- tried with two sessions (PR of #320).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(197);
+select plan(198);
 
 select tests.create_user('ana');
 select tests.create_user('ben');
@@ -119,14 +119,15 @@ select function_privs_are('public', f.name, f.args, 'authenticated', array['EXEC
   'DATA-20 SEC-07 authenticated can call ' || f.name)
 from (values ('save_leetcode_username', array['text']), ('remove_leetcode_username', array[]::text[]),
              ('accept_ai_notice', array['text']), ('turn_off_weekly_summary', array[]::text[]),
-             ('get_problem_last_days', array['text'])) as f(name, args);
+             ('get_problem_last_days', array['text']),
+             ('get_leetcode_next_import', array[]::text[])) as f(name, args);
 select is(
   array(
     select p.proname || ':' || r.name from pg_proc p
     cross join (values ('anon'), ('service_role'), ('public')) as r(name)
     where p.pronamespace = 'public'::regnamespace
       and p.proname in ('save_leetcode_username', 'remove_leetcode_username', 'accept_ai_notice',
-                        'turn_off_weekly_summary', 'get_problem_last_days')
+                        'turn_off_weekly_summary', 'get_problem_last_days', 'get_leetcode_next_import')
       and has_function_privilege(r.name, p.oid, 'execute')
     order by 1),
   '{}'::text[], 'DATA-20 DATA-25 SEC-07 nobody but authenticated can call the user functions');
@@ -148,7 +149,8 @@ select is(
     where p.pronamespace = 'public'::regnamespace and not p.prosecdef
       and p.proname in ('save_leetcode_username', 'remove_leetcode_username', 'accept_ai_notice',
         'turn_off_weekly_summary', 'get_problem_last_days', 'begin_leetcode_import',
-        'finish_leetcode_import', 'fail_leetcode_import', 'get_ai_usage_since')
+        'finish_leetcode_import', 'fail_leetcode_import', 'get_ai_usage_since',
+        'get_leetcode_next_import')
     order by 1),
   array['get_ai_usage_since', 'get_problem_last_days'],
   'DATA-20 DATA-25 the write functions are SECURITY DEFINER, the two reads are SECURITY INVOKER');

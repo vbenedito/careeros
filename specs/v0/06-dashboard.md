@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-11-04)** · Source: *V0 UI/UX Design and Implementation Brief* · Related ADRs: 0007 (UI stack)
 
+Amended 2026-12-28 (#325): `/api/ai/notice` also takes `DELETE`, the Weekly summary switch off (DGN-36).
+
 Amended 2026-12-27 (#391, product owner): new route `PUT /api/settings/diagnosis-goal`; DASH-19 shows targets, practised counts and four metrics; DASH-20 routes are named. The route table now names the built routes `/api/settings/leetcode` and `/api/settings/leetcode/import` (it said `/api/leetcode/*`).
 
 Amended 2026-11-11 (#131): §2 route table and sign-in messages, DASH-07 component, error pages, to match `apps/web/app`.
@@ -49,7 +51,7 @@ Answers three questions: *how much did I study, how was it spread across days, o
 | `/api/settings/leetcode/import` (POST) | **Import again** (DGN-04, DGN-05; #318) | required |
 | `/api/settings/diagnosis-goal` (PUT) | Set the diagnosis goal (DGN-49; #391) | required |
 | `/api/diagnosis/summary` (POST) | Get or write the weekly paragraph (DGN-28..35; #318) | required |
-| `/api/ai/notice` (POST) | Accept the one-time AI notice (DGN-31; #318) | required |
+| `/api/ai/notice` (POST, DELETE) | Accept the one-time AI notice (DGN-31; #318); `DELETE` turns the weekly summary off (DGN-36; #325) | required |
 | `/api/account/delete` (POST) | Account deletion (DASH-14) | required |
 | `/api/client-error` (POST) | Error-page report to the server log (ENV-11) | public |
 

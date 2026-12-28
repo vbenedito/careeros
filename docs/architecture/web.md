@@ -32,6 +32,7 @@ The browser never calls Supabase. Every Supabase call runs on the server with th
 | `POST /api/settings/leetcode/import` | Route handler | Session, same origin | **Import again**, no body → `200 { import }`. Refusals are `200` too: the browser needs the typed outcome and its time | DGN-04..06 |
 | `POST /api/diagnosis/summary` | Route handler, `maxDuration` 60 s | Session, same origin | No body. Returns the week's AI paragraph or writes it: `200 WeeklySummaryReply` for every outcome, see [Diagnosis](#diagnosis). Time zone from the `tz` cookie | DGN-28..35, DATA-22 |
 | `POST /api/ai/notice` | Route handler | Session, same origin | Body `{ feature: "weekly_summary" }`: `accept_ai_notice` → `200 { accepted: true }`; `400 INVALID_REQUEST`. Sends nothing to the AI provider | DGN-31, DATA-23 |
+| `DELETE /api/ai/notice` | Route handler | Session, same origin | Body `{ feature: "weekly_summary" }`: `turn_off_weekly_summary` → `200 { accepted: false }`; `400 INVALID_REQUEST` | DGN-36, DATA-23 |
 | `POST /admin/posts/<stem>/save`, `POST /admin/posts/<stem>/hold` | Route handlers `app/admin/posts/[stem]/*/route.ts`, sent with `fetch` by the post editor (the only admin client component) | Admin (404 otherwise), same origin and `Sec-Fetch-Site: same-origin`, JSON ≤ 64 KB | Save: one commit of the record file to the open record PR's branch; Stop: the label `hold` on the record PR. `OPS_POSTS_WRITE_TOKEN`, uncached re-read first (409 when stale), 422 when the record fails `validateRecord`; one log line each | RDS-50..56, [ADR-0013](../adr/0013-admin-access.md) |
 | `POST /api/account/delete` | Route handler (form, sent with `fetch` by Settings) | Session, same origin, sign-in < 10 min | `admin.deleteUser`, clears cookies; Settings follows its redirect, or goes to sign-in on the proxy's 401 (#78) | DASH-14, AUTH-13, 14 |
 | `/robots.txt`, `/sitemap.xml` | `app/robots.ts`, `app/sitemap.ts` | Public | Disallow `/api/`, `/auth/`; sitemap lists `/` and `/privacy` | LAND-07 |
@@ -106,7 +107,7 @@ Why two policies: [ADR-0009](../adr/0009-landing-route-and-rendering.md). "With 
 | `save_leetcode_username`, `remove_leetcode_username` (user session), `get_catalog_topics` for the slugs of one import (user session; a `POST`, so no slug is in a URL), `begin_`, `finish_`, `fail_leetcode_import` (secret key, the session's user id) | `/api/settings/leetcode*`, `lib/leetcode/import.ts` | RPCs (DATA-19..21) |
 | `problem_catalog` (slug and topics), `account_settings` (the goal), `leetcode_profiles` (counts and import time, not the username), `leetcode_topic_counts` (selects), `get_problem_last_days` | `lib/diagnosis/load.ts` | Tables and invoker RPC, RLS (DATA-13, DATA-19..21, DATA-25) |
 | `ai_notices`, `diagnosis_summaries` selects (user session); `begin_`, `check_`, `finish_`, `fail_`, `release_weekly_summary` (secret key, the session's user id) | `lib/diagnosis/weekly-summary.ts` | Tables, RLS; RPCs (DATA-22, DATA-23) |
-| `accept_ai_notice` | `/api/ai/notice` | RPC, `security definer` (DATA-23) |
+| `accept_ai_notice`, `turn_off_weekly_summary` | `/api/ai/notice` | RPC, `security definer` (DATA-23) |
 | `consume_extension_link_quota` | `/api/extension/link` | RPC, `security definer` |
 | `admins` select (own row) | `lib/admin/guard.ts` | Table, RLS (ADM-01, ADM-02) |
 | `auth.getClaims()` | Proxy, pages | Verifies the JWT locally |
