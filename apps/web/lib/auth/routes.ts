@@ -46,6 +46,17 @@ export function isAdminPath(pathname: string): boolean {
   return pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
 }
 
+/** DGN-56: `/diagnosis` and everything under it, also when letters are percent-encoded. */
+export function isDiagnosisPath(pathname: string): boolean {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Not decodable: compared as it came.
+  }
+  return path === "/diagnosis" || path.startsWith("/diagnosis/");
+}
+
 export function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }

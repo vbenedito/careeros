@@ -1,18 +1,22 @@
 /**
  * POST /api/ai/notice { feature: "weekly_summary" } → 200 { accepted: true }
  * **Continue** on the one-time AI notice (DGN-31). Stores the acceptance only: nothing is sent to
- * the AI provider here.
+ * the AI provider here. 404 while `DIAGNOSIS_ENABLED` is off (DGN-56).
  *
  * DELETE /api/ai/notice { feature: "weekly_summary" } → 200 { accepted: false }
  * The **Weekly summary** switch, off (DGN-36): the notice and the paragraph are deleted together.
+ * Never gated: removing data is always allowed (DGN-56).
  */
 import { AiNoticeRequestSchema } from "@careeros/shared";
+import { diagnosisEnabled } from "@/lib/env";
 import { fail, json } from "@/lib/http/json";
 import { rpcFailure } from "@/lib/leetcode/rpc-failure";
 import { isSameOrigin } from "@/lib/security/origin";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
+  // DGN-56: until the release the feature does not exist.
+  if (!diagnosisEnabled()) return fail(404, "NOT_FOUND");
   if (!isSameOrigin(request)) return fail(403, "FORBIDDEN");
   if (!(await getCurrentUser())) return fail(401, "NOT_AUTHENTICATED");
 

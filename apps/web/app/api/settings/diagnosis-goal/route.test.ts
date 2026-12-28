@@ -35,9 +35,13 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation((line) => {
     logged.push(String(line));
   });
+  vi.stubEnv("DIAGNOSIS_ENABLED", "true");
   Object.assign(state, { sameOrigin: true, user: { id: "u1" }, error: null, calls: [] });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("PUT /api/settings/diagnosis-goal", () => {
   it("DGN-49 stores the goal through set_diagnosis_goal and answers it", async () => {
@@ -73,5 +77,17 @@ describe("PUT /api/settings/diagnosis-goal", () => {
     state.error = { code, message: "zz-secret" };
     expect((await put({ goal: 50 })).status).toBe(status);
     expect(logged.join()).not.toContain("zz-secret");
+  });
+});
+
+describe("DGN-56 release switch", () => {
+  it("DGN-56 off: 404 before anything else, and nothing is written", async () => {
+    vi.stubEnv("DIAGNOSIS_ENABLED", "false");
+    state.sameOrigin = false;
+    state.user = null;
+    const response = await put({ goal: 30 });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "NOT_FOUND" });
+    expect(state.calls).toEqual([]);
   });
 });

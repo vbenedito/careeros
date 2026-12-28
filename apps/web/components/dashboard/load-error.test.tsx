@@ -19,3 +19,18 @@ describe("DASH-11 error state (#70)", () => {
     expect(screen.queryByRole("link", { name: "Try again" })).toBeNull();
   });
 });
+
+describe("DGN-46 the same pattern for the diagnosis", () => {
+  it("DGN-46 other texts replace the dashboard's", () => {
+    render(
+      <LoadError
+        kind="temporary"
+        retryHref="/diagnosis"
+        title="Couldn't load your diagnosis"
+        temporaryText="Try again."
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).not.toContain("study time");
+    expect(screen.getByRole("heading", { name: "Couldn't load your diagnosis" })).toBeTruthy();
+  });
+});

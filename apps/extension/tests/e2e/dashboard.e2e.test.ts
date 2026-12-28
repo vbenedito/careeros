@@ -129,6 +129,32 @@ describe("dashboard journey (E2E)", () => {
     await page.close();
   });
 
+  it("DGN-31 DGN-48 the keyboard focus stays in the summary panel after Continue and Not now", async () => {
+    // Only a real browser shows this: jsdom also focuses an element that CSS hides. AI is off in CI,
+    // so the two replies are played here; nothing reaches the server.
+    const notice = { status: 200, contentType: "application/json", body: '{"status":"notice"}' };
+    for (const name of ["Not now", "Continue"]) {
+      const page = await context.newPage();
+      let asked = 0;
+      await page.route("**/api/diagnosis/summary", (route) =>
+        route.fulfill(asked++ === 0 ? notice : { ...notice, body: '{"status":"busy"}' }),
+      );
+      await page.route("**/api/ai/notice", (route) =>
+        route.fulfill({ ...notice, body: '{"accepted":true}' }),
+      );
+      await page.goto(`${DASHBOARD_URL}/diagnosis`);
+      await page.getByRole("button", { name }).press("Enter");
+      await expect.poll(() => page.getByRole("button", { name }).count()).toBe(0);
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.getAttribute("role")), {
+          message: name,
+        })
+        .toBe("status");
+      expect(asked).toBe(name === "Continue" ? 2 : 1);
+      await page.close();
+    }
+  });
+
   it("DASH-14 DATA-12 delete account with the typed confirmation", async () => {
     const page = await open("/settings");
     await page.getByRole("button", { name: "Delete account" }).click();

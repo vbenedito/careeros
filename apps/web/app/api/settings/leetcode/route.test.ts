@@ -56,6 +56,7 @@ beforeEach(() => {
   state.sameOrigin = true;
   state.user = { id: "u1" };
   use(fakeDatabase());
+  vi.stubEnv("DIAGNOSIS_ENABLED", "true");
   vi.stubEnv("LEETCODE_IMPORT_ENABLED", "true");
   vi.stubEnv("SITE_URL", "https://careeros.example");
 });
@@ -162,5 +163,22 @@ describe("/api/settings/leetcode", () => {
       { level: "error", event: "leetcode.save_failed", code: "XX000", status: 400 },
       { level: "error", event: "leetcode.remove_failed", code: "XX000", status: 400 },
     ]);
+  });
+});
+
+describe("DGN-56 release switch", () => {
+  it("DGN-56 off: save and Import again answer 404 and read or write nothing; DELETE still removes", async () => {
+    vi.stubEnv("DIAGNOSIS_ENABLED", "");
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    for (const call of [() => put({ username: USERNAME }), importAgain]) {
+      const response = await call();
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: "NOT_FOUND" });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    const removed = await remove();
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ removed: true });
   });
 });

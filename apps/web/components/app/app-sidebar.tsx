@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, LayoutDashboard, LogOut, Settings } from "lucide-react";
+import { ChevronsUpDown, LayoutDashboard, LogOut, Settings, Target } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   DropdownMenu,
@@ -13,23 +13,24 @@ import {
 import { SideRail } from "@/components/ui/side-rail";
 import { Sidebar, SidebarItem, SidebarSection } from "@/components/ui/sidebar";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard /> },
-  { href: "/settings", label: "Settings", icon: <Settings /> },
-] as const;
+const DASHBOARD = { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard /> };
+const DIAGNOSIS_ITEM = { href: "/diagnosis", label: "Diagnosis", icon: <Target /> };
+const SETTINGS = { href: "/settings", label: "Settings", icon: <Settings /> };
 
 /**
- * RDS-20 (DASH-01, DASH-02): from 1024 px the icon rail with Dashboard, Settings and the user
- * menu; below it the same links in the drawer that the top bar's menu button opens.
+ * RDS-20 (DASH-01, DASH-02, DGN-45): from 1024 px the icon rail with Dashboard, Diagnosis (when
+ * released, DGN-56), Settings and the user menu; below it the same links in the drawer that the top
+ * bar's menu button opens.
  */
-export function AppSidebar({ email }: { email: string }) {
+export function AppSidebar({ email, diagnosis }: { email: string; diagnosis: boolean }) {
   const pathname = usePathname();
+  const nav = diagnosis ? [DASHBOARD, DIAGNOSIS_ITEM, SETTINGS] : [DASHBOARD, SETTINGS];
   return (
     <>
       <SideRail
         label="Main navigation"
         pathname={pathname}
-        items={NAV}
+        items={nav}
         header={<Logo />}
         footer={<UserMenu email={email} variant="rail" />}
         className="sticky top-0 h-svh"
@@ -43,7 +44,7 @@ export function AppSidebar({ email }: { email: string }) {
         </SidebarSection>
         <nav aria-label="Pages" className="flex-1">
           <SidebarSection>
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <SidebarItem
                 key={item.href}
                 href={item.href}

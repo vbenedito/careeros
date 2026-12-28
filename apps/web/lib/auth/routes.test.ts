@@ -104,3 +104,10 @@ describe("isAdminPath", () => {
     expect(isPublicPath("/admin")).toBe(false);
   });
 });
+
+describe("the Diagnosis page", () => {
+  it("DASH-19 AUTH-03 needs a session, and sign-in can return to it", () => {
+    expect(isPublicPath("/diagnosis")).toBe(false);
+    expect(safeNextPath("/diagnosis")).toBe("/diagnosis");
+  });
+});

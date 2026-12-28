@@ -72,3 +72,34 @@ describe("proxy: /admin (ADM-02)", () => {
     expect(res.headers.get("location")).toContain("/sign-in");
   });
 });
+
+describe("proxy: /diagnosis release switch (DGN-56)", () => {
+  const rewrite = async (path: string) =>
+    (await proxy(request(path))).headers.get("x-middleware-rewrite");
+
+  it("DGN-56 off: a signed-in visitor gets the unknown page, with the CSP", async () => {
+    auth.signedIn = true;
+    for (const value of ["", "false", "1"]) {
+      vi.stubEnv("DIAGNOSIS_ENABLED", value);
+      for (const path of ["/diagnosis", "/diagnosis/x", "/%64iagnosis"]) {
+        const res = await proxy(request(path));
+        expect(res.headers.get("x-middleware-rewrite"), path).toBe("https://app.test/_unknown");
+        expect(res.headers.get("content-security-policy"), path).toContain("nonce-");
+      }
+    }
+    expect(await rewrite("/diagnosis-x")).toBeNull();
+  });
+
+  it("DGN-56 off: signed out is sent to sign in, like any unknown path", async () => {
+    vi.stubEnv("DIAGNOSIS_ENABLED", "");
+    const res = await proxy(request("/diagnosis"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/sign-in?next=%2Fdiagnosis");
+  });
+
+  it("DGN-56 on: the page is served", async () => {
+    auth.signedIn = true;
+    vi.stubEnv("DIAGNOSIS_ENABLED", "true");
+    expect(await rewrite("/diagnosis")).toBeNull();
+  });
+});

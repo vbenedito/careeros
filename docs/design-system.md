@@ -100,10 +100,15 @@ them (the squares are not tab stops). The empty step has a 1 px `--border` ring,
 visible next to step 1. The focus chart's non-today bars use `--primary` at 50 % (2.17:1 light,
 2.68:1 dark, tested) against today's full `--primary`.
 
-Frame (RDS-20): from 1024 px (`RDS_RAIL_MIN`) an icon rail (`SideRail`: logo, Dashboard, Settings,
-user menu); below it a top bar with the menu button that opens the drawer (`Sidebar`, a `Sheet`
+Frame (RDS-20): from 1024 px (`RDS_RAIL_MIN`) an icon rail (`SideRail`: logo, Dashboard, Diagnosis
+(when released, DGN-56), Settings, user menu); below it a top bar with the menu button that opens the drawer (`Sidebar`, a `Sheet`
 with the same links, at least 44 px each). The top bar holds the page title (`h1`), the page's
 actions (the period selector) and the theme toggle.
+
+Diagnosis (#325) adds no primitive. Its blocks are in `components/diagnosis/`. A topic status is a
+`StatusWord` (Strength `success`, Gap `warning`, Steady `neutral`); "Not enough data" is text in a
+dashed outline with no status colour (DGN-48). The topic table is a real `<table>` that wraps each row
+to two columns below 768 px.
 
 All use token utilities only (the unit test `RDS-01` scans them for raw colours and effects).
 Controls are at least 44 px tall up to 768 px; wide content scrolls inside its own box (RDS-06).

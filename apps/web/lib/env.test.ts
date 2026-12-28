@@ -3,6 +3,7 @@ import {
   aiEnabled,
   aiMonthlySpendCapUsd,
   anthropicApiKey,
+  diagnosisEnabled,
   extensionFeatureLive,
   extensionStoreVersion,
   githubApiBase,
@@ -169,5 +170,17 @@ describe("LeetCode import settings", () => {
       vi.stubEnv(name, value);
       expect(leetcodeGraphqlUrl(), `${name}=${value}`).toBe(REAL);
     }
+  });
+});
+
+describe("DGN-56 release switch", () => {
+  it("DGN-56 only the exact value true turns the screens on", () => {
+    for (const value of [undefined, "", "1", "TRUE", " true ", "false"]) {
+      vi.stubEnv("DIAGNOSIS_ENABLED", value);
+      expect(diagnosisEnabled(), String(value)).toBe(false);
+    }
+    vi.stubEnv("DIAGNOSIS_ENABLED", "true");
+    expect(diagnosisEnabled()).toBe(true);
+    vi.unstubAllEnvs();
   });
 });
