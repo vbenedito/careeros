@@ -35,7 +35,7 @@ export function summaryState(reply: WeeklySummaryReply, timeZone: string): Summa
     case "not_due":
       return {
         kind: "message",
-        text: `The next summary is due on ${formatDate(reply.nextAt, timeZone)}. Open this page on or after that day.`,
+        text: `The next summary is due on ${formatDate(reply.nextAt, timeZone)}. Open this page after that day.`,
       };
     case "no_data":
       return {

@@ -1,12 +1,14 @@
 /**
  * The Diagnosis page against the real local stack and a running dashboard (DASH-19, DGN-46,
  * DGN-56): signed out, and a signed-in user with a saved and imported profile. The catalog is left
- * empty, as every other suite expects it.
+ * empty, as every other suite expects it. `DASHBOARD_DIAGNOSIS_OFF_URL` is a server of the same build
+ * with the release switch off.
  */
 import { describe, expect, it } from "vitest";
 import { createOAuthUser, dashboardSession, env, sql } from "./helpers";
 
 const DASHBOARD_URL = env("DASHBOARD_URL");
+const OFF_URL = env("DASHBOARD_DIAGNOSIS_OFF_URL");
 
 describe("diagnosis page (integration)", () => {
   it("DASH-19 AUTH-03 a signed-out visitor is sent to sign in", async () => {
@@ -34,8 +36,45 @@ describe("diagnosis page (integration)", () => {
     expect(html).toContain("Profile imported Dec 27, 2026");
     expect(html).toContain("40 solved, target 30");
     expect(html).toContain("2 of 15 solved");
-    expect(html).toContain("What makes you strong in DSA");
+    expect(html).toContain("Signs of strength in DSA");
     expect(html).toContain('href="/diagnosis"');
     expect(html).not.toContain(username);
+  });
+});
+
+describe("diagnosis release switch off (integration)", () => {
+  it("DGN-56 a real 404 like an unknown page, no link, no cards, save refused, remove allowed", async () => {
+    const email = `diag-off-${Date.now()}@example.test`;
+    createOAuthUser(email);
+    const { header } = await dashboardSession(email);
+    const get = async (path: string) => {
+      const res = await fetch(`${OFF_URL}${path}`, {
+        headers: { cookie: `${header}; tz=UTC` },
+        redirect: "manual",
+      });
+      return { status: res.status, html: await res.text() };
+    };
+
+    const unknown = await get("/no-such-page");
+    const hidden = await get("/diagnosis");
+    expect([unknown.status, hidden.status]).toEqual([404, 404]);
+    expect(hidden.html).not.toContain("Loading your diagnosis");
+
+    const dashboard = await get("/dashboard");
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.html).not.toContain('href="/diagnosis"');
+    const settings = await get("/settings");
+    expect(settings.status).toBe(200);
+    expect(settings.html).not.toContain('id="leetcode"');
+    expect(settings.html).not.toContain('id="diagnosis-goal"');
+
+    const send = (method: string, body?: unknown) =>
+      fetch(`${OFF_URL}/api/settings/leetcode`, {
+        method,
+        headers: { cookie: header, origin: OFF_URL },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    expect((await send("PUT", { username: "zzlc_off" })).status).toBe(404);
+    expect((await send("DELETE")).status).toBe(200);
   });
 });

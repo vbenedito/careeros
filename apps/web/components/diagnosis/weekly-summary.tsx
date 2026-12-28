@@ -29,6 +29,8 @@ export function WeeklySummary() {
   const settled = useTimeZoneSettled();
   const asked = useRef(false);
   const statusRef = useRef<HTMLDivElement>(null);
+  /** Set when the focused button is about to go away. */
+  const moveFocus = useRef(false);
   const [state, setState] = useState<SummaryState>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
 
@@ -48,6 +50,13 @@ export function WeeklySummary() {
     void load();
   }, [settled]);
 
+  // After the render: the status has its text by then, so it can take the focus.
+  useEffect(() => {
+    if (!moveFocus.current || state.kind === "notice") return;
+    moveFocus.current = false;
+    statusRef.current?.focus();
+  }, [state]);
+
   async function accept() {
     setBusy(true);
     const result = await request("/api/ai/notice", {
@@ -60,15 +69,15 @@ export function WeeklySummary() {
       const error = result.status === 401 ? SESSION_ENDED_TEXT : NOTICE_FAILED_TEXT;
       return setState({ kind: "notice", error });
     }
-    setState({ kind: "writing" });
     // The buttons go away: keep the focus in the panel, on what happens next.
-    statusRef.current?.focus();
+    moveFocus.current = true;
+    setState({ kind: "writing" });
     await load();
   }
 
   function dismiss() {
+    moveFocus.current = true;
     setState({ kind: "message", text: DISMISSED_TEXT });
-    statusRef.current?.focus();
   }
 
   return (
@@ -96,7 +105,7 @@ export function WeeklySummary() {
         ref={statusRef}
         role="status"
         tabIndex={-1}
-        className="flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-ring empty:hidden"
+        className="flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-ring empty:-mt-3"
       >
         {state.kind === "loading" ? (
           <p className="text-sm text-muted-foreground">{LOADING_TEXT}</p>

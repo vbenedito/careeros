@@ -165,7 +165,7 @@ Logs hold a code and an HTTP status only: never the username, a number, a reply 
 | `view.ts`, `summary-view.ts`, `time.ts` | Pure view-models and texts of the page (DGN-46..55). `loadDiagnosis` also returns the goal and `hasUsername`, never the username |
 | `weekly-summary.ts` | `weeklySummary(userId, …)`: the steps below. The provider call is passed in by the route. Never throws |
 
-**Release switch (DGN-56).** `diagnosisEnabled()` (`lib/env.ts`, read per request) gates the navigation item (the `(app)` layout passes it to `AppSidebar`), `/diagnosis`, the two Settings cards and their reads (`lib/leetcode/settings-data.ts`), and the `PUT`/`POST` routes above (`404 NOT_FOUND`, checked first). The `DELETE` routes are not gated.
+**Release switch (DGN-56).** `diagnosisEnabled()` (`lib/env.ts`, read per request) gates the navigation item (the `(app)` layout passes it to `AppSidebar`), `/diagnosis`, the two Settings cards and their reads (`lib/leetcode/settings-data.ts`), and the `PUT`/`POST` routes above (`404 NOT_FOUND`, checked first). The `DELETE` routes are not gated. For `/diagnosis` the proxy also rewrites a signed-in request to a path no route has, because the page's `notFound()` would answer 200 once `loading.tsx` has started streaming. `scripts/ci/integration.sh` runs a third server with the switch off.
 
 **Screens.** `components/diagnosis/` shows the view-models. `WeeklySummary` (client) asks `POST /api/diagnosis/summary` once per view; on a first visit it waits for `useTimeZoneSettled()`, so the hidden UTC page asks nothing. The Settings cards are `components/settings/leetcode-username.tsx` (texts in `lib/leetcode/card.ts`) and `diagnosis-goal.tsx` (`lib/settings/goal.ts`).
 

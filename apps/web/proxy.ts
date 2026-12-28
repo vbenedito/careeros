@@ -7,11 +7,19 @@
  *  4. at `/`: signed in → /dashboard; signed out → the static landing page, which carries its
  *     own CSP (LAND-01/02/06, ADR-0009); a signed-out `/?…` first loses every non-utm_* query
  *     parameter (SEC-15)
+ *  5. with the release switch off, a signed-in `/diagnosis` is answered as an unknown page
+ *     (DGN-56)
  */
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
-import { DASHBOARD_PATH, isAdminPath, isApiPath, isPublicPath } from "@/lib/auth/routes";
-import { publicEnv, siteUrl } from "@/lib/env";
+import {
+  DASHBOARD_PATH,
+  isAdminPath,
+  isApiPath,
+  isDiagnosisPath,
+  isPublicPath,
+} from "@/lib/auth/routes";
+import { diagnosisEnabled, publicEnv, siteUrl } from "@/lib/env";
 import { cleanLandingSearch } from "@/lib/landing/clean-url";
 import { buildCsp, createNonce } from "@/lib/security/headers";
 import { sessionCookieOptions } from "@/lib/supabase/cookies";
@@ -78,6 +86,12 @@ export async function proxy(request: NextRequest) {
     // 303 turns a POST into a GET; 307 would re-send the POST to /sign-in.
     const safeMethod = request.method === "GET" || request.method === "HEAD";
     result = NextResponse.redirect(url, safeMethod ? 307 : 303);
+  } else if (signedIn && isDiagnosisPath(pathname) && !diagnosisEnabled()) {
+    // DGN-56: a real 404. The page's own notFound() runs after `loading.tsx` has started a 200
+    // stream, so the request is rewritten to a path no route can have (`_` folders are private).
+    const url = request.nextUrl.clone();
+    url.pathname = "/_unknown";
+    result = NextResponse.rewrite(url, { request: { headers: forwardedHeaders() } });
   } else if (signedIn && pathname === "/sign-in") {
     result = NextResponse.redirect(new URL(DASHBOARD_PATH, siteUrl()));
   } else if (signedIn && pathname === "/") {

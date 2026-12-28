@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeetCodeUsername, WeeklySummarySwitch } from "./leetcode-username";
 
@@ -49,7 +49,11 @@ const save = (value: string) => {
 describe("LeetCode username card", () => {
   it("DASH-20 DGN-02 DGN-47 empty: the field, the public data note, no Import again or Remove", () => {
     card(empty);
-    expect(screen.getByText(/Public profile only\. No password\./)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Public profile only. No password. CareerOS reads solved counts and the last 20 accepted problems. It doesn't check that the profile is yours.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Import again" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove username" })).toBeNull();
   });
@@ -78,7 +82,11 @@ describe("LeetCode username card", () => {
     expect(screen.getByTestId("leetcode-last-import").textContent).toMatch(
       /^Last import: Dec 27, 2026/,
     );
-    expect(screen.getByText(/deletes the numbers imported from the old one/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Saving another username deletes the imported numbers and your weekly summary.",
+      ),
+    ).toBeTruthy();
     cleanup();
     card({ importedAt: null });
     expect(screen.getByTestId("leetcode-last-import").textContent).toBe(
@@ -89,12 +97,15 @@ describe("LeetCode username card", () => {
   it("DGN-05 during the cooldown Import again is disabled with the time; Save still works", async () => {
     reply = [200, { saved: true, import: { status: "cooldown", nextAllowedAt: LATER } }];
     card({ nextImportAt: LATER });
-    expect(button("Import again").hasAttribute("disabled")).toBe(true);
+    expect(button("Import again").getAttribute("aria-disabled")).toBe("true");
+    expect(button("Import again").hasAttribute("disabled")).toBe(false);
+    fireEvent.click(button("Import again"));
+    expect(calls).toEqual([]);
     expect(screen.getByTestId("leetcode-next-import").textContent).toContain(
       "Next import possible:",
     );
     expect(screen.getByTestId("leetcode-next-import").textContent).toContain(
-      "No import runs before that, also after saving.",
+      "Saving a username won't start one earlier.",
     );
     save("other");
     await screen.findByText(/^Username saved\. No import ran\./);
@@ -106,8 +117,29 @@ describe("LeetCode username card", () => {
     card();
     fireEvent.click(button("Import again"));
     await screen.findByText(/^Too many import tries in 24 hours\./);
-    expect(button("Import again").hasAttribute("disabled")).toBe(true);
+    expect(button("Import again").getAttribute("aria-disabled")).toBe("true");
     expect(calls[0]?.line).toBe("POST /api/settings/leetcode/import");
+  });
+
+  it("DGN-05 when the shown time passes, Import again works without a reload", async () => {
+    vi.useFakeTimers();
+    reply = [200, { import: { status: "imported" } }];
+    card({ nextImportAt: new Date(Date.now() + 60_000).toISOString() });
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(button("Import again").getAttribute("aria-disabled")).toBe("false");
+    expect(screen.queryByTestId("leetcode-next-import")).toBeNull();
+    fireEvent.click(button("Import again"));
+    await act(() => vi.runAllTimersAsync());
+    expect(calls).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  it('DASH-20 after a save that imported, "Nothing imported yet" is not shown beside it', async () => {
+    reply = [200, { saved: true, import: { status: "imported" } }];
+    card(empty);
+    save("someone");
+    await screen.findByText("Profile imported.");
+    expect(screen.queryByText("Saved. Nothing imported yet.")).toBeNull();
   });
 
   it("DGN-11 a failed Import again says that the last import is kept; a 401 says sign in", async () => {

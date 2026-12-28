@@ -1,7 +1,7 @@
 import { type Diagnosis, diagnose } from "@careeros/shared";
 import { describe, expect, it } from "vitest";
 import { formatDate, formatDateTime } from "./time";
-import { buildDiagnosisView, type DiagnosisViewInput, topicRow } from "./view";
+import { buildDiagnosisView, type DiagnosisViewInput, percent, topicRow } from "./view";
 
 const NOW = new Date("2026-12-28T12:00:00Z");
 const DAY = 86_400_000;
@@ -44,6 +44,7 @@ const view = (over: Partial<DiagnosisViewInput> = {}) =>
     hasUsername: true,
     importEnabled: true,
     timeZone: "UTC",
+    neetCode: true,
     trackingOffLabel: null,
     ...over,
   });
@@ -89,7 +90,9 @@ describe("diagnosis view-model", () => {
     expect(metric(v, "coverage")?.value).toBe("19 of 21 topics are gaps");
     expect(metric(v, "depth")?.value).toBe("1 of 21 topics reached its target");
     expect(metric(v, "difficulty")?.value).toBe("62% Medium or Hard");
-    expect(metric(v, "difficulty")?.meaning).toContain("50% or more is good");
+    expect(metric(v, "difficulty")?.meaning).toBe(
+      "The share of your solved problems that are Medium or Hard. CareerOS's guide: 50% or more.",
+    );
     // Array (1 day) and its catalog neighbours have dates; String is stale.
     expect(metric(v, "recency")?.value).toBe("1 of 21 topics practiced in the last 30 days");
     const base = diagnosis();
@@ -130,7 +133,11 @@ describe("diagnosis view-model", () => {
 
   it("DGN-23 DGN-24 DGN-50 last practiced, the stale note, and practiced 0 against unknown", () => {
     const v = view();
-    expect(row(v, "array")).toMatchObject({ last: "1 day ago", staleNote: null, practiced: "0" });
+    expect(row(v, "array")).toMatchObject({
+      last: "1 day ago",
+      staleNote: null,
+      practiced: { text: "0" },
+    });
     expect(row(v, "string")).toMatchObject({
       last: "34 days ago",
       staleNote: "Not practiced for a while",
@@ -141,7 +148,7 @@ describe("diagnosis view-model", () => {
       "Today",
     );
     const empty = view({ diagnosis: diagnosis({ catalog: false }) });
-    expect(row(empty, "array")?.practiced).toBe("Not enough data");
+    expect(row(empty, "array")?.practiced).toEqual({ text: null, label: "Not available yet" });
   });
 
   it("DGN-23 the reason under the table; with an empty catalog an honest line instead", () => {
@@ -169,7 +176,27 @@ describe("diagnosis view-model", () => {
       diagnosis: diagnosis({ catalog: false }),
       trackingOffLabel: "Track coding problems",
     }).notes.find((n) => n.id === "tracking");
-    expect(empty?.text).toContain("when practiced counts are available");
+    expect(empty?.text).toBe(
+      "Problem tracking is off. When practiced counts are available, they will use the problems it tracks.",
+    );
+  });
+
+  it("DGN-27 NeetCode is named only when its gate is live", () => {
+    expect(view({ neetCode: false }).notes[0]?.text).toContain("different LeetCode problems");
+    expect(view({ neetCode: false }).notes[0]?.text).not.toContain("NeetCode");
+  });
+
+  it("DGN-53 the percentage is the integer one for every pair up to 300", () => {
+    const wrong: string[] = [];
+    for (let t = 1; t <= 300; t++) {
+      for (let n = 0; n <= t; n++) {
+        const exact = (100 * n - ((100 * n) % t)) / t;
+        if (percent(n / t) !== exact) wrong.push(`${n}/${t}`);
+        if (2 * n < t && percent(n / t) >= 50) wrong.push(`${n}/${t} reads as half`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect([percent(29 / 100), percent(57 / 100), percent(0.4999999)]).toEqual([29, 57, 49]);
   });
 
   it("DGN-55 the goal is stated", () => {

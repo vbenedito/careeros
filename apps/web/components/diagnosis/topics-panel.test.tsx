@@ -21,6 +21,7 @@ const view = buildDiagnosisView({
   hasUsername: false,
   importEnabled: false,
   timeZone: "UTC",
+  neetCode: true,
   trackingOffLabel: "Track coding problems",
 });
 
@@ -36,6 +37,7 @@ describe("diagnosis panels", () => {
     expect(within(table).getAllByRole("rowheader")).toHaveLength(21);
     const array = screen.getByTestId("topic-array");
     expect(array.textContent).toContain("Not imported yet");
+    expect(array.textContent).toContain("—Not available yet");
     const status = within(array).getAllByText("Not enough data");
     expect(status.some((el) => el.className.includes("border-dashed"))).toBe(true);
     expect(screen.getByRole("link", { name: "Turn on Track coding problems" })).toBeTruthy();
@@ -51,7 +53,7 @@ describe("diagnosis panels", () => {
     expect(
       screen.getByRole("link", { name: "Add your username in Settings" }).getAttribute("href"),
     ).toBe("/settings#leetcode");
-    expect(screen.getByRole("heading", { name: "What makes you strong in DSA" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Signs of strength in DSA" })).toBeTruthy();
     expect(screen.getByTestId("metric-coverage").textContent).toContain("Not enough data");
     expect(
       screen.getByText(

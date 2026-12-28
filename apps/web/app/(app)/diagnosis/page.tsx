@@ -42,6 +42,7 @@ export default async function DiagnosisPage() {
     tzStatus = "fallback";
     result = await loadDiagnosis(supabase, timeZone);
   }
+  const neetCode = extensionFeatureLive("problemTrackingNeetCode");
   const view = result.ok
     ? buildDiagnosisView({
         diagnosis: result.diagnosis,
@@ -49,10 +50,8 @@ export default async function DiagnosisPage() {
         hasUsername: result.hasUsername,
         importEnabled: leetcodeImportEnabled(),
         timeZone,
-        trackingOffLabel:
-          problemSetting === "off"
-            ? problemsCopy(extensionFeatureLive("problemTrackingNeetCode")).settingLabel
-            : null,
+        neetCode,
+        trackingOffLabel: problemSetting === "off" ? problemsCopy(neetCode).settingLabel : null,
       })
     : null;
 

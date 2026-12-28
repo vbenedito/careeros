@@ -64,7 +64,12 @@ export function TopicsPanel({ rows, notes }: { rows: TopicRowView[]; notes: Note
               </td>
               <td role="cell" className={`${CELL} tabular-nums`}>
                 <Label>Practiced</Label>
-                {row.practiced}
+                {row.practiced.text ?? (
+                  <>
+                    <span aria-hidden="true">—</span>
+                    <span className="sr-only">{row.practiced.label}</span>
+                  </>
+                )}
               </td>
               <td role="cell" className={CELL}>
                 <Label>Status</Label>

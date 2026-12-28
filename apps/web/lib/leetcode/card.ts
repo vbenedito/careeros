@@ -12,11 +12,10 @@ import { formatDateTime } from "@/lib/diagnosis/time";
 export const USERNAME_COPY = {
   title: "LeetCode username",
   label: "LeetCode username",
-  help: "Public profile only. No password.",
-  unverified: "CareerOS reads public solved counts and doesn't check that the profile is yours.",
+  help: "Public profile only. No password. CareerOS reads solved counts and the last 20 accepted problems. It doesn't check that the profile is yours.",
   importOff: "Importing is turned off for now. You can still save or remove your username.",
   notImported: "Saved. Nothing imported yet.",
-  changeNote: "Saving another username deletes the numbers imported from the old one.",
+  changeNote: "Saving another username deletes the imported numbers and your weekly summary.",
   saving: "Saving your username…",
   savingAndImporting: "Saving your username and importing your profile…",
   importing: "Importing your profile…",
@@ -53,7 +52,7 @@ export function nextAllowedOf(outcome: LeetCodeImportOutcome): string | null {
 
 /** DGN-05: one line, for Import again and for a save during the cooldown. */
 export const nextImportText = (iso: string, timeZone: string) =>
-  `Next import possible: ${formatDateTime(iso, timeZone)}. No import runs before that, also after saving.`;
+  `Next import possible: ${formatDateTime(iso, timeZone)}. Saving a username won't start one earlier.`;
 
 export const lastImportText = (iso: string, timeZone: string) =>
   `Last import: ${formatDateTime(iso, timeZone)}.`;

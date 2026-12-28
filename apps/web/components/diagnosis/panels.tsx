@@ -55,7 +55,7 @@ export function ProfileStrip({ profile }: { profile: ProfileView }) {
 /** DGN-51..55: the four metrics and what they do not say. */
 export function MetricsPanel({ metrics, goalText }: { metrics: MetricView[]; goalText: string }) {
   return (
-    <Panel title="What makes you strong in DSA">
+    <Panel title="Signs of strength in DSA">
       <dl className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {metrics.map((metric) => (
           <div key={metric.id} className="flex flex-col gap-1" data-testid={`metric-${metric.id}`}>

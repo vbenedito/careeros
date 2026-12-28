@@ -72,17 +72,30 @@ export function LeetCodeUsername({
   const [invalid, setInvalid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** An import just ran and the page's data has not caught up yet. */
+  const [justImported, setJustImported] = useState(false);
 
   useEffect(() => {
     setSaved(username);
     setValue(username ?? "");
   }, [username]);
   useEffect(() => setNext(nextImportAt), [nextImportAt]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new data replaces what the reply said
+  useEffect(() => setJustImported(false), [username, importedAt]);
   // The button opens again when the time passes, without a reload.
   useEffect(() => {
     if (!next) return;
-    const timer = setTimeout(() => setNext(null), Math.max(0, Date.parse(next) - Date.now()));
-    return () => clearTimeout(timer);
+    const wait = () => Date.parse(next) - Date.now();
+    const timer = setTimeout(() => setNext(null), Math.max(0, wait()));
+    // A timer can be late after the device slept: check again when the tab is looked at.
+    const check = () => {
+      if (wait() <= 0) setNext(null);
+    };
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [next]);
 
   const hasImport = saved !== null && saved === username && importedAt !== null;
@@ -112,6 +125,7 @@ export function LeetCodeUsername({
     if (!result.ok) return setError(cardError(result.status, "save"));
     setSaved(checked.username);
     setValue(checked.username);
+    setJustImported(result.data.import.status === "imported");
     const at = nextAllowedOf(result.data.import);
     if (at) setNext(at);
     setMessage(outcomeMessage(result.data.import, "save", { timeZone: zone, hasImport }));
@@ -119,7 +133,7 @@ export function LeetCodeUsername({
   }
 
   async function importAgain() {
-    if (busy) return;
+    if (busy || next) return;
     start("import");
     const result = await request("/api/settings/leetcode/import", {
       method: "POST",
@@ -176,7 +190,7 @@ export function LeetCodeUsername({
           {USERNAME_COPY.label}
         </label>
         <p id={helpId} className="text-sm text-muted-foreground">
-          {USERNAME_COPY.help} {USERNAME_COPY.unverified}
+          {USERNAME_COPY.help}
         </p>
         <div className="flex flex-wrap gap-2">
           <Input
@@ -207,9 +221,11 @@ export function LeetCodeUsername({
 
       {saved !== null ? (
         <div className="flex flex-col gap-2 text-sm">
-          <p data-testid="leetcode-last-import">
-            {hasImport && importedAt ? lastImportText(importedAt, zone) : USERNAME_COPY.notImported}
-          </p>
+          {hasImport && importedAt ? (
+            <p data-testid="leetcode-last-import">{lastImportText(importedAt, zone)}</p>
+          ) : justImported ? null : (
+            <p data-testid="leetcode-last-import">{USERNAME_COPY.notImported}</p>
+          )}
           <p className="text-muted-foreground">{USERNAME_COPY.changeNote}</p>
         </div>
       ) : null}
@@ -225,8 +241,8 @@ export function LeetCodeUsername({
           {importEnabled ? (
             <Button
               variant="outline"
-              disabled={next !== null}
-              aria-disabled={busy !== null}
+              // Not `disabled`: it keeps the focus, and the reason is read with the button.
+              aria-disabled={busy !== null || next !== null}
               aria-describedby={next ? nextId : undefined}
               onClick={() => void importAgain()}
             >
@@ -237,7 +253,7 @@ export function LeetCodeUsername({
             ref={removeRef}
             variant="destructive-ghost"
             aria-disabled={busy !== null}
-            onClick={() => setAsking(true)}
+            onClick={() => !busy && setAsking(true)}
           >
             Remove username
           </Button>

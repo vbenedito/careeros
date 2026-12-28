@@ -35,7 +35,8 @@ export interface TopicRowView {
   name: string;
   /** `text` is null with no import: the page shows a dash with `label` for screen readers. */
   solved: { text: string | null; label: string };
-  practiced: string;
+  /** `text` is null with an empty catalog: a dash with `label`, like `solved`. */
+  practiced: { text: string | null; label: string };
   /** `tone` is null for "Not enough data": a dashed outline and no colour (DGN-48). */
   status: { word: string; tone: StatusTone | null };
   last: string;
@@ -64,12 +65,18 @@ export interface DiagnosisViewInput {
   /** DGN-12 */
   importEnabled: boolean;
   timeZone: string;
+  /** EXTENSION_FEATURES.problemTrackingNeetCode is live (ENV-05c). */
+  neetCode: boolean;
   /** The label of the problem tracking switch when it is released and off (DGN-27), else null. */
   trackingOffLabel: string | null;
 }
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
-const percent = (share: number) => Math.floor(share * 100);
+/**
+ * Whole percent, rounded down. The margin repairs float error (0.29 * 100 is 28.999…) and is far
+ * smaller than the distance from any real share to the next whole percent.
+ */
+export const percent = (share: number) => Math.floor(share * 100 + 1e-9);
 
 const IMPORT_OFF = "Importing from LeetCode is turned off for now.";
 
@@ -140,7 +147,7 @@ function metricsOf({ diagnosis }: DiagnosisViewInput): MetricView[] {
       id: "difficulty",
       name: "Difficulty",
       value: share === "unknown" ? NOT_ENOUGH_DATA : `${percent(share)}% Medium or Hard`,
-      meaning: `Medium and Hard among the problems you solved. ${percent(DIAGNOSIS.DGN_MEDIUM_HARD_MIN_SHARE)}% or more is good.`,
+      meaning: `The share of your solved problems that are Medium or Hard. CareerOS's guide: ${percent(DIAGNOSIS.DGN_MEDIUM_HARD_MIN_SHARE)}% or more.`,
     },
     {
       id: "recency",
@@ -149,7 +156,7 @@ function metricsOf({ diagnosis }: DiagnosisViewInput): MetricView[] {
         recency === "unknown"
           ? NOT_ENOUGH_DATA
           : `${recency.recent} of ${recency.total} topics practiced in the last ${DIAGNOSIS.DGN_STALE_DAYS} days`,
-      meaning: "How many topics you practiced recently, from the dates CareerOS knows.",
+      meaning: "Counts only the dates CareerOS knows. The real number can be higher.",
     },
   ];
 }
@@ -179,20 +186,23 @@ export function topicRow(topic: DiagnosisTopic): TopicRowView {
     slug: topic.slug,
     name: topic.name,
     solved: solvedOf(topic),
-    practiced: topic.practised === "unknown" ? NOT_ENOUGH_DATA : String(topic.practised),
+    practiced:
+      topic.practised === "unknown"
+        ? { text: null, label: "Not available yet" }
+        : { text: String(topic.practised), label: String(topic.practised) },
     status: STATUS[topic.status],
     last: lastOf(topic.daysSince),
     staleNote: topic.stale ? "Not practiced for a while" : null,
   };
 }
 
-function notesOf({ diagnosis, trackingOffLabel }: DiagnosisViewInput): NoteView[] {
+function notesOf({ diagnosis, trackingOffLabel, neetCode }: DiagnosisViewInput): NoteView[] {
   // DGN-50: the rules answer "unknown" only when the catalog is empty, and then no date exists.
   const noCatalog = diagnosis.topics.every((t) => t.practised === "unknown");
   const notes: NoteView[] = [
     {
       id: "sources",
-      text: "Solved comes from your public LeetCode profile. Practiced counts the different LeetCode and NeetCode problems that CareerOS tracked.",
+      text: `Solved comes from your public LeetCode profile. Practiced counts the different ${neetCode ? "LeetCode and NeetCode" : "LeetCode"} problems that CareerOS tracked.`,
     },
   ];
   if (noCatalog) {
@@ -207,7 +217,7 @@ function notesOf({ diagnosis, trackingOffLabel }: DiagnosisViewInput): NoteView[
     notes.push({
       id: "tracking",
       text: noCatalog
-        ? "Problem tracking is off. The diagnosis will use it when practiced counts are available."
+        ? "Problem tracking is off. When practiced counts are available, they will use the problems it tracks."
         : "The diagnosis sees more when problem tracking is on.",
       link: { href: SETTINGS_PROBLEMS_HREF, label: `Turn on ${trackingOffLabel}` },
     });

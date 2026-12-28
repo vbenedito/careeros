@@ -12,7 +12,7 @@ describe("weekly summary view-model", () => {
     );
     expect(text({ status: "notice" })).toBe("notice");
     expect(text({ status: "not_due", nextAt: "2027-01-03T10:00:00Z" })).toBe(
-      "The next summary is due on Jan 3, 2027. Open this page on or after that day.",
+      "The next summary is due on Jan 3, 2027. Open this page after that day.",
     );
     expect(text({ status: "no_data" })).toContain("There isn't enough data for a summary yet.");
     expect(text({ status: "busy" })).toContain("being written in another window");
