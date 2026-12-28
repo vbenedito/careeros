@@ -6,12 +6,15 @@
  * gate. The weekly paragraph is not touched (DGN-30).
  */
 import { DiagnosisGoalRequestSchema } from "@careeros/shared";
+import { diagnosisEnabled } from "@/lib/env";
 import { fail, json } from "@/lib/http/json";
 import { rpcFailure } from "@/lib/leetcode/rpc-failure";
 import { isSameOrigin } from "@/lib/security/origin";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 
 export async function PUT(request: Request) {
+  // DGN-56: until the release the feature does not exist. DELETE routes are never gated.
+  if (!diagnosisEnabled()) return fail(404, "NOT_FOUND");
   if (!isSameOrigin(request)) return fail(403, "FORBIDDEN");
   if (!(await getCurrentUser())) return fail(401, "NOT_AUTHENTICATED");
 

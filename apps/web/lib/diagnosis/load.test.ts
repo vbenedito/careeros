@@ -34,6 +34,15 @@ describe("loadDiagnosis", () => {
     });
   });
 
+  it("DGN-46 says whether a username is saved and gives the goal, without the username", async () => {
+    const saved = await load();
+    expect(saved).toMatchObject({ ok: true, hasUsername: true, goal: 30 });
+    expect(JSON.stringify(saved)).not.toContain(USERNAME);
+    db.tables.leetcode_profiles = [];
+    db.tables.account_settings = [{ diagnosis_goal: 40 }];
+    expect(await load()).toMatchObject({ hasUsername: false, goal: 40 });
+  });
+
   it("DGN-22 DGN-49 has the 21 topics; with no row the goal is 30", async () => {
     const topics = await topicsOf();
     expect(topics.size).toBe(21);

@@ -87,6 +87,14 @@ export function aiEnabled(): boolean {
 }
 
 /**
+ * DGN-56: release switch of the Diagnosis screens and their routes. Only the exact value `true`
+ * turns them on; missing or anything else = off. Read per request; never sent to the browser.
+ */
+export function diagnosisEnabled(): boolean {
+  return process.env.DIAGNOSIS_ENABLED === "true";
+}
+
+/**
  * DGN-41: monthly spend cap in USD (calendar month, UTC). A plain non-negative decimal such as `5`
  * or `7.50`; missing or anything else = null, which keeps AI calls off.
  */

@@ -1,26 +1,37 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { AccountSettings } from "@/components/settings/account-settings";
+import { DiagnosisGoal } from "@/components/settings/diagnosis-goal";
 import { ExtensionSettings } from "@/components/settings/extension-settings";
+import { LeetCodeUsername, WeeklySummarySwitch } from "@/components/settings/leetcode-username";
 import { ProblemSites } from "@/components/settings/problem-sites";
 import { ProblemsSetting } from "@/components/settings/problems-setting";
 import { TrackedSites } from "@/components/settings/tracked-sites";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { isRecentSignIn } from "@/lib/auth/recent-sign-in";
 import { isAuthProvider } from "@/lib/auth/routes";
-import { extensionFeatureLive, extensionId } from "@/lib/env";
+import {
+  aiEnabled,
+  diagnosisEnabled,
+  extensionFeatureLive,
+  extensionId,
+  leetcodeImportEnabled,
+} from "@/lib/env";
+import { SUMMARY_SWITCH_COPY, USERNAME_COPY } from "@/lib/leetcode/card";
+import { loadDiagnosisSettings } from "@/lib/leetcode/settings-data";
 import { problemsCopy } from "@/lib/problems/copy";
 import { hasStoredProblems, loadProblemSetting, loadProblemSiteRules } from "@/lib/problems/data";
 import { isProblemDomainTracked } from "@/lib/problems/settings";
 import { SITE_COPY } from "@/lib/problems/sites";
 import { providerLabel } from "@/lib/settings/account";
+import { GOAL_COPY } from "@/lib/settings/goal";
 import { createClient } from "@/lib/supabase/server";
 
 // ENV-05c: the gate reads EXTENSION_STORE_VERSION per request; never prerender this page.
 export const dynamic = "force-dynamic";
 
 /**
- * DASH-12..14. Data is loaded with the user's session (DASH-15, RLS applies).
+ * DASH-12..14, DASH-20. Data is loaded with the user's session (DASH-15, RLS applies).
  * Heading outline (#78): h1 Settings → h2 per card → h3 inside a card (Delete account).
  */
 export default async function SettingsPage({
@@ -38,13 +49,17 @@ export default async function SettingsPage({
   // ENV-05c, PSR-21: "Problem sites" needs extension 0.4.0 in the store.
   const rulesLive = released && extensionFeatureLive("problemRules");
   const copy = problemsCopy(neetCode);
-  const [{ data: claims }, sites, problemSetting, storedProblems, siteRules] = await Promise.all([
-    supabase.auth.getClaims(),
-    supabase.from("tracked_domains").select("id, domain").order("domain"),
-    released ? loadProblemSetting(supabase) : Promise.resolve("unknown" as const),
-    released ? hasStoredProblems(supabase) : Promise.resolve(false),
-    rulesLive ? loadProblemSiteRules(supabase) : Promise.resolve(null),
-  ]);
+  // DGN-56: off = no Diagnosis cards and none of their reads. Neither needs the extension.
+  const diagnosisLive = diagnosisEnabled();
+  const [{ data: claims }, sites, problemSetting, storedProblems, siteRules, diagnosis] =
+    await Promise.all([
+      supabase.auth.getClaims(),
+      supabase.from("tracked_domains").select("id, domain").order("domain"),
+      released ? loadProblemSetting(supabase) : Promise.resolve("unknown" as const),
+      released ? hasStoredProblems(supabase) : Promise.resolve(false),
+      rulesLive ? loadProblemSiteRules(supabase) : Promise.resolve(null),
+      diagnosisLive ? loadDiagnosisSettings(supabase) : Promise.resolve(null),
+    ]);
   const user = claims?.claims;
   if (!user) redirect("/sign-in");
   const email = typeof user.email === "string" ? user.email : "";
@@ -105,6 +120,61 @@ export default async function SettingsPage({
               )}
             </CardContent>
           </Card>
+        ) : null}
+        {diagnosis ? (
+          <>
+            <Card id="leetcode" aria-labelledby="leetcode-title" className="scroll-mt-4">
+              <CardHeader>
+                <CardTitle id="leetcode-title" variant="section">
+                  {USERNAME_COPY.title}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                {diagnosis.profile ? (
+                  <LeetCodeUsername
+                    username={diagnosis.profile.username}
+                    importedAt={diagnosis.profile.importedAt}
+                    nextImportAt={diagnosis.nextImportAt}
+                    importEnabled={leetcodeImportEnabled()}
+                  />
+                ) : (
+                  <p role="alert" className="text-sm">
+                    {USERNAME_COPY.loadError}
+                  </p>
+                )}
+                {diagnosis.profile ? (
+                  <div className="border-t border-border pt-4">
+                    {diagnosis.summary === "unknown" ? (
+                      <p role="alert" className="text-sm">
+                        {SUMMARY_SWITCH_COPY.loadError}
+                      </p>
+                    ) : (
+                      <WeeklySummarySwitch
+                        on={diagnosis.summary === "on"}
+                        aiEnabled={aiEnabled()}
+                      />
+                    )}
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+            <Card id="diagnosis-goal" aria-labelledby="goal-title" className="scroll-mt-4">
+              <CardHeader>
+                <CardTitle id="goal-title" variant="section">
+                  {GOAL_COPY.title}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {diagnosis.goal === null ? (
+                  <p role="alert" className="text-sm">
+                    {GOAL_COPY.loadError}
+                  </p>
+                ) : (
+                  <DiagnosisGoal goal={diagnosis.goal} />
+                )}
+              </CardContent>
+            </Card>
+          </>
         ) : null}
         {rulesLive ? (
           <Card id="problem-sites" aria-labelledby="problem-sites-title" className="scroll-mt-4">

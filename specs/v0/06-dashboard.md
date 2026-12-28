@@ -4,6 +4,8 @@ Status: **Approved (2026-11-04)** · Source: *V0 UI/UX Design and Implementation
 
 Amended 2026-12-28 (#325): `/api/ai/notice` also takes `DELETE`, the Weekly summary switch off (DGN-36).
 
+Amended 2026-12-28 (#325): the screens of v2.0 are built: final places and texts of DASH-01, DASH-19 and DASH-20; `/diagnosis`, its navigation item and the two Settings cards are behind the release switch `DIAGNOSIS_ENABLED` (DGN-56).
+
 Amended 2026-12-27 (#391, product owner): new route `PUT /api/settings/diagnosis-goal`; DASH-19 shows targets, practised counts and four metrics; DASH-20 routes are named. The route table now names the built routes `/api/settings/leetcode` and `/api/settings/leetcode/import` (it said `/api/leetcode/*`).
 
 Amended 2026-11-11 (#131): §2 route table and sign-in messages, DASH-07 component, error pages, to match `apps/web/app`.
@@ -64,6 +66,7 @@ No other pages or navigation items in v0. *Amended 2026-12-07 (#318):* v2.0 adds
 
 - **DASH-01** Collapsible sidebar (shadcn `Sidebar`, `collapsible="icon"`). Expanded: logo + "CareerOS", nav item **Dashboard**; bottom: **Settings** and the user menu (avatar, email, Sign out). Collapsed: icons with tooltips. State persisted in a cookie (component default).
   *Amended 2026-12-07 (#318):* the nav items are **Dashboard** and **Diagnosis**, in this order; **Settings** stays at the bottom. The active item has `aria-current="page"`. The Reviews item (v2.1) is not shown.
+  *Amended 2026-12-28 (#325):* the rail (from 1024 px) and the drawer list **Dashboard**, **Diagnosis** (lucide `Target`) and **Settings**, in this order; Diagnosis only with `DIAGNOSIS_ENABLED` (DGN-56).
 - **DASH-02** Below `md`: sidebar becomes a drawer (`Sheet`) opened from a header button. Its scroll lock's `<style>` carries the CSP nonce (SEC-09). Before hydration the button's accessible name follows the CSS breakpoint ("Open menu" below `md`), so it is never wrong on a phone. Amended 2026-11-12 (#68).
 - **DASH-03** Header: page title · period selector · theme toggle (Light / Dark / System via `next-themes`). When the header is too narrow for one row, the period selector moves to a second row; the page never scrolls sideways.
 
@@ -112,7 +115,9 @@ No other pages or navigation items in v0. *Amended 2026-12-07 (#318):* v2.0 adds
 ## 5b. Diagnosis *(#318, proposed)*
 
 - **DASH-19** **Diagnosis page** (`/diagnosis`): `h1` "Diagnosis", no period selector. Top: the summary numbers and "Profile imported &lt;date&gt;" (DGN-25). Then "This week's summary" (DGN-28..35, including the one-time notice). Then the **Topics** table (DGN-21..26): topic, solved, status, days since practiced with "Not enough data" and the stale note. Under the table, when **Track coding problems** is off, one line says the diagnosis sees more with it on (DGN-27, P6). States per DGN-46. Numbers load like the dashboard (DASH-15, viewer's time zone from DASH-07); the paragraph is fetched after the page renders from `POST /api/diagnosis/summary`. AI text is rendered as text nodes only. *Amended 2026-12-27 (#391, product owner):* each topic also shows its target and practised count (DGN-49, DGN-50); the page shows the four metrics and what is not measured (DGN-51..55), and lets the user change the goal through `PUT /api/settings/diagnosis-goal` `{ "goal": 10..100 }` (Origin check and session, SEC-08). Final places and texts: #325.
+  *Amended 2026-12-28 (#325):* built with `h1` "Diagnosis": set-up panel (no username or no import, link to `/settings#leetcode`) or the solved strip; "This week's summary"; "What makes you strong in DSA"; "Topics" (table: Topic, Solved, Practiced, Status, Last practiced; two columns below 768 px). Load error: "Couldn't load your diagnosis", as DASH-11. The goal is changed in Settings (DASH-20), not on this page. With `DIAGNOSIS_ENABLED` off the page answers 404 (DGN-56).
 - **DASH-20** **LeetCode username card** in Settings, right after the problem tracking card (design finding 6): field, **Save**, last import time, **Import again** (disabled during the cooldown, with the next allowed time), **Remove** (red text button, then a confirm step that says the imported data and the weekly summary are deleted and study time stays). A **Weekly summary** switch turns the AI paragraph off or on (DGN-36, P8). States and texts per DGN-11 and DGN-47. *Amended 2026-12-27 (#391, product owner):* the card calls `/api/settings/leetcode` and `/api/settings/leetcode/import`; it does not change otherwise.
+  *Amended 2026-12-28 (#325):* Settings order: Tracked sites, the problem tracking card, **LeetCode username** (`#leetcode`), **Diagnosis goal** (`#diagnosis-goal`), Problem sites, Extension, Account. **Remove username** opens "Remove your LeetCode username?" and the **Weekly summary** switch is inside the username card (DGN-47). The goal card takes a whole number from 10 to 100, shows the three targets and saves through `PUT /api/settings/diagnosis-goal`. Neither card depends on the extension; both only with `DIAGNOSIS_ENABLED` (DGN-56). A card whose data could not be read says so and the others still work.
 
 ## 6. Data loading
 

@@ -34,6 +34,8 @@ export CI=true # githubApiBase and leetcodeGraphqlUrl also require it
 # DGN-07: the LeetCode import is on, and its calls go to the fake server that the integration test
 # itself runs on this port (apps/web/tests/integration/leetcode.int.test.ts). Never leetcode.com.
 export LEETCODE_IMPORT_ENABLED=true
+# DGN-56: the Diagnosis screens and routes are on for the build and both servers.
+export DIAGNOSIS_ENABLED=true
 export LEETCODE_GRAPHQL_STUB=http://127.0.0.1:4011
 export OPS_GITHUB_API_STUB=http://127.0.0.1:4010
 

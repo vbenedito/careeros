@@ -19,23 +19,23 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function frame() {
+function frame(diagnosis = true) {
   return render(
     <SidebarProvider>
-      <AppSidebar email="a@example.test" />
+      <AppSidebar email="a@example.test" diagnosis={diagnosis} />
       <PageHeader title="Dashboard" actions={<span>period</span>} />
     </SidebarProvider>,
   );
 }
 
 describe("RDS-20 frame: rail from 1024 px, top bar and drawer below", () => {
-  it("RDS-20 the rail lists Dashboard and Settings with the current page marked, and is hidden below lg", () => {
+  it("RDS-20 DASH-01 DGN-45 the rail lists Dashboard, Diagnosis and Settings with the current page marked, and is hidden below lg", () => {
     frame();
     const rail = screen.getByRole("navigation", { hidden: true, name: "Main navigation" });
     expect(rail.className).toContain("hidden");
     expect(rail.className).toContain("lg:flex");
     const links = within(rail).getAllByRole("link", { hidden: true });
-    expect(links.map((l) => l.textContent)).toEqual(["Dashboard", "Settings"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Dashboard", "Diagnosis", "Settings"]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     expect(links[0]?.getAttribute("title")).toBe("Dashboard");
   });
@@ -49,10 +49,23 @@ describe("RDS-20 frame: rail from 1024 px, top bar and drawer below", () => {
     const drawer = await screen.findByRole("dialog", { name: "Main navigation" });
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     const links = within(drawer).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Dashboard", "Settings"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Dashboard", "Diagnosis", "Settings"]);
     // RDS-06: the drawer's links are at least 44 px.
     for (const link of links) expect(link.className).toContain("min-h-11");
     expect(drawer.className).toContain("lg:hidden");
+  });
+
+  it("DGN-56 off: no Diagnosis item in the rail or the drawer", async () => {
+    frame(false);
+    const rail = screen.getByRole("navigation", { hidden: true, name: "Main navigation" });
+    expect(within(rail).queryByRole("link", { hidden: true, name: "Diagnosis" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const drawer = await screen.findByRole("dialog", { name: "Main navigation" });
+    expect(
+      within(drawer)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["Dashboard", "Settings"]);
   });
 
   it("RDS-20 the top bar has the title as the page's one h1, the actions and the theme toggle", () => {

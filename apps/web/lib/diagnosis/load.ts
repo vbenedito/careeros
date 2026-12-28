@@ -10,7 +10,8 @@ import { classifyLoadError, type LoadErrorKind } from "@/lib/dashboard/load-erro
 import { logDbError } from "@/lib/leetcode/import";
 
 export type DiagnosisResult =
-  | { ok: true; diagnosis: Diagnosis }
+  /** `goal` and `hasUsername` are for the page (DGN-46, DGN-55). The username itself is not read. */
+  | { ok: true; diagnosis: Diagnosis; goal: number; hasUsername: boolean }
   /** The same reasons as `loadDashboard`: the caller retries `invalid-time-zone` in UTC (DASH-07). */
   | { ok: false; reason: "invalid-time-zone" | LoadErrorKind };
 
@@ -95,12 +96,13 @@ export async function loadDiagnosis(
       ),
     ]);
     const profile = profiles[0];
+    // DGN-49: no row means the default goal.
+    const goal = settings[0]?.diagnosis_goal ?? DIAGNOSIS.DGN_GOAL_DEFAULT;
     const diagnosis = diagnose({
       catalog: {
         problems: problems.map((p) => ({ slug: p.slug, topicSlugs: p.topic_slugs })),
       },
-      // DGN-49: no row means the default goal.
-      goal: settings[0]?.diagnosis_goal ?? DIAGNOSIS.DGN_GOAL_DEFAULT,
+      goal,
       import: profile?.imported_at
         ? {
             solved: {
@@ -125,7 +127,8 @@ export async function loadDiagnosis(
       now,
       timeZone,
     });
-    return { ok: true, diagnosis };
+    // DATA-20: the row exists as soon as a username is saved.
+    return { ok: true, diagnosis, goal, hasUsername: profile !== undefined };
   } catch (error) {
     const { error: cause, status } = error instanceof ReadError ? error.reply : {};
     if (cause?.message === "INVALID_TIME_ZONE") return { ok: false, reason: "invalid-time-zone" };

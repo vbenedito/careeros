@@ -39,6 +39,15 @@ export function syncTimeZoneCookie(zone: string | undefined): boolean {
 export type TimeZoneStatus = "viewer" | "unresolved" | "fallback";
 
 const UtcContext = createContext(false);
+const SettledContext = createContext(true);
+
+/**
+ * False only inside the UTC page that a first visit keeps hidden behind the skeleton (DASH-07):
+ * work that must happen once, in the viewer's zone, waits for true (DGN-28).
+ */
+export function useTimeZoneSettled(): boolean {
+  return useContext(SettledContext);
+}
 
 /**
  * DASH-07 (#70): writes the browser's IANA time zone to the `tz` cookie and refreshes the page
@@ -88,7 +97,9 @@ export function TimeZoneGate({
     return (
       <>
         <div className="tz-pending-skeleton flex flex-col">{skeleton}</div>
-        <div className="tz-pending-content flex flex-col">{utcPage}</div>
+        <div className="tz-pending-content flex flex-col">
+          <SettledContext.Provider value={false}>{utcPage}</SettledContext.Provider>
+        </div>
       </>
     );
   }

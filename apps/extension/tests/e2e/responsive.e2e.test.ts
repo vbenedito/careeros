@@ -7,7 +7,8 @@
  * (PRB-16, DASH-16); the five /admin tabs for an admin account (#232, #252, #342, RDS-30..32, ADM-09..20), in light and dark, closed
  * and with every <details> opened in the browser, with the GitHub reads answered by
  * scripts/ci/github-stub.ts (invented sessions, issues, PRs and workflow runs), so the cards,
- * charts, tables and the diagram render. Full-page screenshots go to responsive-screenshots/.
+ * charts, tables and the diagram render; the Diagnosis page (DASH-19, DGN-48) with and without data,
+ * in light and dark, and Settings' LeetCode and goal cards with the remove dialog (DASH-20). Full-page screenshots go to responsive-screenshots/.
  */
 import { randomUUID } from "node:crypto";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
@@ -364,6 +365,95 @@ describe("app pages responsive layout (TEST-01)", () => {
       }
     }
   }
+
+  /**
+   * DASH-19, DASH-20, DGN-48: an account with an imported profile and tracked problems. The catalog
+   * rows are removed afterwards: other suites expect the catalog empty.
+   */
+  describe("diagnosis", () => {
+    const diagnosisEmail = `e2e-responsive-diagnosis-${stamp}@example.test`;
+    let diagnosisCookies: Cookies;
+    const CATALOG = ["e2e-diag-two-sum", "e2e-diag-graph"];
+
+    beforeAll(async () => {
+      const id = createOAuthUser(diagnosisEmail);
+      sql(`insert into public.problem_catalog (frontend_id, slug, difficulty, topic_slugs, paid)
+           values (900001, '${CATALOG[0]}', 'Easy', '{array,hash-table}', false),
+                  (900002, '${CATALOG[1]}', 'Medium', '{graph,breadth-first-search}', false);
+           insert into public.leetcode_profiles
+             (user_id, username, solved_easy, solved_medium, solved_hard, solved_all, imported_at)
+           values ('${id}', '${"a".repeat(30)}', 1234, 2345, 345, 3924, now());
+           insert into public.leetcode_topic_counts (user_id, topic_slug, solved, last_accepted_at)
+           values ('${id}', 'array', 1400, now()),
+                  ('${id}', 'dynamic-programming', 15, now() - interval '40 days'),
+                  ('${id}', 'graph', 2, null);
+           insert into public.account_settings (user_id, track_problems) values ('${id}', true)`);
+      for (const slug of CATALOG) {
+        const sessionId = randomUUID();
+        sql(`insert into public.study_sessions (id, user_id, device_id, domain, started_at, ended_at)
+             values ('${sessionId}', '${id}', gen_random_uuid(), 'leetcode.com',
+                     now() - interval '1 hour', now() - interval '50 minutes');
+             insert into public.study_session_problems (session_id, user_id, domain, problem_slug)
+             values ('${sessionId}', '${id}', 'leetcode.com', '${slug}')`);
+      }
+      ({ cookies: diagnosisCookies } = await dashboardSession(diagnosisEmail));
+    });
+
+    afterAll(() => {
+      sql(
+        `delete from public.problem_catalog where slug in (${CATALOG.map((s) => `'${s}'`).join(",")})`,
+      );
+    });
+
+    for (const data of [true, false]) {
+      for (const scheme of ["light", "dark"] as const) {
+        for (const width of WIDTHS) {
+          const name = `diagnosis-${data ? "data" : "empty"}-${scheme}`;
+          it(`TEST-01 DASH-19 DGN-48 ${name} at ${width}px: no overflow, touch targets`, async () => {
+            const jar = data ? diagnosisCookies : cookies;
+            const page = await open("/diagnosis", width, true, jar, scheme);
+            await page.getByRole("heading", { name: "Topics" }).waitFor();
+            const table = page.getByRole("table", { name: /^Topics:/ });
+            expect(await table.getByRole("rowheader").count()).toBe(21);
+            if (data) await page.getByText("Profile imported").waitFor();
+            else await page.getByRole("heading", { name: "Add your LeetCode username" }).waitFor();
+            // The summary has answered (AI is off in CI).
+            await expect.poll(() => page.getByText("Loading this week's summary…").count()).toBe(0);
+            await expect
+              .poll(() => page.evaluate(() => document.documentElement.classList.contains("dark")))
+              .toBe(scheme === "dark");
+            await saveScreenshot(page, `${name}-${width}`);
+            await assertResponsive(page, { label: name });
+          });
+        }
+      }
+    }
+
+    for (const width of WIDTHS) {
+      it(`TEST-01 DASH-20 DGN-03 Settings' Diagnosis cards and remove dialog at ${width}px`, async () => {
+        const page = await open("/settings", width, true, diagnosisCookies);
+        await page.getByRole("heading", { name: "LeetCode username" }).waitFor();
+        await page.getByRole("heading", { name: "Diagnosis goal" }).waitFor();
+        await saveScreenshot(page, `settings-diagnosis-${width}`);
+        await assertResponsive(page, { label: "settings with the diagnosis cards" });
+        const dialog = page.getByRole("dialog", { name: "Remove your LeetCode username?" });
+        // A click before React has hydrated does nothing, so click again until the dialog is up.
+        await expect
+          .poll(
+            async () => {
+              if (!(await dialog.isVisible())) {
+                await page.getByRole("button", { name: "Remove username" }).click();
+              }
+              return dialog.isVisible();
+            },
+            { timeout: 15_000 },
+          )
+          .toBe(true);
+        await saveScreenshot(page, `settings-remove-username-dialog-${width}`);
+        await assertResponsive(page, { label: "settings, remove username dialog open" });
+      });
+    }
+  });
 
   for (const scheme of ["light", "dark"] as const) {
     it(`TEST-01 DASH-02 RDS-20 the mobile drawer at 390px, ${scheme}, closed and open`, async () => {

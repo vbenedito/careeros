@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   sameOrigin: true,
@@ -32,6 +32,7 @@ let logged: string[] = [];
 
 beforeEach(() => {
   logged = [];
+  vi.stubEnv("DIAGNOSIS_ENABLED", "true");
   vi.spyOn(console, "error").mockImplementation((line) => {
     logged.push(String(line));
   });
@@ -42,6 +43,8 @@ beforeEach(() => {
     reply: { error: null },
   });
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("POST /api/ai/notice", () => {
   it("SEC-08 AUTH-03 another origin is 403 and no session is 401, before anything runs", async () => {
@@ -123,5 +126,22 @@ describe("DELETE /api/ai/notice", () => {
     expect(logged.map((l) => JSON.parse(l))).toEqual([
       { level: "error", event: "ai.notice_off_failed", code: "XX000", status: 500 },
     ]);
+  });
+});
+
+describe("DGN-56 release switch", () => {
+  it("DGN-56 off: Continue answers 404 and stores nothing", async () => {
+    vi.stubEnv("DIAGNOSIS_ENABLED", "");
+    const res = await post();
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "NOT_FOUND" });
+    expect(state.calls).toEqual([]);
+  });
+
+  it("DGN-56 DGN-36 off: DELETE still turns the summary off", async () => {
+    vi.stubEnv("DIAGNOSIS_ENABLED", "");
+    const res = await off();
+    expect(res.status).toBe(200);
+    expect(state.calls).toEqual([["turn_off_weekly_summary"]]);
   });
 });

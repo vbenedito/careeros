@@ -41,6 +41,7 @@ const post = () => POST(new Request("http://x/api/diagnosis/summary", { method: 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("AI_ENABLED", "true");
+  vi.stubEnv("DIAGNOSIS_ENABLED", "true");
   db = new FakeDatabase();
   Object.assign(state, {
     sameOrigin: true,
@@ -115,5 +116,16 @@ describe("POST /api/diagnosis/summary", () => {
     expect(Number(lease?.[1])).toBeGreaterThan(maxDuration);
     // The flow plans its last start with the same limit.
     expect(ROUTE_MAX_MS).toBe(maxDuration * 1000);
+  });
+});
+
+describe("DGN-56 release switch", () => {
+  it("DGN-56 off: 404, no database request and no provider call", async () => {
+    vi.stubEnv("DIAGNOSIS_ENABLED", "");
+    const response = await post();
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "NOT_FOUND" });
+    expect(db.requests).toEqual([]);
+    expect(state.calls).toEqual([]);
   });
 });

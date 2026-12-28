@@ -10,6 +10,8 @@ Amended 2026-12-27 (#324, product owner): DGN-30, the 7 days also count from the
 
 Amended 2026-12-27 (#322, product owner): the real-route test of DGN-14 runs in production after the merge, with one exception to DGN-12 for the minutes of the test; V5 closed without an official source.
 
+Amended 2026-12-28 (#325): the screens. Final places and texts of DGN-11, 25, 27, 35, 45..48, 55; new DGN-56 (release switch, `DIAGNOSIS_ENABLED`, product owner).
+
 Amended specs (each carries an `Amended 2026-12-07 (#318)` line): [PRB-19 note in 05-problem-sites](../v1/05-problem-sites.md), [SEC-13 and the data inventory](../v0/07-security-privacy.md), [DATA](../v0/04-data-model.md) (DATA-12, DATA-19..25), [DASH](../v0/06-dashboard.md) (DASH-01, routes, DASH-19, DASH-20). ENT is **not** changed: v2.0 adds no plan limit (diagnosis is free, D18; the import cooldown and the weekly cadence are product constants, not plan limits).
 
 ## 1. Objective
@@ -67,6 +69,7 @@ Values marked **TL** are the tech lead's proposals, confirmed by the product own
 | `AI_MONTHLY_SPEND_CAP_USD` | 5 | PO (P2, 2026-12-07), while the product owner is the only user. O8. Calendar month in UTC |
 | `AI_ENABLED` | server-only env, `true`/`false` | O8 kill switch for every AI call. Missing = off |
 | `LEETCODE_IMPORT_ENABLED` | server-only env, `true`/`false` | Kill switch for the import. Missing = off |
+| `DIAGNOSIS_ENABLED` | server-only env, `true`/`false` | Release switch of the screens and their routes (DGN-56). Missing = off |
 
 Mirrored in `packages/shared`; the spec is the source of truth.
 
@@ -86,6 +89,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-09** **Validation.** The reply is validated with a schema in `packages/shared`. GraphQL `errors`, missing or wrong-typed fields: fail closed, store nothing, log the status only.
 - **DGN-10** **What is stored (counts only).** From a valid reply the server stores: the solved count per difficulty (Easy, Medium, Hard, All); per topic (LeetCode tag slug), the solved count and the date of the most recent accepted submission among the last 20 whose slug is in the catalog with that tag (null when none); the import time. It does **not** store the submission list, titles, slugs, submission ids, languages, the profile's name, avatar, ranking or any other field. Topic counts are never added together (one problem has several tags).
 - **DGN-11** **Errors shown** (design S4): `matchedUser` null → "We couldn't find this username, or the profile isn't public."; block, timeout or pause → "Couldn't read the profile now. Try again later."; busy → DGN-06. Each says what to do next. A failed import keeps the last good data.
+  - *Amended 2026-12-28 (#325):* the screen adds what to do next: not found → "… Check the spelling and save it again."; after **Save** the message starts with "Username saved."; after a failed **Import again** of an imported profile it adds "Your last import is kept." Cooldown and attempts give the next allowed time.
 - **DGN-12** **Kill switch.** With `LEETCODE_IMPORT_ENABLED` not `true`, the server never calls LeetCode; the card still saves and removes the username and says the import is turned off for now. `LEETCODE_IMPORT_ENABLED` is set to `true` in production only when the privacy page text of SEC-13 (amended #318, the LeetCode import part) is live and section 9 has a result that allows it (DGN-14). **One exception** (product owner, 2026-12-27): it may be `true` for the few minutes of the DGN-14 test, and is turned off right after it.
 - **DGN-13** **Fallback.** The diagnosis works with no username and with a failed import: it then uses tracked data only (DGN-23), as for NeetCode (D7).
 - **DGN-14** **Vercel IP test.** Amended 2026-12-27 (#322, product owner): #322 is merged with the import off; then the product owner turns it on in production for a few minutes, runs one import of his own username through the real route, removes the username (which deletes the imported data, DGN-03) and turns the import off again. The tech lead records the result in section 9 (outcome and status codes only, no counts and no username). If LeetCode blocks it, `LEETCODE_IMPORT_ENABLED` stays off and the product owner decides the next step (spike f.2). The import is not released before section 9 has a result.
@@ -114,10 +118,13 @@ Mirrored in `packages/shared`; the spec is the source of truth.
   - *Amended 2026-12-27 (#391, product owner):* unchanged; the same `DGN_STALE_DAYS` is the window of the recency metric (DGN-54).
 - **DGN-25** **Summary numbers** at the top: solved Easy, Medium, Hard and All from the import, and "Profile imported &lt;date&gt;" (design finding 4).
   - *Amended 2026-12-27 (#391, product owner):* the difficulty counts are unchanged; DGN-53 adds one number made from them.
+  - *Amended 2026-12-28 (#325):* the strip shows All, Easy, Medium and Hard, with "Problems solved on LeetCode. Profile imported Dec 27, 2026." (viewer's zone).
 - **DGN-26** **Order.** Gap first, then Steady, then Strength, then "Not enough data"; inside a group, by topic name.
   - *Amended 2026-12-27 (#391, product owner):* unchanged; the 21 topics are always listed.
 - **DGN-27** **Tracked data without the setting.** The diagnosis does not need **Track coding problems** on. With it off, DGN-23 (b) has no input (O4). The page then shows one line under the table: the diagnosis sees more with **Track coding problems** on (P6, 2026-12-07).
   - *Amended 2026-12-27 (#391, product owner):* with the setting off the practised count (DGN-50) gets no new problems either.
+  - *Amended 2026-12-28 (#325):* the line reads "The diagnosis sees more when problem tracking is on." with a link "Turn on Track coding problems" (the setting's name of the released version) to `/settings#problems`; with an empty catalog it says instead that the diagnosis will use it when practiced counts are available. It shows only while problem tracking is released and off.
+  - *Amended 2026-12-28 (#325):* while the catalog is empty, no topic has a date and the practiced count is unknown; the line under the table then says "Practice dates and practiced counts aren't available yet." in place of the sentence of DGN-23.
 
 **Goal, practised count and metrics** (*added 2026-12-27, #391, product owner*)
 
@@ -128,6 +135,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-53** **Difficulty:** the share of Medium and Hard among the solved problems, (medium + hard) / (easy + medium + hard). Good from `DGN_MEDIUM_HARD_MIN_SHARE`. With no import or nothing solved: "unknown".
 - **DGN-54** **Recency:** the number of topics practised within `DGN_STALE_DAYS` (a known date of DGN-23 that is not stale), and the number of topics. It works with no import. When no topic has a known date: "unknown", never 0.
 - **DGN-55** **What the page explains** (final texts and screens: #325). What each of the four metrics means. What is **not** measured: speed, how well the user explains a solution, and whether help was used. That the topics and targets are CareerOS's own guide, not an official rule.
+  - *Amended 2026-12-28 (#325):* final texts are on the Diagnosis page in the panel "What makes you strong in DSA" (the four metrics, what is not measured, the own-guide line and the goal with a link to `/settings#diagnosis-goal`).
 
 The four metrics, the target, the group and the practised count are **not** sent to the AI provider (DGN-31, DGN-32 are unchanged).
 
@@ -146,6 +154,7 @@ The four metrics, the target, the group and the practised count are **not** sent
 - **DGN-33** **Output.** JSON validated with a schema in `packages/shared`: `{ "paragraph": string }`, 1 to `WEEKLY_SUMMARY_MAX_CHARS` characters. The system prompt asks for at most 3 sentences, one or two topics to focus on this week, only numbers given in the input, no solutions, no links.
 - **DGN-34** **Display.** Plain text only (D23): no HTML, no Markdown, no links built from the text. A fixed label under it: "Written by AI. It can be wrong."
 - **DGN-35** **Failure.** Provider error, timeout, schema failure, kill switch off or spend cap reached: nothing is stored, the area says "This week's summary isn't available right now. Your numbers below are up to date." (design S3 "Paragraph failed"). With no paragraph yet and none due, the area says when the next one is due.
+  - *Amended 2026-12-28 (#325):* the same text also shows when the request fails; an expired session says "Your session ended. Sign in again."
 - **DGN-36** **Withdraw** (P8, 2026-12-07). The username card has a **Weekly summary** switch. Its state is not stored on its own: it is **on** when the DATA-23 row (`weekly_summary`) exists, **off** otherwise. A new user therefore sees it **off** until the first **Continue**; turning it on only leads to the notice on the next Diagnosis view. Turning it off deletes the DATA-23 row and the DATA-22 row in one transaction, so no new paragraph is written (DGN-30 needs the notice accepted). Turning it on does not send anything: the next Diagnosis view shows the notice of DGN-31 again, and only **Continue** stores a new DATA-23 row. Removing the username or deleting the account also removes the paragraph.
   - *Amended 2026-12-28 (#325):* the switch is turned off with `DELETE /api/ai/notice`. Turning it on needs no request.
 
@@ -163,9 +172,14 @@ The four metrics, the target, the group and the practised count are **not** sent
 ### 4.6 Screens (design S1, S3, S4; details in DASH)
 
 - **DGN-45** **Navigation** (DASH-01): Dashboard, Diagnosis, Settings. The Reviews item is not shown in v2.0. After sign-in the user lands on Dashboard (Q2).
+  - *Amended 2026-12-28 (#325):* the Diagnosis item has the lucide `Target` icon, between Dashboard and Settings, in the rail and the drawer (with DGN-56 on).
 - **DGN-46** **Diagnosis page** (DASH-19), states: paragraph ready; no paragraph yet; notice (DGN-31); paragraph failed; no username (prompt with a link to the Settings card); loading skeleton; load error (same pattern as DASH-11). No period selector.
+  - *Amended 2026-12-28 (#325):* order: the set-up panel (no username: "Add your LeetCode username"; saved but never imported: "No LeetCode numbers yet") or the solved strip, then "This week's summary", the metrics and "Topics". The summary shows also without an import.
 - **DGN-47** **LeetCode username card** (DASH-20), right after the problem tracking card in Settings, states: empty; saved with last import; importing; username not found; import failed; import turned off; cooldown; confirm removal; weekly summary switch on or off (DGN-36). Next to the field: "Public profile only. No password."
+  - *Amended 2026-12-28 (#325):* the card holds the username form, **Import again**, **Remove username** and the **Weekly summary** switch. Turning the switch on stores and sends nothing, so it stays off and says to open Diagnosis and choose **Continue** (with AI off it says that AI summaries are turned off). The **Diagnosis goal** card follows it.
 - **DGN-48** **Accessibility.** Status is text plus a shape, never colour alone (Strength `success`, Gap `warning`, "Not enough data" a dashed outline). The topic table wraps to two columns on narrow screens with no horizontal scroll at 360 px.
+  - *Amended 2026-12-28 (#325):* Steady is a neutral word with its own icon.
+- **DGN-56** **Release switch** (*added 2026-12-28, #325, product owner*). The screens ship hidden. Only when the server-only env `DIAGNOSIS_ENABLED` is exactly `true` (read per request): the Diagnosis navigation item, the `/diagnosis` page and the **LeetCode username** and **Diagnosis goal** cards of Settings exist. Off: no item, `/diagnosis` answers 404, the two cards are not rendered and nothing is read for them; `PUT /api/settings/leetcode`, `POST /api/settings/leetcode/import`, `PUT /api/settings/diagnosis-goal`, `POST /api/diagnosis/summary` and `POST /api/ai/notice` answer `404 NOT_FOUND`. Both `DELETE` routes (`/api/settings/leetcode`, `/api/ai/notice`) keep working: removing data is always allowed. It is turned on in production only after the privacy page text of SEC-13 (#326) is live.
 
 ## 5. Acceptance criteria
 
