@@ -19,15 +19,15 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
-const post = (body: unknown = { feature: "weekly_summary" }) =>
-  POST(
-    new Request("http://x/api/ai/notice", {
-      method: "POST",
-      body: typeof body === "string" ? body : JSON.stringify(body),
-    }),
-  );
+const request = (method: string, body: unknown) =>
+  new Request("http://x/api/ai/notice", {
+    method,
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+const post = (body: unknown = { feature: "weekly_summary" }) => POST(request("POST", body));
+const off = (body: unknown = { feature: "weekly_summary" }) => DELETE(request("DELETE", body));
 let logged: string[] = [];
 
 beforeEach(() => {
@@ -82,6 +82,46 @@ describe("POST /api/ai/notice", () => {
     expect((await post()).status).toBe(500);
     expect(logged.map((l) => JSON.parse(l))).toEqual([
       { level: "error", event: "ai.notice_failed", code: "XX000", status: 500 },
+    ]);
+  });
+});
+
+describe("DELETE /api/ai/notice", () => {
+  it("SEC-08 AUTH-03 another origin is 403 and no session is 401, before anything runs", async () => {
+    state.sameOrigin = false;
+    expect((await off()).status).toBe(403);
+    state.sameOrigin = true;
+    state.user = null;
+    expect((await off()).status).toBe(401);
+    expect(state.calls).toEqual([]);
+  });
+
+  it("DGN-36 DATA-23 the switch off deletes the notice and the paragraph in one call", async () => {
+    const res = await off();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ accepted: false });
+    expect(state.calls).toEqual([["turn_off_weekly_summary"]]);
+  });
+
+  it("DGN-36 SEC-10 a wrong body is 400 and reaches no database", async () => {
+    for (const body of [
+      "x",
+      {},
+      { feature: "code_review" },
+      { feature: "weekly_summary", userId: "u2" },
+    ]) {
+      expect((await off(body)).status).toBe(400);
+    }
+    expect(state.calls).toEqual([]);
+  });
+
+  it("DGN-36 DGN-43 a database error maps to a status, and nothing of the body is logged", async () => {
+    state.reply = { error: { code: "PT401", message: "boom" }, status: 401 };
+    expect((await off()).status).toBe(401);
+    state.reply = { error: { code: "XX000", message: "boom" }, status: 500 };
+    expect((await off()).status).toBe(500);
+    expect(logged.map((l) => JSON.parse(l))).toEqual([
+      { level: "error", event: "ai.notice_off_failed", code: "XX000", status: 500 },
     ]);
   });
 });

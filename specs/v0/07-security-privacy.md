@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-11-04)** · Applies to all v0 components.
 
+Amended 2026-12-28 (#325): SEC-08 also covers `DELETE /api/ai/notice`, the Weekly summary switch off (DGN-36).
+
 Amended 2026-12-27 (#391, product owner): SEC-08 also covers `PUT /api/settings/diagnosis-goal`; the data inventory adds the diagnosis goal.
 
 Amended 2026-11-11 (#131): SEC-08 routes and check, SEC-09 headers as implemented.

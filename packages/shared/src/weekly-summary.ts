@@ -39,7 +39,7 @@ export const WeeklySummaryOutputSchema = z.strictObject({
 });
 export type WeeklySummaryOutput = z.infer<typeof WeeklySummaryOutputSchema>;
 
-/** DGN-31: the body of `POST /api/ai/notice`. */
+/** DGN-31, DGN-36: the body of `POST` and `DELETE /api/ai/notice`. */
 export const AiNoticeRequestSchema = z.strictObject({ feature: z.enum(["weekly_summary"]) });
 
 /** The reply of `POST /api/diagnosis/summary`. The times are ISO UTC times. */

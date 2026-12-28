@@ -192,4 +192,29 @@ describe("weekly summary routes (integration)", () => {
       paragraph: "Focus on graphs.",
     });
   });
+
+  it("DGN-36 DATA-23 the switch off deletes the notice and the paragraph", async () => {
+    const { id, email } = newUser();
+    const { header } = await dashboardSession(email);
+    sql(`insert into public.diagnosis_summaries (user_id, paragraph, model, created_at)
+         values ('${id}', 'Focus on graphs.', 'model-1', now())`);
+    const off = async (cookie: string, origin = DASHBOARD_URL) => {
+      const res = await fetch(`${DASHBOARD_URL}${NOTICE}`, {
+        method: "DELETE",
+        headers: { cookie, origin, "content-type": "application/json" },
+        body: JSON.stringify(feature),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    expect((await off("")).status).toBe(401);
+    expect((await off(header, "https://evil.example")).status).toBe(403);
+    expect(count("public.ai_notices", id)).toBe(1);
+    for (let i = 0; i < 2; i++) {
+      expect(await off(header)).toEqual({ status: 200, body: { accepted: false } });
+    }
+    expect(count("public.ai_notices", id)).toBe(0);
+    expect(count("public.diagnosis_summaries", id)).toBe(0);
+    // AI is off in CI: with nothing stored, nothing can be shown.
+    expect(await post(SUMMARY, header)).toEqual({ status: 200, body: { status: "unavailable" } });
+  });
 });

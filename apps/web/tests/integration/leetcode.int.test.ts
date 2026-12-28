@@ -8,8 +8,9 @@
 
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createOAuthUser, dashboardSession, env, sql } from "./helpers";
+import { createOAuthUser, dashboardSession, env, retryOn429, sql } from "./helpers";
 
 // Every username starts with `zzlc_`: integration.sh fails when a server log holds it (AC13).
 const DASHBOARD_URL = env("DASHBOARD_URL");
@@ -109,7 +110,7 @@ afterAll(async () => {
 async function signedInUser() {
   const email = `leetcode-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
   const id = createOAuthUser(email);
-  return { id, cookie: (await dashboardSession(email)).header };
+  return { id, email, cookie: (await dashboardSession(email)).header };
 }
 type User = Awaited<ReturnType<typeof signedInUser>>;
 
@@ -120,6 +121,23 @@ async function call(user: User, method: string, path = "", body?: unknown, base 
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: res.status, body: await res.json() };
+}
+/** `get_leetcode_next_import` through the API, with a session of the user. */
+async function nextImport(email: string) {
+  const options = { auth: { persistSession: false } };
+  const admin = createClient(env("API_URL"), env("SECRET_KEY"), options);
+  const link = await retryOn429(() => admin.auth.admin.generateLink({ type: "magiclink", email }));
+  if (link.error) throw link.error;
+  const client = createClient(env("API_URL"), env("PUBLISHABLE_KEY"), options);
+  const verified = await retryOn429(() =>
+    client.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" }),
+  );
+  if (verified.error) throw verified.error;
+  return async () => {
+    const { data, error } = await client.rpc("get_leetcode_next_import");
+    if (error) throw error;
+    return data as string | null;
+  };
 }
 const save = (user: User, username: string, base?: string) =>
   call(user, "PUT", "", { username }, base);
@@ -187,6 +205,20 @@ describe("LeetCode import (integration)", () => {
     expect(sql(`select username from public.leetcode_profiles where user_id = '${user.id}'`)).toBe(
       "zzlc_b",
     );
+  });
+
+  it("DGN-05 DATA-20 the next import time is told after an import and after Remove", async () => {
+    const user = await signedInUser();
+    const next = await nextImport(user.email);
+    expect(await next()).toBeNull();
+    expect(await outcome(save(user, "zzlc_n"))).toBe("imported");
+    const after = await next();
+    const hours = (Date.parse(after ?? "") - Date.now()) / 3600_000;
+    expect(hours).toBeGreaterThan(23.9);
+    expect(hours).toBeLessThanOrEqual(24.1);
+
+    expect((await remove(user)).body).toEqual({ removed: true });
+    expect(await next()).toBe(after);
   });
 
   it("DGN-05 AC2 two parallel first imports import once", async () => {

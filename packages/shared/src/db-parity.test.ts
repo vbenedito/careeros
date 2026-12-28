@@ -464,6 +464,7 @@ describe("database parity: diagnosis", () => {
   const tables = sql.slice(0, sql.indexOf("create function"));
   const save = latestFunctionSql("public.save_leetcode_username").sql;
   const begin = latestFunctionSql("public.begin_leetcode_import").sql;
+  const nextImport = latestFunctionSql("public.get_leetcode_next_import").sql;
   const fail = latestFunctionSql("public.fail_leetcode_import").sql;
   const finish = latestFunctionSql("public.finish_leetcode_import").sql;
 
@@ -486,6 +487,18 @@ describe("database parity: diagnosis", () => {
     expect(occurrences(begin, /a\.created_at (?:<= now\(\) -|\+) interval '(\d+) hours'/g)).toEqual(
       ["24", "24"],
     );
+  });
+
+  it("DGN-05 DATA-20 get_leetcode_next_import uses the same cooldown, attempts and window", () => {
+    expect(occurrences(nextImport, /last_import_at \+ interval '(\d+) hours'/g)).toEqual([
+      `${LEETCODE.LEETCODE_IMPORT_COOLDOWN_H}`,
+    ]);
+    expect(occurrences(nextImport, /offset (\d+) - 1 limit 1/g)).toEqual([
+      `${LEETCODE.LEETCODE_IMPORT_ATTEMPTS_MAX}`,
+    ]);
+    expect(
+      occurrences(nextImport, /a\.created_at (?:> now\(\) -|\+) interval '(\d+) hours'/g),
+    ).toEqual(["24", "24"]);
   });
 
   it("DGN-08 the pause after a block equals LEETCODE_BLOCK_PAUSE_H", () => {
