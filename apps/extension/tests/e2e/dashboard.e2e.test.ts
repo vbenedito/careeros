@@ -132,7 +132,8 @@ describe("dashboard journey (E2E)", () => {
   it("DGN-31 DGN-48 the keyboard focus stays in the summary panel after Continue and Not now", async () => {
     // Only a real browser shows this: jsdom also focuses an element that CSS hides. AI is off in CI,
     // so the two replies are played here; nothing reaches the server.
-    const notice = { status: 200, contentType: "application/json", body: '{"status":"notice"}' };
+    const body = '{"status":"notice","provider":"anthropic"}';
+    const notice = { status: 200, contentType: "application/json", body };
     for (const name of ["Not now", "Continue"]) {
       const page = await context.newPage();
       let asked = 0;

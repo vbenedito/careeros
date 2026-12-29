@@ -227,7 +227,7 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
     expect(renderToStaticMarkup(<PrivacyPage />)).toContain(
       'href="https://www.anthropic.com/subprocessors"',
     );
-    expect(withRules).not.toContain("OpenAI");
+    expect(withRules).not.toContain("to OpenAI");
   });
 
   it("SEC-13 DGN-44 DGN-57 with an OpenAI model the page names OpenAI, with its own facts", () => {
@@ -237,19 +237,21 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
     for (const fact of [
       "sends your diagnosis numbers to OpenAI, our AI provider",
       "sends nothing to LeetCode or OpenAI",
-      "OpenAI does not train its models on data sent through its API, unless the customer chooses to share it. CareerOS does not share it.",
+      "CareerOS can use Anthropic or OpenAI as its AI provider, and now uses OpenAI.",
+      "OpenAI does not train its models on this data unless CareerOS chooses to share it. CareerOS does not share it.",
       "for up to 30 days, to check for abuse",
-      "It processes the data in the United States and in other countries",
+      "It may process and store the data in the United States, Ireland, the United Kingdom, Japan and other countries",
       "your numbers to OpenAI are international transfers",
       'href="https://openai.com/policies/sub-processor-list/"',
     ])
       expect(html).toContain(fact);
-    expect(html).not.toContain("Anthropic");
+    expect(html).not.toContain("to Anthropic");
+    expect(html).not.toContain("anthropic.com");
   });
 
-  it("SEC-13 DGN-57 says what a change of provider means", () => {
+  it("SEC-13 DGN-57 names every provider CareerOS can use, the one in use, and what a change means", () => {
     expect(withRules).toContain(
-      "If CareerOS changes its AI provider, this page names the new one, and the Diagnosis page asks you again before it sends anything to it.",
+      "CareerOS can use Anthropic or OpenAI as its AI provider, and now uses Anthropic. After a change, the Diagnosis page asks you again before it sends anything to the new one. The earlier one keeps what it already received until it deletes it under its own terms.",
     );
   });
 
