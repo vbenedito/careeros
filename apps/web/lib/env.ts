@@ -4,11 +4,13 @@
  */
 
 import {
+  type AiProvider,
   type ExtensionFeature,
   isExtensionFeatureLive,
   LEETCODE,
   parseExtensionVersion,
 } from "@careeros/shared";
+import { AI_MODELS, type AiModelId, DEFAULT_AI_MODEL, resolveAiModel } from "./ai-models";
 
 function required(name: string, value: string | undefined): string {
   if (!value) {
@@ -78,12 +80,22 @@ export function postEditingConfigured(): boolean {
   return opsPostsWriteToken() !== null;
 }
 
+/** DGN-57: the AI model in use, from `AI_MODEL`; null when the value is not in the list. */
+export function aiModel(): AiModelId | null {
+  return resolveAiModel(process.env.AI_MODEL);
+}
+
+/** DGN-44, DGN-57: the provider that the notice and the privacy page name. */
+export function aiProvider(): AiProvider {
+  return AI_MODELS[aiModel() ?? DEFAULT_AI_MODEL].provider;
+}
+
 /**
  * DGN-40: kill switch for every AI call. Only the exact value `true` turns AI on; missing or
- * anything else = off.
+ * anything else = off, and so is a model that is not in the list (DGN-57).
  */
 export function aiEnabled(): boolean {
-  return process.env.AI_ENABLED === "true";
+  return process.env.AI_ENABLED === "true" && aiModel() !== null;
 }
 
 /**
@@ -104,11 +116,16 @@ export function aiMonthlySpendCapUsd(): number | null {
 }
 
 /**
- * DGN-37: Anthropic API key. Server-only: no `NEXT_PUBLIC_` twin, never logged, never echoed in an
- * error. Used only by `lib/llm/generate.ts`. Optional: without it AI calls stay off.
+ * DGN-37: the API key of one AI provider. Server-only: no `NEXT_PUBLIC_` twin, never logged, never
+ * echoed in an error. Used only by `lib/llm/generate.ts`. Optional: without the key of the provider in
+ * use AI calls stay off; another provider's key is never used in its place.
  */
-export function anthropicApiKey(): string | null {
-  return process.env.ANTHROPIC_API_KEY?.trim() || null;
+export function aiApiKey(provider: AiProvider): string | null {
+  const keys: Record<AiProvider, string | undefined> = {
+    anthropic: process.env.ANTHROPIC_API_KEY,
+    openai: process.env.OPENAI_API_KEY,
+  };
+  return keys[provider]?.trim() || null;
 }
 
 /**

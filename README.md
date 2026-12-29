@@ -36,7 +36,7 @@ flowchart LR
     LAND["GET / route handler<br/>static landing, own CSP (LAND)<br/>+ robots.txt · sitemap.xml · /opengraph-image · /icon.svg"]
     RSC["Server Components<br/>/dashboard · /diagnosis · /settings<br/>/connect · /sign-in · /privacy"]
     RH["Route handlers<br/>POSTs/PUTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>/api/settings/* · /api/diagnosis/summary · /api/ai/notice<br/>GET /auth/callback (OAuth return)"]
-    SEC["SUPABASE_SECRET_KEY 🔒<br/>ANTHROPIC_API_KEY 🔒<br/>server-only env"]
+    SEC["SUPABASE_SECRET_KEY 🔒<br/>AI provider keys 🔒<br/>server-only env"]
   end
 
   subgraph SUPA["Supabase — final authority"]
@@ -49,7 +49,7 @@ flowchart LR
 
   GP["Google / GitHub<br/>(OAuth providers)"]
   LC["leetcode.com<br/>public profile"]
-  AI["Anthropic API<br/>weekly paragraph"]
+  AI["Anthropic or OpenAI API<br/>weekly paragraph"]
 
   DUI -- "① form POST" --> RH
   RH -- "① PKCE: /authorize redirect,<br/>exchangeCodeForSession · signOut" --> GA
@@ -68,7 +68,7 @@ flowchart LR
   SW -- "③ own JWT · publishable key<br/>ingest_study_sessions_v2 · tracked_domains" --> API
 ```
 
-① sign-in · ② extension connection · ③ tracking → upload · ④ dashboard totals · ⑤ LeetCode import · ⑥ weekly AI summary. 🔑 a user's own session (the dashboard and the extension never share one) · 🔒 the Supabase secret key and the Anthropic API key, server-only. Legend, flows and detailed designs: [`docs/architecture/`](docs/architecture/overview.md); decisions: [ADRs](docs/adr/).
+① sign-in · ② extension connection · ③ tracking → upload · ④ dashboard totals · ⑤ LeetCode import · ⑥ weekly AI summary. 🔑 a user's own session (the dashboard and the extension never share one) · 🔒 the Supabase secret key and the AI provider keys, server-only. Legend, flows and detailed designs: [`docs/architecture/`](docs/architecture/overview.md); decisions: [ADRs](docs/adr/).
 
 ## How this project is built
 

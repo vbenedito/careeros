@@ -44,22 +44,20 @@ describe("the LLM stack stays on the server (DGN-37)", () => {
   });
 
   it("DGN-37 the key is read in one place, used by generate only, and never NEXT_PUBLIC_", () => {
-    expect(all.filter((f) => /process\.env\.ANTHROPIC_API_KEY/.test(read(f)))).toEqual([
+    expect(all.filter((f) => /process\.env\.(ANTHROPIC|OPENAI)_API_KEY/.test(read(f)))).toEqual([
       "lib/env.ts",
     ]);
-    expect(all.filter((f) => /anthropicApiKey\b/.test(read(f))).sort()).toEqual([
+    expect(all.filter((f) => /aiApiKey\b/.test(read(f))).sort()).toEqual([
       "lib/env.ts",
       "lib/llm/generate.ts",
     ]);
-    // env-check.ts names the forbidden variable to reject it.
-    expect(all.filter((f) => read(f).includes("NEXT_PUBLIC_ANTHROPIC_API_KEY"))).toEqual([
-      "lib/env-check.ts",
-    ]);
+    // env-check.ts builds the forbidden names to reject them.
+    expect(all.filter((f) => /NEXT_PUBLIC_(ANTHROPIC|OPENAI)_API_KEY/.test(read(f)))).toEqual([]);
   });
 
   it("DGN-37 no client component names the key or imports the env module at run time", () => {
     for (const file of all.filter((f) => /^["']use client["']/m.test(read(f)))) {
-      expect(read(file), file).not.toContain("ANTHROPIC_API_KEY");
+      expect(read(file), file).not.toMatch(/(ANTHROPIC|OPENAI)_API_KEY/);
       expect(read(file), file).not.toMatch(/^import (?!type ).*["'](@\/lib|\.\.?)\/env["']/m);
     }
   });

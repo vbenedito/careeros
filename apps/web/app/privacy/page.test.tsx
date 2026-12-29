@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ANTHROPIC_SUBPROCESSORS_URL } from "@/lib/diagnosis/privacy";
 import PrivacyPage from "./page";
 
 function textFor(storeVersion: string | undefined, diagnosis = ""): string {
@@ -175,7 +174,7 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
       "Only if you save one: a public LeetCode username",
       "From that public profile: how many problems are solved, per difficulty and per topic; for each topic, the date of the latest one among the last 20 accepted; and the time of the import",
       "The times of your import tries and of your last import",
-      "Only if you choose Continue for the weekly AI summary: that choice and its time, the latest summary with its time and AI model, and the time of the last try",
+      "Only if you choose Continue for the weekly AI summary: that choice, its time and the AI provider it was for, the latest summary with its time and AI model, and the time of the last try",
       "For each AI call: the task, the AI model, the amount of text (in tokens), how long it took, the result and the time.",
     ]) {
       expect(withRules).toContain(row);
@@ -226,7 +225,33 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
     expect(withRules).toContain("stores the data in the United States");
     expect(withRules).toContain("LGPD, article 33, item IX");
     expect(renderToStaticMarkup(<PrivacyPage />)).toContain(
-      `href="${ANTHROPIC_SUBPROCESSORS_URL}"`,
+      'href="https://www.anthropic.com/subprocessors"',
+    );
+    expect(withRules).not.toContain("to OpenAI");
+  });
+
+  it("SEC-13 DGN-44 DGN-57 with an OpenAI model the page names OpenAI, with its own facts", () => {
+    vi.stubEnv("AI_MODEL", "gpt-6-luna");
+    const html = renderToStaticMarkup(<PrivacyPage />);
+    vi.stubEnv("AI_MODEL", undefined);
+    for (const fact of [
+      "sends your diagnosis numbers to OpenAI, our AI provider",
+      "sends nothing to LeetCode or OpenAI",
+      "CareerOS can use Anthropic or OpenAI as its AI provider, and now uses OpenAI.",
+      "OpenAI does not train its models on this data unless CareerOS chooses to share it. CareerOS does not share it.",
+      "for up to 30 days, to check for abuse",
+      "It may process and store the data in the United States, Ireland, the United Kingdom, Japan and other countries",
+      "your numbers to OpenAI are international transfers",
+      'href="https://openai.com/policies/sub-processor-list/"',
+    ])
+      expect(html).toContain(fact);
+    expect(html).not.toContain("to Anthropic");
+    expect(html).not.toContain("anthropic.com");
+  });
+
+  it("SEC-13 DGN-57 names every provider CareerOS can use, the one in use, and what a change means", () => {
+    expect(withRules).toContain(
+      "CareerOS can use Anthropic or OpenAI as its AI provider, and now uses Anthropic. It sends nothing to a provider until you choose Continue for that provider. After a change, the earlier one keeps what it already received until it deletes it under its own terms.",
     );
   });
 

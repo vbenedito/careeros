@@ -3,27 +3,31 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TimeZoneGate } from "@/components/dashboard/time-zone-sync";
-import { AI_LABEL, NOTICE_TEXT } from "@/lib/diagnosis/summary-view";
+import { AI_LABEL, noticeText } from "@/lib/diagnosis/summary-view";
 import { WeeklySummary } from "./weekly-summary";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
+const NOTICE_TEXT = noticeText("anthropic");
 let calls: string[] = [];
+let bodies: unknown[] = [];
 /** One reply per request, in order; `null` is a network error. */
 let replies: ([number, unknown] | null)[] = [];
 const ready = (paragraph: string): [number, unknown] => [
   200,
   { status: "ready", paragraph, createdAt: "2026-12-28T10:00:00Z" },
 ];
-const notice: [number, unknown] = [200, { status: "notice" }];
+const notice: [number, unknown] = [200, { status: "notice", provider: "anthropic" }];
 
 beforeEach(() => {
   calls = [];
+  bodies = [];
   replies = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push(`${init.method} ${url}`);
+      bodies.push(typeof init.body === "string" ? JSON.parse(init.body) : null);
       const next = replies.shift();
       if (next === null || next === undefined) throw new TypeError("offline");
       return new Response(JSON.stringify(next[1]), { status: next[0] });
@@ -70,6 +74,29 @@ describe("this week's summary", () => {
     await screen.findByText("Done.");
     expect(calls).toEqual([SUMMARY, "POST /api/ai/notice", SUMMARY]);
     expect(document.activeElement).toBe(screen.getByRole("status"));
+  });
+
+  it("DGN-57 the notice names the provider in use, and Continue sends the one on the screen", async () => {
+    const openai: [number, unknown] = [200, { status: "notice", provider: "openai" }];
+    // The provider changed after the page was opened: the old acceptance does not count.
+    replies = [
+      notice,
+      [200, { accepted: true }],
+      openai,
+      [200, { accepted: true }],
+      ready("Done."),
+    ];
+    render(<WeeklySummary />);
+    await screen.findByText(/to Anthropic, our AI provider/);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText(/to OpenAI, our AI provider/);
+    expect(screen.queryByText(/Anthropic/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("Done.");
+    expect(bodies.filter(Boolean)).toEqual([
+      { feature: "weekly_summary", provider: "anthropic" },
+      { feature: "weekly_summary", provider: "openai" },
+    ]);
   });
 
   it("DGN-31 while writing, a status says so", async () => {

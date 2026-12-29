@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AiNoticeOffRequestSchema,
   AiNoticeRequestSchema,
   type WeeklySummaryInput,
   WeeklySummaryInputSchema,
@@ -80,7 +81,8 @@ describe("weekly summary routes (DGN-30, DGN-31)", () => {
     const at = "2026-12-27T10:00:00.000Z";
     expect(valid({ status: "ready", paragraph: "Do graphs.", createdAt: at })).toBe(true);
     expect(valid({ status: "not_due", nextAt: at })).toBe(true);
-    for (const status of ["notice", "no_data", "busy", "unavailable"]) {
+    expect(valid({ status: "notice", provider: "openai" })).toBe(true);
+    for (const status of ["no_data", "busy", "unavailable"]) {
       expect(valid({ status }), status).toBe(true);
       expect(valid({ status, paragraph: "Do graphs." }), status).toBe(false);
     }
@@ -89,13 +91,30 @@ describe("weekly summary routes (DGN-30, DGN-31)", () => {
       { status: "ready", paragraph: "x".repeat(601), createdAt: at },
       { status: "not_due", nextAt: "tomorrow" },
       { status: "retry_wait" },
+      { status: "notice" },
+      { status: "notice", provider: "someone" },
     ]) {
       expect(valid(reply)).toBe(false);
     }
   });
 
-  it("DGN-31 the notice request names the one feature and nothing else", () => {
+  it("DGN-31 DGN-57 the notice request names the one feature and a known provider, nothing else", () => {
     const valid = (body: unknown) => AiNoticeRequestSchema.safeParse(body).success;
+    const good = { feature: "weekly_summary", provider: "anthropic" };
+    expect(valid(good)).toBe(true);
+    expect(valid({ ...good, provider: "openai" })).toBe(true);
+    for (const body of [
+      {},
+      { feature: "weekly_summary" },
+      { ...good, provider: "someone" },
+      { ...good, feature: "code_review" },
+      { ...good, userId: "x" },
+    ])
+      expect(valid(body)).toBe(false);
+  });
+
+  it("DGN-36 the request that turns the summary off names the feature only", () => {
+    const valid = (body: unknown) => AiNoticeOffRequestSchema.safeParse(body).success;
     expect(valid({ feature: "weekly_summary" })).toBe(true);
     for (const body of [{}, { feature: "code_review" }, { feature: "weekly_summary", userId: "x" }])
       expect(valid(body)).toBe(false);

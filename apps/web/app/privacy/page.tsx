@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/app/theme-toggle";
-import { ANTHROPIC_SUBPROCESSORS_URL, DIAGNOSIS_PRIVACY } from "@/lib/diagnosis/privacy";
-import { diagnosisEnabled, extensionFeatureLive, privacyConfig } from "@/lib/env";
+import { diagnosisPrivacy } from "@/lib/diagnosis/privacy";
+import { aiProvider, diagnosisEnabled, extensionFeatureLive, privacyConfig } from "@/lib/env";
 import { SITE_PRIVACY } from "@/lib/problems/sites";
 
 /** Rendered per request so the problem-tracking copy follows EXTENSION_STORE_VERSION (PRB-23). */
@@ -22,9 +22,11 @@ const UPDATED = "December 29, 2026";
  * `EXTENSION_STORE_VERSION` of the running deployment (ENV-05c, PRB-23). Three states: before
  * 0.3.0 no problem copy; 0.3.0 the LeetCode copy; 0.3.1 the LeetCode and NeetCode copy (PRB-22).
  * The diagnosis text (#326) needs no extension and is in every state: it is live before
- * `DIAGNOSIS_ENABLED` is turned on (DGN-12, DGN-44, DGN-56).
+ * `DIAGNOSIS_ENABLED` is turned on (DGN-12, DGN-44, DGN-56). It names the AI provider in use (DGN-57).
  */
 export default function PrivacyPage() {
+  // DGN-57: the AI provider in use, from the running deployment's setting.
+  const diagnosis = diagnosisPrivacy(aiProvider());
   const problems = extensionFeatureLive("problemTracking");
   const neetCode = problems && extensionFeatureLive("problemTrackingNeetCode");
   // ENV-05c, PSR-21, SEC-13: the problem sites the user adds need extension 0.4.0 in the store.
@@ -120,7 +122,7 @@ export default function PrivacyPage() {
                   </Row>
                 </>
               ) : null}
-              {DIAGNOSIS_PRIVACY.rows.map(({ data, why }) => (
+              {diagnosis.rows.map(({ data, why }) => (
                 <Row key={data} data={data}>
                   {why}
                 </Row>
@@ -171,20 +173,20 @@ export default function PrivacyPage() {
           </Section>
         ) : null}
 
-        <Section title={DIAGNOSIS_PRIVACY.importTitle}>
-          {diagnosisOpen ? null : <p>{DIAGNOSIS_PRIVACY.notYet}</p>}
-          {DIAGNOSIS_PRIVACY.importParagraphs.map((text) => (
+        <Section title={diagnosis.importTitle}>
+          {diagnosisOpen ? null : <p>{diagnosis.notYet}</p>}
+          {diagnosis.importParagraphs.map((text) => (
             <p key={text}>{text}</p>
           ))}
-          {problems ? <p>{DIAGNOSIS_PRIVACY.trackedProblems}</p> : null}
+          {problems ? <p>{diagnosis.trackedProblems}</p> : null}
           <p>
-            {DIAGNOSIS_PRIVACY.notVerified} {contact}.
+            {diagnosis.notVerified} {contact}.
           </p>
-          <p>{DIAGNOSIS_PRIVACY.removal}</p>
+          <p>{diagnosis.removal}</p>
         </Section>
 
-        <Section title={DIAGNOSIS_PRIVACY.summaryTitle}>
-          {DIAGNOSIS_PRIVACY.summaryParagraphs.map((text) => (
+        <Section title={diagnosis.summaryTitle}>
+          {diagnosis.summaryParagraphs.map((text) => (
             <p key={text}>{text}</p>
           ))}
         </Section>
@@ -192,7 +194,7 @@ export default function PrivacyPage() {
         <Section title="Legal basis">
           <p>
             We process this data to provide the service you signed up for (LGPD, article 7, item V).{" "}
-            {DIAGNOSIS_PRIVACY.legalBasis}
+            {diagnosis.legalBasis}
           </p>
           <p>
             Page-view counts serve our legitimate interest in knowing how the website is used
@@ -216,16 +218,17 @@ export default function PrivacyPage() {
               basic profile with CareerOS.
             </li>
             <li>
-              <strong className="font-medium">LeetCode</strong> {DIAGNOSIS_PRIVACY.leetcode}
+              <strong className="font-medium">LeetCode</strong> {diagnosis.leetcode}
             </li>
             <li>
-              <strong className="font-medium">Anthropic</strong> {DIAGNOSIS_PRIVACY.anthropic}{" "}
+              <strong className="font-medium">{diagnosis.provider.name}</strong>{" "}
+              {diagnosis.provider.text}{" "}
               <a
-                href={ANTHROPIC_SUBPROCESSORS_URL}
+                href={diagnosis.provider.subprocessorsUrl}
                 rel="noreferrer"
                 className="text-primary underline-offset-4 hover:underline"
               >
-                {DIAGNOSIS_PRIVACY.subprocessors}
+                {diagnosis.subprocessors}
               </a>{" "}
               are listed on its website.
             </li>
@@ -234,7 +237,7 @@ export default function PrivacyPage() {
             These providers may process data outside Brazil (international transfer), under their
             own safeguards. Your data is never sold or shared for marketing.
           </p>
-          <p>{DIAGNOSIS_PRIVACY.transfer}</p>
+          <p>{diagnosis.transfer}</p>
         </Section>
 
         <Section title="How long we keep it">
@@ -249,7 +252,7 @@ export default function PrivacyPage() {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>
               <strong className="font-medium">See your data:</strong> the dashboard shows your study
-              time and tracked sites.{diagnosisOpen ? ` ${DIAGNOSIS_PRIVACY.seeData}` : null}
+              time and tracked sites.{diagnosisOpen ? ` ${diagnosis.seeData}` : null}
             </li>
             <li>
               <strong className="font-medium">Get a copy or correct it:</strong> write to {contact}.
@@ -259,7 +262,7 @@ export default function PrivacyPage() {
               {problems
                 ? `removes your account and all study data, including problem names, immediately. Turning off ${setting} lets you delete only the problem names. Disconnecting the extension clears your sign-in and study data from your computer.`
                 : "removes your account and all study data immediately. Disconnecting the extension clears your sign-in and study data from your computer."}{" "}
-              {DIAGNOSIS_PRIVACY.deleteAccount}
+              {diagnosis.deleteAccount}
             </li>
           </ul>
         </Section>

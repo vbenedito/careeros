@@ -4,7 +4,7 @@
 -- Two parallel sessions are tested through the API: apps/web/tests/integration/weekly-summary.int.test.ts.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(107);
+select plan(113);
 
 select tests.create_user('ana');
 select tests.create_user('ben');
@@ -141,6 +141,8 @@ reset role;
 -- =============================================================================================
 select throws_ok($$ select * from public.begin_weekly_summary(null) $$, '22023', 'INVALID_ARGUMENT',
   'DGN-30 begin needs a user');
+select throws_ok($$ select * from public.begin_weekly_summary(tests.user_id('ana'), null) $$, '22023',
+  'INVALID_ARGUMENT', 'DGN-57 begin needs a provider');
 select throws_ok($$ select public.check_weekly_summary(tests.user_id('ana'), null) $$,
   '22023', 'INVALID_ARGUMENT', 'DGN-31 check needs a claim');
 select throws_ok($$ select public.finish_weekly_summary(tests.user_id('ana'), null, 'x', 'm') $$,
@@ -164,6 +166,17 @@ from unnest(array[null, 'Focus on graphs.', repeat('m', 101)]) as m;
 select pg_temp.start_again();
 select is((select outcome from public.begin_weekly_summary(gen_random_uuid())), 'no_account',
   'DATA-12 no claim for an account that does not exist');
+-- DGN-57: the notice of `start_again` was accepted for Anthropic.
+select is((select outcome from public.begin_weekly_summary(tests.user_id('ana'), 'openai')), 'notice',
+  'DGN-57 DGN-31 a notice accepted for another provider does not count');
+select is((select count(*)::int from private.weekly_summary_claims), 0, 'DGN-57 that refusal writes nothing');
+select pg_temp.take_claim('ana');
+select is(pg_temp.check_for('ana'), true, 'DGN-57 accepted for this provider, the numbers may leave');
+select pg_temp.as_user('ana', $$ select public.accept_ai_notice('weekly_summary', 'openai') $$);
+select is(pg_temp.check_for('ana'), false,
+  'DGN-57 accepting for another provider stops the try that is running for the first');
+select is(pg_temp.begin_for('ana'), 'notice', 'DGN-57 the first provider needs a new acceptance');
+select pg_temp.start_again();
 delete from public.ai_notices where user_id = tests.user_id('ana');
 select is(pg_temp.begin_for('ana'), 'notice', 'DGN-31 AC9 no claim before the notice is accepted');
 select is((select count(*)::int from private.weekly_summary_claims), 0, 'DGN-31 a refusal writes nothing');

@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { WEEKLY_SUMMARY } from "@careeros/shared";
+import { AI_MODELS } from "@/lib/ai-models";
 import { answer, fakeProvider, INPUT, MemoryStore } from "./fixtures";
 import { buildUserMessage, type GenerateDeps, generate } from "./generate";
-import { LLM_PRICES_USD_PER_MTOK, LLM_TASKS } from "./tasks";
+import { LLM_TASKS } from "./tasks";
 import type { LlmCallRecord, LlmProvider, LlmRequest } from "./types";
 
 const KEY = "test-key-not-real";
@@ -64,13 +65,13 @@ describe("generate: result and fixed task (DGN-38)", () => {
       ok: true,
       output: { paragraph: PARAGRAPH },
       usage: { inputTokens: 700, outputTokens: 80 },
-      model: LLM_TASKS.weekly_summary.model,
+      model: MODEL,
     });
     expect(complete).toHaveBeenCalledTimes(1);
     expect(logs()).toEqual([]);
   });
 
-  it("DGN-38 v2.0 has one task; model, prompt and limits come from its config", async () => {
+  it("DGN-38 v2.0 has one task; the caller cannot change the model, the prompt or the limits", async () => {
     expect(Object.keys(LLM_TASKS)).toEqual(["weekly_summary"]);
     // Extra arguments from an untyped caller change nothing.
     await generate("weekly_summary", INPUT, {
@@ -86,9 +87,11 @@ describe("generate: result and fixed task (DGN-38)", () => {
     expect(LLM_TASKS.weekly_summary.timeoutMs).toBe(WEEKLY_SUMMARY.WEEKLY_SUMMARY_TIMEOUT_MS);
   });
 
-  it("DGN-41 every task's model has a price", () => {
-    for (const { model } of Object.values(LLM_TASKS))
-      expect(LLM_PRICES_USD_PER_MTOK[model], model).toBeDefined();
+  it("DGN-41 DGN-57 every model in the list has a price above zero", () => {
+    for (const [id, { price }] of Object.entries(AI_MODELS)) {
+      expect(price.input, id).toBeGreaterThan(0);
+      expect(price.output, id).toBeGreaterThan(0);
+    }
   });
 
   it("DGN-33 the prompt asks for what the spec lists", () => {
@@ -254,6 +257,67 @@ describe("generate: gates (DGN-40, DGN-41)", () => {
     const results = await Promise.all([run(), run()]);
     expect(results.map((r) => r.ok)).toEqual([true, true]);
     // The next one sees both records and is refused.
+    expect(await run()).toEqual({ ok: false, reason: "refused_by_cap" });
+  });
+});
+
+describe("generate: the model setting (DGN-57)", () => {
+  /** The real adapters, with the network faked. */
+  const runReal = async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetcher);
+    const result = await generate("weekly_summary", INPUT, { userId: USER, store });
+    vi.unstubAllGlobals();
+    return { result, calls: fetcher.mock.calls as unknown as [string, RequestInit][] };
+  };
+
+  beforeEach(() => vi.stubEnv("OPENAI_API_KEY", "test-openai-key"));
+
+  it("DGN-57 each model goes to its own provider, with that provider's key only", async () => {
+    for (const [model, url, key] of [
+      [undefined, "https://api.anthropic.com/v1/messages", KEY],
+      ["claude-haiku-5-5", "https://api.anthropic.com/v1/messages", KEY],
+      ["gpt-6-luna", "https://api.openai.com/v1/responses", "test-openai-key"],
+    ] as const) {
+      vi.stubEnv("AI_MODEL", model);
+      const { result, calls } = await runReal();
+      expect(result).toEqual({ ok: false, reason: "error" });
+      expect(calls).toHaveLength(1);
+      const [calledUrl, init] = calls[0] as [string, RequestInit];
+      expect(calledUrl).toBe(url);
+      expect(init.headers).toMatchObject({ Authorization: `Bearer ${key}` });
+      expect(JSON.parse(init.body as string).model).toBe(model ?? MODEL);
+      expect(store.calls.at(-1)?.model).toBe(model ?? MODEL);
+    }
+  });
+
+  it("DGN-57 DGN-37 without the key of the provider in use there is no call, even with another key", async () => {
+    vi.stubEnv("AI_MODEL", "gpt-6-luna");
+    vi.stubEnv("OPENAI_API_KEY", "");
+    const { result, calls } = await runReal();
+    expect(result).toEqual({ ok: false, reason: "off" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("DGN-57 DGN-40 a model that is not in the list: no call, no read, no record", async () => {
+    const read = vi.spyOn(store, "tokensSince");
+    vi.stubEnv("AI_MODEL", "gpt-6");
+    expect(await run()).toEqual({ ok: false, reason: "off" });
+    expect(complete).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(store.calls).toEqual([]);
+  });
+
+  it("DGN-57 DGN-41 the cap counts the month's calls of every provider, each at its price", async () => {
+    vi.stubEnv("AI_MODEL", "gpt-6-luna");
+    vi.stubEnv("AI_MONTHLY_SPEND_CAP_USD", "1");
+    // Claude: 0.50 USD. GPT-6 Luna: 4M x 0.125 = 0.50 USD. Together exactly 1 USD.
+    spent("2026-12-02T00:00:00Z", 5_000_000, 0, "claude-haiku-5-5");
+    spent("2026-12-03T00:00:00Z", 3_999_999, 0, "gpt-6-luna");
+    expect(await run()).toMatchObject({ ok: true, model: "gpt-6-luna" });
+    store.calls = [];
+    spent("2026-12-02T00:00:00Z", 5_000_000, 0, "claude-haiku-5-5");
+    spent("2026-12-03T00:00:00Z", 4_000_000, 0, "gpt-6-luna");
     expect(await run()).toEqual({ ok: false, reason: "refused_by_cap" });
   });
 });

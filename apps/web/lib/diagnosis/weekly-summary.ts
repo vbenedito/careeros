@@ -12,7 +12,7 @@ import {
 } from "@careeros/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_TZ } from "@/lib/dashboard/time-zone";
-import { aiEnabled } from "@/lib/env";
+import { aiEnabled, aiProvider } from "@/lib/env";
 import { logDbError } from "@/lib/leetcode/import";
 import { logServerError } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -70,7 +70,10 @@ async function callTwice(
   return null;
 }
 
-/** DGN-29: the stored paragraph while it is younger than 7 days and the notice is accepted. */
+/**
+ * DGN-29: the stored paragraph while it is younger than 7 days and the notice is accepted, for
+ * whichever provider: showing it sends nothing (DGN-57).
+ */
 async function readStored(session: SupabaseClient): Promise<Ready | null> {
   const [notice, summary] = await Promise.all([
     session.from("ai_notices").select("feature").eq("feature", "weekly_summary").maybeSingle(),
@@ -170,13 +173,19 @@ export async function weeklySummary(
     if (!aiEnabled()) return UNAVAILABLE;
 
     admin = (deps.admin ?? createAdminClient)();
-    const { data, error, status } = await admin.rpc("begin_weekly_summary", { p_user_id: userId });
+    // DGN-57: the provider that `generate` will call, so the notice must be accepted for it.
+    const provider = aiProvider();
+    const { data, error, status } = await admin.rpc("begin_weekly_summary", {
+      p_user_id: userId,
+      p_provider: provider,
+    });
     if (error) {
       logDbError("summary.begin_failed", error, status);
       return UNAVAILABLE;
     }
     const row = data[0];
-    if (row.outcome === "notice" || row.outcome === "busy") return { status: row.outcome };
+    if (row.outcome === "notice") return { status: "notice", provider };
+    if (row.outcome === "busy") return { status: "busy" };
     if (row.outcome === "not_due") {
       // Another view may have stored it since the read above.
       const other = await readStored(deps.session);

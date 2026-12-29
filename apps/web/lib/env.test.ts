@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  aiApiKey,
   aiEnabled,
+  aiModel,
   aiMonthlySpendCapUsd,
-  anthropicApiKey,
+  aiProvider,
   diagnosisEnabled,
   extensionFeatureLive,
   extensionStoreVersion,
@@ -88,10 +90,33 @@ describe("AI variables (DGN-37, DGN-40, DGN-41)", () => {
     }
   });
 
-  it("DGN-37 a missing or blank key is null", () => {
+  it("DGN-37 DGN-57 each provider has its own key; a missing or blank one is null", () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", " key-a ");
     for (const value of [undefined, "", "  "]) {
-      vi.stubEnv("ANTHROPIC_API_KEY", value);
-      expect(anthropicApiKey()).toBeNull();
+      vi.stubEnv("OPENAI_API_KEY", value);
+      // Never the other provider's key.
+      expect(aiApiKey("openai")).toBeNull();
+    }
+    vi.stubEnv("OPENAI_API_KEY", "key-o");
+    expect(aiApiKey("anthropic")).toBe("key-a");
+    expect(aiApiKey("openai")).toBe("key-o");
+  });
+
+  it("DGN-57 AI_MODEL picks the model and its provider; missing or blank is Claude Haiku", () => {
+    for (const value of [undefined, "", "  ", "claude-haiku-5-5"]) {
+      vi.stubEnv("AI_MODEL", value);
+      expect([aiModel(), aiProvider()]).toEqual(["claude-haiku-5-5", "anthropic"]);
+    }
+    vi.stubEnv("AI_MODEL", " gpt-6-luna ");
+    expect([aiModel(), aiProvider()]).toEqual(["gpt-6-luna", "openai"]);
+  });
+
+  it("DGN-57 a model that is not in the list keeps AI off", () => {
+    vi.stubEnv("AI_ENABLED", "true");
+    for (const value of ["gpt-6", "GPT-6-LUNA", "openai", "constructor"]) {
+      vi.stubEnv("AI_MODEL", value);
+      expect(aiModel(), value).toBeNull();
+      expect(aiEnabled(), value).toBe(false);
     }
   });
 });

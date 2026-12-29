@@ -5,7 +5,7 @@
 -- tried with two sessions (PR of #320).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(198);
+select plan(201);
 
 select tests.create_user('ana');
 select tests.create_user('ben');
@@ -27,7 +27,7 @@ select columns_are('public', 'leetcode_topic_counts',
 select columns_are('public', 'diagnosis_summaries',
   array['user_id', 'paragraph', 'model', 'created_at', 'last_failed_at'],
   'DATA-22 diagnosis_summaries columns');
-select columns_are('public', 'ai_notices', array['user_id', 'feature', 'accepted_at'],
+select columns_are('public', 'ai_notices', array['user_id', 'feature', 'accepted_at', 'provider'],
   'DATA-23 ai_notices columns');
 select columns_are('public', 'ai_calls',
   array['id', 'user_id', 'task', 'model', 'input_tokens', 'output_tokens', 'latency_ms', 'status',
@@ -118,7 +118,7 @@ select policies_are('public', 'ai_calls', array[]::text[], 'DATA-24 ai_calls has
 select function_privs_are('public', f.name, f.args, 'authenticated', array['EXECUTE'],
   'DATA-20 SEC-07 authenticated can call ' || f.name)
 from (values ('save_leetcode_username', array['text']), ('remove_leetcode_username', array[]::text[]),
-             ('accept_ai_notice', array['text']), ('turn_off_weekly_summary', array[]::text[]),
+             ('accept_ai_notice', array['text', 'text']), ('turn_off_weekly_summary', array[]::text[]),
              ('get_problem_last_days', array['text']),
              ('get_leetcode_next_import', array[]::text[])) as f(name, args);
 select is(
@@ -518,6 +518,10 @@ select throws_ok($$ select public.accept_ai_notice('code_review') $$, '22023', '
   'DGN-31 another feature is refused');
 select throws_ok($$ select public.accept_ai_notice(null) $$, '22023', 'INVALID_FEATURE',
   'DGN-31 no feature is refused');
+select throws_ok($$ select public.accept_ai_notice('weekly_summary', 'Open AI') $$, '22023', 'INVALID_PROVIDER',
+  'DGN-57 a provider that is not an identifier is refused');
+select throws_ok($$ select public.accept_ai_notice('weekly_summary', null) $$, '22023', 'INVALID_PROVIDER',
+  'DGN-57 no provider is refused');
 select public.accept_ai_notice('weekly_summary');
 select tests.clear_authentication();
 reset role;
@@ -525,6 +529,9 @@ select tests.authenticate_as(tests.user_id('ana'));
 select public.accept_ai_notice('weekly_summary');
 select results_eq($$ select feature, accepted_at from public.ai_notices $$,
   $$ values ('weekly_summary', now() - interval '1 day') $$, 'DGN-31 accepting twice keeps the first time');
+select public.accept_ai_notice('weekly_summary', 'openai');
+select results_eq($$ select provider, accepted_at >= now() from public.ai_notices $$,
+  $$ values ('openai', true) $$, 'DGN-57 accepting for another provider replaces the provider and the time');
 select public.turn_off_weekly_summary();
 select is(
   (select count(*)::int from public.ai_notices) + (select count(*)::int from public.diagnosis_summaries),
