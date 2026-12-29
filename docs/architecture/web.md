@@ -1,6 +1,6 @@
 # Web app design
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-27
+Type: living · Owner: tech lead · Last reviewed: 2026-12-29
 
 Low-level design of `apps/web`: the Next.js dashboard and the public landing page, deployed on Vercel. Rules are in [AUTH](../../specs/v0/02-auth.md), [DASH](../../specs/v0/06-dashboard.md), [SEC](../../specs/v0/07-security-privacy.md) and [LAND](../../specs/landing/00-landing.md). The big picture is in the [overview](overview.md).
 
@@ -16,7 +16,7 @@ The browser never calls Supabase. Every Supabase call runs on the server with th
 | `/settings` | Server Component `app/(app)/settings` | Session | Tracked sites, extension status, account; with `DIAGNOSIS_ENABLED` the LeetCode username and diagnosis goal cards | DASH-12..14, DASH-20 |
 | `/connect` | Server Component + client `connect-extension.tsx` | Session | Connects the extension (PING → link → CONNECT) | AUTH-06..09 |
 | `/sign-in` | Page | Public; signed-in → `/dashboard` | Google and GitHub buttons | AUTH-01 |
-| `/privacy` | Page | Public | Privacy notice from `PRIVACY_*` env | SEC-13 |
+| `/privacy` | Page (`force-dynamic`) | Public | Privacy notice: contact from `PRIVACY_*` env, problem texts by `EXTENSION_STORE_VERSION`, diagnosis texts always (`lib/diagnosis/privacy.ts`), with a "not open yet" line while `DIAGNOSIS_ENABLED` is off | SEC-13, DGN-44, DGN-56 |
 | `/admin`, `/admin/posts`, `/admin/engineering`, `/admin/cost`, `/admin/docs` | Server Components `app/admin` (layout guard, `force-dynamic`) | Signed in **and** a row in `admins`; everyone else gets the 404 page, never a redirect | Tabs as routes (RDS-30): Overview (today, pipeline counts, next 7 days, failures, workflow health, posted videos), Posts (list and post view with the pipeline steps of open record PRs, RDS-40..43), Engineering (progress, reviews, sessions, skills), Cost, Docs, with folded Details, from the private ledger and GitHub; read-only except the two post actions below (RDS-50..56), `noindex`, not in the sitemap, linked from nowhere | ADM-02..20, RDS-30..32, RDS-40..43, [ADR-0013](../adr/0013-admin-access.md) |
 | `POST /auth/sign-in` | Route handler | Public, same origin | Starts OAuth PKCE; GitHub asks for `user:email` | AUTH-01, 05 |
 | `GET /auth/callback` | Route handler | Public | Exchanges the code for cookies; `next` via `safeNextPath` | AUTH-01..03 |
@@ -163,6 +163,7 @@ Logs hold a code and an HTTP status only: never the username, a number, a reply 
 |---|---|
 | `load.ts` | `loadDiagnosis(session, timeZone)`: reads the catalog, the goal, the import and the tracked days with the user's session and runs `diagnose` (`packages/shared`). The 21 topics are a constant there, so it works with an empty catalog, but then no date is known (the import needs the catalog for its dates too). The API returns at most 1,000 rows, so lists are read in pages with a fixed order until a short page (at most 20 pages). One failed read fails the whole diagnosis. Same failure reasons as `loadDashboard` |
 | `view.ts`, `summary-view.ts`, `time.ts` | Pure view-models and texts of the page (DGN-46..55). `loadDiagnosis` also returns the goal and `hasUsername`, never the username |
+| `privacy.ts` | Pure: what `/privacy` says about the import, the goal and the weekly summary (SEC-13). Change it in the same PR as any change to what is stored or sent |
 | `weekly-summary.ts` | `weeklySummary(userId, …)`: the steps below. The provider call is passed in by the route. Never throws |
 
 **Release switch (DGN-56).** `diagnosisEnabled()` (`lib/env.ts`, read per request) gates the navigation item (the `(app)` layout passes it to `AppSidebar`), `/diagnosis`, the two Settings cards and their reads (`lib/leetcode/settings-data.ts`), and the `PUT`/`POST` routes above (`404 NOT_FOUND`, checked first). The `DELETE` routes are not gated. For `/diagnosis` the proxy also rewrites a signed-in request to a path no route has, because the page's `notFound()` would answer 200 once `loading.tsx` has started streaming. `scripts/ci/integration.sh` runs a third server with the switch off.

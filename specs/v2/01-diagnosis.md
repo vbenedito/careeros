@@ -12,6 +12,8 @@ Amended 2026-12-27 (#322, product owner): the real-route test of DGN-14 runs in 
 
 Amended 2026-12-28 (#325): the screens. Final places and texts of DGN-11, 25, 27, 35, 45..48, 55; new DGN-56 (release switch, `DIAGNOSIS_ENABLED`, product owner).
 
+Amended 2026-12-29 (#326): the privacy page text of SEC-13 is written; V3 and V4 closed; DGN-12 and DGN-56 record one exception for a short product owner test before that text was live.
+
 Amended specs (each carries an `Amended 2026-12-07 (#318)` line): [PRB-19 note in 05-problem-sites](../v1/05-problem-sites.md), [SEC-13 and the data inventory](../v0/07-security-privacy.md), [DATA](../v0/04-data-model.md) (DATA-12, DATA-19..25), [DASH](../v0/06-dashboard.md) (DASH-01, routes, DASH-19, DASH-20). ENT is **not** changed: v2.0 adds no plan limit (diagnosis is free, D18; the import cooldown and the weekly cadence are product constants, not plan limits).
 
 ## 1. Objective
@@ -91,6 +93,7 @@ Mirrored in `packages/shared`; the spec is the source of truth.
 - **DGN-11** **Errors shown** (design S4): `matchedUser` null → "We couldn't find this username, or the profile isn't public."; block, timeout or pause → "Couldn't read the profile now. Try again later."; busy → DGN-06. Each says what to do next. A failed import keeps the last good data.
   - *Amended 2026-12-28 (#325):* the screen adds what to do next: not found → "… Check the spelling and save it again."; after **Save** the message starts with "Username saved."; after a failed **Import again** of an imported profile it adds "Your last import is kept." Cooldown and attempts give the next allowed time.
 - **DGN-12** **Kill switch.** With `LEETCODE_IMPORT_ENABLED` not `true`, the server never calls LeetCode; the card still saves and removes the username and says the import is turned off for now. `LEETCODE_IMPORT_ENABLED` is set to `true` in production only when the privacy page text of SEC-13 (amended #318, the LeetCode import part) is live and section 9 has a result that allows it (DGN-14). **One exception** (product owner, 2026-12-27): it may be `true` for the few minutes of the DGN-14 test, and is turned off right after it.
+  - *Amended 2026-12-29 (#326, product owner):* a second one-time exception: it could also be `true` for the short production test of the screens (#325, reported 2026-12-29) before the privacy text was live, and is turned off after it.
 - **DGN-13** **Fallback.** The diagnosis works with no username and with a failed import: it then uses tracked data only (DGN-23), as for NeetCode (D7).
 - **DGN-14** **Vercel IP test.** Amended 2026-12-27 (#322, product owner): #322 is merged with the import off; then the product owner turns it on in production for a few minutes, runs one import of his own username through the real route, removes the username (which deletes the imported data, DGN-03) and turns the import off again. The tech lead records the result in section 9 (outcome and status codes only, no counts and no username). If LeetCode blocks it, `LEETCODE_IMPORT_ENABLED` stays off and the product owner decides the next step (spike f.2). The import is not released before section 9 has a result.
 
@@ -180,6 +183,7 @@ The four metrics, the target, the group and the practised count are **not** sent
 - **DGN-48** **Accessibility.** Status is text plus a shape, never colour alone (Strength `success`, Gap `warning`, "Not enough data" a dashed outline). The topic table wraps to two columns on narrow screens with no horizontal scroll at 360 px.
   - *Amended 2026-12-28 (#325):* Steady is a neutral word with its own icon.
 - **DGN-56** **Release switch** (*added 2026-12-28, #325, product owner*). The screens ship hidden. Only when the server-only env `DIAGNOSIS_ENABLED` is exactly `true` (read per request): the Diagnosis navigation item, the `/diagnosis` page and the **LeetCode username** and **Diagnosis goal** cards of Settings exist. Off: no item, `/diagnosis` answers 404, the two cards are not rendered and nothing is read for them (the proxy answers `/diagnosis` with a real 404 to a signed-in visitor, as for an unknown page); `PUT /api/settings/leetcode`, `POST /api/settings/leetcode/import`, `PUT /api/settings/diagnosis-goal`, `POST /api/diagnosis/summary` and `POST /api/ai/notice` answer `404 NOT_FOUND`. Both `DELETE` routes (`/api/settings/leetcode`, `/api/ai/notice`) keep working: removing data is always allowed. It is turned on in production only after the privacy page text of SEC-13 (#326) is live.
+  - *Amended 2026-12-29 (#326, product owner):* **one exception**, as for DGN-14: it could be `true` for the short production test of #325 (reported 2026-12-29) before that text was live, and is turned off after it. The privacy page shows its diagnosis text whatever this switch is; while it is off, the page also says that Diagnosis is not open yet and that nothing is sent to LeetCode or Anthropic.
 
 ## 5. Acceptance criteria
 
@@ -196,7 +200,7 @@ The four metrics, the target, the group and the practised count are **not** sent
 11. An output over 600 characters or with a wrong shape is not stored or shown; a paragraph with `<b>` is shown as text (DGN-33..35).
 12. `AI_ENABLED` off, or the month's cost at the cap: no call, the failure text shows, and the numbers are shown (DGN-35, DGN-40, DGN-41).
 13. No client bundle contains the API key name or value; no log line contains the username or model text (DGN-37, DGN-43).
-14. Section 9 has a recorded Vercel IP test result before the import is released (DGN-14). `LEETCODE_IMPORT_ENABLED` is not `true` in production until the SEC-13 privacy page text for the import is live (release check of #327, DGN-12), except during the DGN-14 test.
+14. Section 9 has a recorded Vercel IP test result before the import is released (DGN-14). `LEETCODE_IMPORT_ENABLED` is not `true` in production until the SEC-13 privacy page text for the import is live (release check of #327, DGN-12), except during the DGN-14 test and the product owner's test of #325.
 15. Deleting the account deletes every row of DATA-20..24 for that user, including the cooldown record and the import attempts; the catalog is unchanged (DATA-12).
 16. Weekly summary switch (DGN-36): off deletes the `weekly_summary` notice row and the cached paragraph in one transaction, and no paragraph is written on the next view; after turning it on, the next view shows the notice and nothing is sent before **Continue**.
 
@@ -235,8 +239,8 @@ The repository does not hold these facts. They must be checked from the source a
 |---|---|---|
 | V1 | Anthropic API: how long inputs and outputs are kept, and whether zero retention is available for this account. | #321 merged |
 | V2 | Anthropic API: whether inputs or outputs are used to train models under the commercial terms. If yes, stop and ask the product owner. | #321 merged |
-| V3 | Anthropic: where data is processed, and the transfer mechanism for LGPD (data processing addendum, contract clauses). Text for SEC-13. | #326 |
-| V4 | Anthropic: list of sub-processors and where it is published. | #326 |
+| V3 | Anthropic: where data is processed, and the transfer mechanism for LGPD (data processing addendum, contract clauses). Text for SEC-13. Closed 2026-12-29: answered in ADR-0016 (stored in the US, processed in several regions; LGPD article 33, item IX). | #326 |
+| V4 | Anthropic: list of sub-processors and where it is published. Closed 2026-12-29: answered in ADR-0016; the privacy page links to the list. | #326 |
 | V5 | LeetCode username rules (characters, max length) to confirm `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX`. Closed 2026-12-27: no official source found, so both values stay; a valid name they refuse is a reason to widen them. | #322 |
 | V6 | NeetCode terms for the 150/250 list (spike f.3); ask NeetCode if unclear. Product owner reads. Closed 2026-12-27 (#391, product owner): the terms forbid derivative works and distribution and do not mention the lists, so the lists are not used. | #319 data load |
 | V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). | #327 |

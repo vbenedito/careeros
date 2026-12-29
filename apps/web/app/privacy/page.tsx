@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/app/theme-toggle";
-import { extensionFeatureLive, privacyConfig } from "@/lib/env";
+import { ANTHROPIC_SUBPROCESSORS_URL, DIAGNOSIS_PRIVACY } from "@/lib/diagnosis/privacy";
+import { diagnosisEnabled, extensionFeatureLive, privacyConfig } from "@/lib/env";
 import { SITE_PRIVACY } from "@/lib/problems/sites";
 
 /** Rendered per request so the problem-tracking copy follows EXTENSION_STORE_VERSION (PRB-23). */
@@ -12,23 +13,24 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-const UPDATED = "November 18, 2026";
-/** With the NeetCode copy (extension 0.3.1, ENV-05c) the page changes, so its date does. */
-const UPDATED_NEETCODE = "November 20, 2026";
-/** PSR-18: the date of the problem-sites text. */
-const UPDATED_RULES = "November 28, 2026";
+/** The date of the diagnosis text (#326), which every state below shows. */
+const UPDATED = "December 29, 2026";
 
 /**
  * SEC-13: plain-language privacy notice (LGPD). Public: no sign-in needed. Server-rendered per
  * request (`next build` lists it as dynamic), so the problem-tracking copy follows
  * `EXTENSION_STORE_VERSION` of the running deployment (ENV-05c, PRB-23). Three states: before
  * 0.3.0 no problem copy; 0.3.0 the LeetCode copy; 0.3.1 the LeetCode and NeetCode copy (PRB-22).
+ * The diagnosis text (#326) needs no extension and is in every state: it is live before
+ * `DIAGNOSIS_ENABLED` is turned on (DGN-12, DGN-44, DGN-56).
  */
 export default function PrivacyPage() {
   const problems = extensionFeatureLive("problemTracking");
   const neetCode = problems && extensionFeatureLive("problemTrackingNeetCode");
   // ENV-05c, PSR-21, SEC-13: the problem sites the user adds need extension 0.4.0 in the store.
   const rules = neetCode && extensionFeatureLive("problemRules");
+  // DGN-56: the screens may still be hidden; the text says so instead of describing them as open.
+  const diagnosisOpen = diagnosisEnabled();
   const setting = neetCode ? "Track coding problems" : "Track LeetCode problems";
   const { controller, contactEmail, dataRegion } = privacyConfig();
   const contact = contactEmail ? (
@@ -52,9 +54,7 @@ export default function PrivacyPage() {
       <main className="mx-auto flex max-w-2xl flex-col gap-8 p-4 py-8 text-sm leading-relaxed md:p-6 md:py-10">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Privacy</h1>
-          <p className="text-muted-foreground">
-            Last updated {rules ? UPDATED_RULES : neetCode ? UPDATED_NEETCODE : UPDATED}.
-          </p>
+          <p className="text-muted-foreground">Last updated {UPDATED}.</p>
           <p>
             CareerOS measures how much time you spend studying on the websites you choose. This page
             explains what that involves, in plain language.
@@ -117,6 +117,11 @@ export default function PrivacyPage() {
                   </Row>
                 </>
               ) : null}
+              {DIAGNOSIS_PRIVACY.rows.map(({ data, why }) => (
+                <Row key={data} data={data}>
+                  {why}
+                </Row>
+              ))}
               <Row data="In the extension, on your computer: its sign-in, settings, a random device id, your tracked-site list, today's study periods and periods waiting to upload">
                 Staying connected and not losing time while offline
               </Row>
@@ -163,9 +168,30 @@ export default function PrivacyPage() {
           </Section>
         ) : null}
 
+        <Section title={DIAGNOSIS_PRIVACY.importTitle}>
+          {diagnosisOpen ? null : <p>{DIAGNOSIS_PRIVACY.notYet}</p>}
+          {DIAGNOSIS_PRIVACY.importParagraphs.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          {problems ? <p>{DIAGNOSIS_PRIVACY.trackedProblems}</p> : null}
+          <p>
+            {DIAGNOSIS_PRIVACY.notVerified} {contact}.
+          </p>
+          <p>{DIAGNOSIS_PRIVACY.removal}</p>
+        </Section>
+
+        <Section title={DIAGNOSIS_PRIVACY.summaryTitle}>
+          {DIAGNOSIS_PRIVACY.summaryParagraphs.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </Section>
+
         <Section title="Legal basis">
           <p>
-            We process this data to provide the service you signed up for (LGPD, article 7, item V).
+            We process this data to provide the service you signed up for (LGPD, article 7, item V).{" "}
+            {DIAGNOSIS_PRIVACY.legalBasis}
+          </p>
+          <p>
             Page-view counts serve our legitimate interest in knowing how the website is used
             (article 7, item IX).
           </p>
@@ -186,18 +212,33 @@ export default function PrivacyPage() {
               <strong className="font-medium">GitHub</strong> sign you in; they share your email and
               basic profile with CareerOS.
             </li>
+            <li>
+              <strong className="font-medium">LeetCode</strong> {DIAGNOSIS_PRIVACY.leetcode}
+            </li>
+            <li>
+              <strong className="font-medium">Anthropic</strong> {DIAGNOSIS_PRIVACY.anthropic}{" "}
+              <a
+                href={ANTHROPIC_SUBPROCESSORS_URL}
+                rel="noreferrer"
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {DIAGNOSIS_PRIVACY.subprocessors}
+              </a>{" "}
+              are listed on its website.
+            </li>
           </ul>
           <p>
             These providers may process data outside Brazil (international transfer), under their
             own safeguards. Your data is never sold or shared for marketing.
           </p>
+          <p>{DIAGNOSIS_PRIVACY.transfer}</p>
         </Section>
 
         <Section title="How long we keep it">
           <p>
-            Until you delete your account. Our own weekly backups are encrypted and kept for 90
-            days, so deleted data disappears from them within 90 days. Logs kept by Supabase and
-            Vercel expire according to their own retention periods.
+            Until you delete it, as described above, or delete your account. Our own weekly backups
+            are encrypted and kept for 90 days, so deleted data disappears from them within 90 days.
+            Logs kept by Supabase and Vercel expire according to their own retention periods.
           </p>
         </Section>
 
@@ -205,7 +246,7 @@ export default function PrivacyPage() {
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>
               <strong className="font-medium">See your data:</strong> the dashboard shows your study
-              time and tracked sites.
+              time and tracked sites.{diagnosisOpen ? ` ${DIAGNOSIS_PRIVACY.seeData}` : null}
             </li>
             <li>
               <strong className="font-medium">Get a copy or correct it:</strong> write to {contact}.
@@ -214,7 +255,8 @@ export default function PrivacyPage() {
               <strong className="font-medium">Delete it:</strong> Settings → Delete account{" "}
               {problems
                 ? `removes your account and all study data, including problem names, immediately. Turning off ${setting} lets you delete only the problem names. Disconnecting the extension clears your sign-in and study data from your computer.`
-                : "removes your account and all study data immediately. Disconnecting the extension clears your sign-in and study data from your computer."}
+                : "removes your account and all study data immediately. Disconnecting the extension clears your sign-in and study data from your computer."}{" "}
+              {DIAGNOSIS_PRIVACY.deleteAccount}
             </li>
           </ul>
         </Section>

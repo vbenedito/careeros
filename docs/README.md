@@ -21,16 +21,16 @@ Architecture docs link to spec IDs instead of repeating the rules. If a doc and 
 |---|---|---|---|---|
 | [Glossary](glossary.md) | living | tech lead | Current | 2026-11-11 |
 | **Architecture** | | | | |
-| [Overview (HLD)](architecture/overview.md) | living | tech lead | Current | 2026-11-11 |
+| [Overview (HLD)](architecture/overview.md) | living | tech lead | Current | 2026-12-29 |
 | [Extension (LLD)](architecture/extension.md) | living | tech lead | Current | 2026-11-11 |
-| [Web app (LLD)](architecture/web.md) | living | tech lead | Current | 2026-11-11 |
-| [Database (LLD)](architecture/database.md) | living | tech lead | Current | 2026-11-11 |
+| [Web app (LLD)](architecture/web.md) | living | tech lead | Current | 2026-12-29 |
+| [Database (LLD)](architecture/database.md) | living | tech lead | Current | 2026-12-29 |
 | [Design system](design-system.md) | living | tech lead | Current | 2026-11-11 |
-| [ADRs](adr/README.md) (0001–0017, [template](adr/template.md)) | living | tech lead | 0001–0015 accepted; 0016, 0017 proposed | 2026-12-07 |
+| [ADRs](adr/README.md) (0001–0017, [template](adr/template.md)) | living | tech lead | 0001–0016 accepted; 0017 proposed | 2026-12-29 |
 | [ADR-0011: ingest v2](adr/0011-ingest-v2.md) | living | tech lead | Accepted (#176) | 2026-11-27 |
 | [ADR-0012: entitlements](adr/0012-entitlements.md) | living | tech lead | Accepted (#301) | 2026-12-01 |
 | [ADR-0014: posts pipeline](adr/0014-posts-pipeline.md) | living | tech lead | Accepted (#264) | 2026-11-22 |
-| [ADR-0016: LLM stack](adr/0016-llm-stack.md) | living | tech lead | Proposed (#313) | 2026-12-07 |
+| [ADR-0016: LLM stack](adr/0016-llm-stack.md) | living | tech lead | Accepted (#318) | 2026-12-29 |
 | [ADR-0017: content script and host permissions](adr/0017-content-script-host-permissions.md) | living | tech lead | Proposed (#313) | 2026-12-07 |
 | **Product** | | | | |
 | [Specifications](../specs/README.md) | living | product owner | v0, LAND, STORE, v1 approved | 2026-12-01 |
@@ -57,7 +57,7 @@ Architecture docs link to spec IDs instead of repeating the rules. If a doc and 
 | **Process and operations** | | | | |
 | [Contributing](process/contributing.md) | living | tech lead | Current | 2026-12-09 |
 | [Agents: model routing](process/agents.md) | living | tech lead | Current | 2026-11-12 |
-| [Sessions: start, agents, reporting, handoff](process/sessions.md) | living | tech lead | Current | 2026-12-09 |
+| [Sessions: start, agents, reporting, handoff](process/sessions.md) | living | tech lead | Current | 2026-12-29 |
 | [Release](process/release.md) | living | tech lead | Current; some steps proposed | 2026-11-12 |
 | [Operations](operations.md) | living | tech lead | Current | 2026-11-12 |
 | [Agent rules (AGENTS.md)](../AGENTS.md) | living | tech lead | Current | 2026-11-11 |

@@ -1,6 +1,6 @@
 # Database design
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-27
+Type: living · Owner: tech lead · Last reviewed: 2026-12-29
 
 Low-level design of the Supabase Postgres database in `supabase/`. The rules are in [DATA](../../specs/v0/04-data-model.md), [ENT](../../specs/v1/02-entitlements.md), [PRB](../../specs/v1/01-problems.md) and SEC-07; this page shows how the migrations implement them. The big picture is in the [overview](overview.md).
 
@@ -329,7 +329,7 @@ Account deletion has no RPC: the dashboard calls `auth.admin.deleteUser` with th
 | `private.link_requests` | Rows older than 1 hour are deleted by the next request of the same user |
 | Backups | 90 days as encrypted workflow artifacts ([operations §4](../operations.md#4-backups)) |
 
-There is no scheduled job (`pg_cron`) in the database.
+There is no scheduled job (`pg_cron`) in the database. The privacy page tells users these periods (SEC-13): a change here changes that text too.
 
 ## Migrations
 

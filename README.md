@@ -34,9 +34,9 @@ flowchart LR
     direction TB
     PX["proxy.ts<br/>nonce CSP · refreshes session · AUTH-03 guard<br/>signed in at / or /sign-in → /dashboard"]
     LAND["GET / route handler<br/>static landing, own CSP (LAND)<br/>+ robots.txt · sitemap.xml · /opengraph-image · /icon.svg"]
-    RSC["Server Components<br/>/dashboard · /settings · /connect · /sign-in · /privacy"]
-    RH["Route handlers<br/>POSTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>GET /auth/callback (OAuth return)"]
-    SEC["SUPABASE_SECRET_KEY 🔒<br/>server-only env"]
+    RSC["Server Components<br/>/dashboard · /diagnosis · /settings<br/>/connect · /sign-in · /privacy"]
+    RH["Route handlers<br/>POSTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>/api/settings/* · /api/diagnosis/summary · /api/ai/notice<br/>GET /auth/callback (OAuth return)"]
+    SEC["SUPABASE_SECRET_KEY 🔒<br/>ANTHROPIC_API_KEY 🔒<br/>server-only env"]
   end
 
   subgraph SUPA["Supabase — final authority"]
@@ -61,14 +61,14 @@ flowchart LR
   RH -- "② generateLink · deleteUser" --> GA
   SEC -. "used only here" .- RH
   RH -- "secret key: import and<br/>weekly summary lifecycle" --> API
-  RH -- "public username, anonymous<br/>only on a user action (DGN-07)" --> LC
-  RH -- "numbers per topic, no identity<br/>only after the notice (DGN-31)" --> AI
+  RH -- "⑤ public username, anonymous<br/>only on a user action (DGN-07)" --> LC
+  RH -- "⑥ numbers per topic, no identity<br/>only after the notice (DGN-31)" --> AI
   DUI <-- "② externally_connectable<br/>PING · STATUS · CONNECT · DISCONNECT" --> SW
   SW -- "② verifyOtp(token hash) · refresh<br/>signOut (on disconnect)" --> GA
   SW -- "③ own JWT · publishable key<br/>ingest_study_sessions_v2 · tracked_domains" --> API
 ```
 
-① sign-in · ② extension connection · ③ tracking → upload · ④ dashboard totals. 🔑 a user's own session (the dashboard and the extension never share one) · 🔒 the Supabase secret key, server-only. Legend, flows and detailed designs: [`docs/architecture/`](docs/architecture/overview.md); decisions: [ADRs](docs/adr/).
+① sign-in · ② extension connection · ③ tracking → upload · ④ dashboard totals · ⑤ LeetCode import · ⑥ weekly AI summary. 🔑 a user's own session (the dashboard and the extension never share one) · 🔒 the Supabase secret key and the Anthropic API key, server-only. Legend, flows and detailed designs: [`docs/architecture/`](docs/architecture/overview.md); decisions: [ADRs](docs/adr/).
 
 ## How this project is built
 
