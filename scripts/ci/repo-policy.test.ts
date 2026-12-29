@@ -22,14 +22,20 @@ describe("repository policy checks", () => {
     for (const line of urls ?? []) expect(line).toMatch(/\/privacy$/);
   });
 
-  it("ENV-12 the smoke workflow uses no secrets and runs on Production deployments, daily and manually", () => {
+  it("ENV-12 the smoke workflow uses no secrets and runs after pushes to main, daily and manually", () => {
     const smoke = read(".github/workflows/smoke.yml");
     expect(smoke).not.toMatch(/secrets\./);
     expect(smoke).not.toMatch(/environment:/);
-    expect(smoke).toContain("deployment_status:");
+    expect(smoke).toMatch(/^ {2}push:\n {4}branches: \[main\]$/m);
+    expect(smoke).not.toMatch(/^ {2}deployment_status:/m);
     expect(smoke).toContain("schedule:");
     expect(smoke).toContain("workflow_dispatch:");
-    expect(smoke).toContain("startsWith(github.event.deployment.environment, 'Production')");
+    // ADM-18: a cancelled run would show in the admin as a check that needs attention.
+    expect(smoke).not.toMatch(/^concurrency:/m);
+    // The new version is live before it is checked.
+    const wait = smoke.indexOf("node scripts/ci/wait-for-vercel.ts");
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThan(smoke.indexOf("node scripts/ci/smoke.ts"));
   });
 
   it("ENV-13 the health workflow runs daily in production-backup and gates on the repository", () => {
