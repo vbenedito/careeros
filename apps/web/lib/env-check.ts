@@ -9,6 +9,7 @@
  */
 
 import { parseExtensionVersion } from "@careeros/shared";
+import { AI_MODELS, resolveAiModel } from "./ai-models";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -78,11 +79,20 @@ export function productionEnvProblems(env: Env): string[] {
       "NEXT_PUBLIC_OPS_POSTS_WRITE_TOKEN must not exist: the posts write token is server-only and a NEXT_PUBLIC_ value is sent to every browser (RDS-51, SEC-07); rename it to OPS_POSTS_WRITE_TOKEN, scoped to Production",
     );
   }
-  // DGN-37: the AI provider key is server-only too. The three AI variables are optional: missing =
-  // AI off, and the build passes.
-  if (get("NEXT_PUBLIC_ANTHROPIC_API_KEY")) {
+  // DGN-37: the AI provider keys are server-only too. The AI variables are optional: missing = AI off,
+  // and the build passes.
+  for (const key of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) {
+    if (get(`NEXT_PUBLIC_${key}`)) {
+      problems.push(
+        `NEXT_PUBLIC_${key} must not exist: the AI provider key is server-only and a NEXT_PUBLIC_ value is sent to every browser (DGN-37, SEC-07); rename it to ${key}, scoped to Production`,
+      );
+    }
+  }
+  // DGN-57: a model that is not in the list would keep AI off with no sign of why. The value is not
+  // echoed: a key pasted into the wrong field must not reach the build log.
+  if (resolveAiModel(env.AI_MODEL) === null) {
     problems.push(
-      "NEXT_PUBLIC_ANTHROPIC_API_KEY must not exist: the AI provider key is server-only and a NEXT_PUBLIC_ value is sent to every browser (DGN-37, SEC-07); rename it to ANTHROPIC_API_KEY, scoped to Production",
+      `AI_MODEL must be empty or one of: ${Object.keys(AI_MODELS).join(", ")} (DGN-57); ${WHERE}`,
     );
   }
   // TEST-01 (#232): OPS_GITHUB_API_STUB redirects the admin page's GitHub reads (CI only; the code

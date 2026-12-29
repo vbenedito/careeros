@@ -26,7 +26,8 @@ const request = (method: string, body: unknown) =>
     method,
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
-const post = (body: unknown = { feature: "weekly_summary" }) => POST(request("POST", body));
+const post = (body: unknown = { feature: "weekly_summary", provider: "openai" }) =>
+  POST(request("POST", body));
 const off = (body: unknown = { feature: "weekly_summary" }) => DELETE(request("DELETE", body));
 let logged: string[] = [];
 
@@ -61,7 +62,10 @@ describe("POST /api/ai/notice", () => {
     const res = await post();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ accepted: true });
-    expect(state.calls).toEqual([["accept_ai_notice", { p_feature: "weekly_summary" }]]);
+    // DGN-57: the provider the user read about, not the one in use (Anthropic here).
+    expect(state.calls).toEqual([
+      ["accept_ai_notice", { p_feature: "weekly_summary", p_provider: "openai" }],
+    ]);
     expect(fetcher).not.toHaveBeenCalled();
     fetcher.mockRestore();
   });
@@ -70,8 +74,10 @@ describe("POST /api/ai/notice", () => {
     for (const body of [
       "x",
       {},
-      { feature: "code_review" },
-      { feature: "weekly_summary", userId: "u2" },
+      { feature: "weekly_summary" },
+      { feature: "weekly_summary", provider: "someone" },
+      { feature: "code_review", provider: "openai" },
+      { feature: "weekly_summary", provider: "openai", userId: "u2" },
     ]) {
       expect((await post(body)).status).toBe(400);
     }

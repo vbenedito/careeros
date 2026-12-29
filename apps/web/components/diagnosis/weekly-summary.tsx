@@ -4,7 +4,7 @@
  * "This week's summary" (DGN-28..36). Asks once, after the page is shown in the viewer's zone, so
  * the numbers never wait for it. Nothing goes to the AI provider before **Continue** (DGN-31).
  */
-import { WeeklySummaryReplySchema } from "@careeros/shared";
+import { type AiProvider, WeeklySummaryReplySchema } from "@careeros/shared";
 import { useEffect, useRef, useState } from "react";
 import { useTimeZoneSettled } from "@/components/dashboard/time-zone-sync";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,8 @@ import {
   DISMISSED_TEXT,
   LOADING_TEXT,
   NOTICE_FAILED_TEXT,
-  NOTICE_TEXT,
   NoticeAcceptedSchema,
+  noticeText,
   SESSION_ENDED_TEXT,
   SUMMARY_TITLE,
   type SummaryState,
@@ -57,17 +57,18 @@ export function WeeklySummary() {
     statusRef.current?.focus();
   }, [state]);
 
-  async function accept() {
+  /** `provider`: the one the notice on the screen names (DGN-57). */
+  async function accept(provider: AiProvider) {
     setBusy(true);
     const result = await request("/api/ai/notice", {
       method: "POST",
-      json: { feature: "weekly_summary" },
+      json: { feature: "weekly_summary", provider },
       schema: NoticeAcceptedSchema,
     });
     setBusy(false);
     if (!result.ok) {
       const error = result.status === 401 ? SESSION_ENDED_TEXT : NOTICE_FAILED_TEXT;
-      return setState({ kind: "notice", error });
+      return setState({ kind: "notice", provider, error });
     }
     // The buttons go away: keep the focus in the panel, on what happens next.
     moveFocus.current = true;
@@ -84,9 +85,9 @@ export function WeeklySummary() {
     <Panel title={SUMMARY_TITLE}>
       {state.kind === "notice" ? (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-sm">{NOTICE_TEXT}</p>
+          <p className="text-sm">{noticeText(state.provider)}</p>
           <div className="flex flex-wrap gap-2">
-            <Button aria-disabled={busy} onClick={() => !busy && void accept()}>
+            <Button aria-disabled={busy} onClick={() => !busy && void accept(state.provider)}>
               Continue
             </Button>
             <Button variant="outline" aria-disabled={busy} onClick={() => !busy && dismiss()}>

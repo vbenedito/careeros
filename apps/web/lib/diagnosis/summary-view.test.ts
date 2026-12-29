@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { summaryFailure, summaryState, UNAVAILABLE_TEXT } from "./summary-view";
+import { noticeText, summaryFailure, summaryState, UNAVAILABLE_TEXT } from "./summary-view";
 
 describe("weekly summary view-model", () => {
+  it("DGN-31 DGN-57 the notice is word for word the spec's, with the provider in use", () => {
+    const text = (name: string) =>
+      `This summary is written by AI. To write it, CareerOS sends your numbers (solved counts per topic and per difficulty, each topic's status and days since practice) to ${name}, our AI provider. It sends no email, name or LeetCode username.`;
+    expect(noticeText("anthropic")).toBe(text("Anthropic"));
+    expect(noticeText("openai")).toBe(text("OpenAI"));
+  });
+
   it("DGN-30 DGN-35 every reply has its own state and text", () => {
     const text = (reply: Parameters<typeof summaryState>[0]) => {
       const state = summaryState(reply, "UTC");
@@ -10,7 +17,7 @@ describe("weekly summary view-model", () => {
     expect(text({ status: "ready", paragraph: "p", createdAt: "2026-12-28T00:00:00Z" })).toBe(
       "ready",
     );
-    expect(text({ status: "notice" })).toBe("notice");
+    expect(text({ status: "notice", provider: "openai" })).toBe("notice");
     expect(text({ status: "not_due", nextAt: "2027-01-03T10:00:00Z" })).toBe(
       "The next summary is due on Jan 3, 2027. Open this page after that day.",
     );

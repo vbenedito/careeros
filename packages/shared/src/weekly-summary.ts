@@ -39,8 +39,22 @@ export const WeeklySummaryOutputSchema = z.strictObject({
 });
 export type WeeklySummaryOutput = z.infer<typeof WeeklySummaryOutputSchema>;
 
-/** DGN-31, DGN-36: the body of `POST` and `DELETE /api/ai/notice`. */
-export const AiNoticeRequestSchema = z.strictObject({ feature: z.enum(["weekly_summary"]) });
+/**
+ * DGN-57: the AI providers CareerOS can use. The id is stored with the accepted notice (DATA-23), so
+ * it never changes; the name is what the notice and the privacy page show.
+ */
+export const AI_PROVIDER_NAMES = { anthropic: "Anthropic", openai: "OpenAI" } as const;
+export type AiProvider = keyof typeof AI_PROVIDER_NAMES;
+const AiProviderSchema = z.enum(Object.keys(AI_PROVIDER_NAMES) as [AiProvider, ...AiProvider[]]);
+
+const AI_FEATURE = z.enum(["weekly_summary"]);
+/** DGN-31, DGN-57: the body of `POST /api/ai/notice`. `provider`: the one the user read about. */
+export const AiNoticeRequestSchema = z.strictObject({
+  feature: AI_FEATURE,
+  provider: AiProviderSchema,
+});
+/** DGN-36: the body of `DELETE /api/ai/notice`. */
+export const AiNoticeOffRequestSchema = z.strictObject({ feature: AI_FEATURE });
 
 /** The reply of `POST /api/diagnosis/summary`. The times are ISO UTC times. */
 export const WeeklySummaryReplySchema = z.discriminatedUnion("status", [
@@ -50,8 +64,8 @@ export const WeeklySummaryReplySchema = z.discriminatedUnion("status", [
     paragraph: WeeklySummaryOutputSchema.shape.paragraph,
     createdAt: z.iso.datetime(),
   }),
-  /** The notice is not accepted (DGN-31). */
-  z.strictObject({ status: z.literal("notice") }),
+  /** The notice is not accepted for the provider in use, which it must name (DGN-31, DGN-57). */
+  z.strictObject({ status: z.literal("notice"), provider: AiProviderSchema }),
   /** One was written less than 7 days ago and is not stored any more (DGN-30). */
   z.strictObject({ status: z.literal("not_due"), nextAt: z.iso.datetime() }),
   /** No topic has a status or a date (DGN-30). */

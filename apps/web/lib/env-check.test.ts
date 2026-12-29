@@ -111,12 +111,26 @@ describe("production build validation (ENV-05b)", () => {
         AI_ENABLED: "true",
         AI_MONTHLY_SPEND_CAP_USD: "5",
         ANTHROPIC_API_KEY: "test-key",
+        OPENAI_API_KEY: "test-key",
+        AI_MODEL: "gpt-6-luna",
       }),
     ).toEqual([]);
-    const problems = productionEnvProblems({ ...valid, NEXT_PUBLIC_ANTHROPIC_API_KEY: "test-key" });
+    for (const name of ["NEXT_PUBLIC_ANTHROPIC_API_KEY", "NEXT_PUBLIC_OPENAI_API_KEY"]) {
+      const problems = productionEnvProblems({ ...valid, [name]: "test-key" });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(new RegExp(`^${name} must not exist`));
+      expect(problems[0]).not.toContain("test-key");
+    }
+  });
+
+  it("DGN-57 AI_MODEL is optional; one that is not in the list fails the build, without its value", () => {
+    for (const AI_MODEL of [undefined, "", "claude-haiku-5-5", " gpt-6-luna "]) {
+      expect(productionEnvProblems({ ...valid, AI_MODEL })).toEqual([]);
+    }
+    const problems = productionEnvProblems({ ...valid, AI_MODEL: "sk-pasted-key" });
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^NEXT_PUBLIC_ANTHROPIC_API_KEY must not exist/);
-    expect(problems[0]).not.toContain("test-key");
+    expect(problems[0]).toMatch(/^AI_MODEL must be empty or one of: claude-haiku-5-5, gpt-6-luna /);
+    expect(problems[0]).not.toContain("sk-pasted-key");
   });
 
   it("ENV-05c EXTENSION_STORE_VERSION is optional: missing, empty and major.minor.patch pass", () => {

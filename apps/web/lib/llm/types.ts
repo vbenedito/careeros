@@ -24,7 +24,7 @@ export type LlmProviderResult =
       httpStatus: number | null;
     };
 
-/** One provider (Anthropic today). Makes one attempt, never retries, and stops when `signal` aborts. */
+/** One provider (Anthropic or OpenAI). Makes one attempt, never retries, and stops when `signal` aborts. */
 export interface LlmProvider {
   complete(request: LlmRequest, signal: AbortSignal): Promise<LlmProviderResult>;
 }

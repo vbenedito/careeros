@@ -1,7 +1,10 @@
 import "server-only";
-import { aiEnabled, aiMonthlySpendCapUsd, anthropicApiKey } from "@/lib/env";
+import type { AiProvider } from "@careeros/shared";
+import { AI_MODELS } from "@/lib/ai-models";
+import { aiApiKey, aiEnabled, aiModel, aiMonthlySpendCapUsd } from "@/lib/env";
 import { logServerError } from "@/lib/log";
 import { anthropicProvider } from "./anthropic";
+import { openaiProvider } from "./openai";
 import { monthCostUsd } from "./spend";
 import { LLM_TASKS, type LlmTaskConfig, type LlmTaskName, type LlmTasks } from "./tasks";
 import type {
@@ -12,11 +15,16 @@ import type {
   LlmUsage,
 } from "./types";
 
+const PROVIDERS: Readonly<Record<AiProvider, (apiKey: string) => LlmProvider>> = {
+  anthropic: anthropicProvider,
+  openai: openaiProvider,
+};
+
 export interface GenerateDeps {
   /** Owner of the call, for the metadata row only (DGN-42). Never sent to the provider. */
   userId: string;
   store: LlmCallStore;
-  /** Tests pass a fake; the default is Anthropic. */
+  /** Tests pass a fake; the default is the provider of the model in use (DGN-57). */
   createProvider?: (apiKey: string) => LlmProvider;
   /**
    * Runs once, after every gate and right before the provider call (DGN-31). Anything but `true`, or
@@ -26,7 +34,7 @@ export interface GenerateDeps {
 }
 
 /**
- * `off`: kill switch, cap or key not set. `spend_unknown`: the month's cost could not be read.
+ * `off`: kill switch, unknown model, cap or key not set. `spend_unknown`: the month's cost could not be read.
  * `invalid_input`: the caller's input does not match the task's schema. `stopped`: `beforeCall` did
  * not allow the call. The other reasons are the
  * statuses of DGN-42. Every reason means "no output"; DGN-35 shows the same text for all.
@@ -61,6 +69,7 @@ export function buildUserMessage(input: unknown): string {
 async function callWithTimeout(
   createProvider: () => LlmProvider,
   config: LlmTaskConfig<LlmTaskName>,
+  model: string,
   user: string,
 ): Promise<LlmProviderResult | "timeout"> {
   const controller = new AbortController();
@@ -72,7 +81,7 @@ async function callWithTimeout(
       controller.abort();
     }, config.timeoutMs);
   });
-  const { model, system, outputJsonSchema, maxOutputTokens } = config;
+  const { system, outputJsonSchema, maxOutputTokens } = config;
   const call = async () =>
     createProvider().complete(
       { model, system, user, outputSchema: outputJsonSchema, maxOutputTokens },
@@ -100,8 +109,9 @@ function parseOutput<T extends LlmTaskName>(
 }
 
 /**
- * Runs one fixed task (DGN-38). The caller names the task and gives its data; the model, the prompt
- * and the limits come from `LLM_TASKS`. Never throws, never retries.
+ * Runs one fixed task (DGN-38). The caller names the task and gives its data; the prompt and the
+ * limits come from `LLM_TASKS`, the model from the server's setting (DGN-57). Never throws, never
+ * retries.
  *
  * What the spend cap (DGN-41) does and does not guarantee:
  * - It is checked before the call against the calls already recorded. Parallel calls can all pass the
@@ -117,9 +127,14 @@ function parseOutput<T extends LlmTaskName>(
 export async function generate<T extends LlmTaskName>(
   task: T,
   input: LlmTasks[T]["input"],
-  { userId, store, createProvider = anthropicProvider, beforeCall }: GenerateDeps,
+  { userId, store, createProvider, beforeCall }: GenerateDeps,
 ): Promise<GenerateResult<T>> {
   const config: LlmTaskConfig<T> = LLM_TASKS[task];
+
+  // Gates, in order (DGN-40, DGN-57, DGN-41, DGN-37). All of them come before any provider call.
+  const model = aiModel();
+  if (!aiEnabled() || model === null) return { ok: false, reason: "off" };
+  const { provider } = AI_MODELS[model];
 
   const finish = async (
     status: LlmCallStatus,
@@ -127,14 +142,12 @@ export async function generate<T extends LlmTaskName>(
     latencyMs = 0,
   ): Promise<void> => {
     try {
-      await store.record({ userId, task, model: config.model, ...usage, latencyMs, status });
+      await store.record({ userId, task, model, ...usage, latencyMs, status });
     } catch {
       logFailure("record_failed");
     }
   };
 
-  // Gates, in order (DGN-40, DGN-41, DGN-37). All of them come before any provider call.
-  if (!aiEnabled()) return { ok: false, reason: "off" };
   const cap = aiMonthlySpendCapUsd();
   if (cap === null) {
     logFailure("cap_not_set");
@@ -149,7 +162,7 @@ export async function generate<T extends LlmTaskName>(
     await finish("refused_by_cap");
     return { ok: false, reason: "refused_by_cap" };
   }
-  const apiKey = anthropicApiKey();
+  const apiKey = aiApiKey(provider);
   if (!apiKey) {
     logFailure("key_not_set");
     return { ok: false, reason: "off" };
@@ -167,8 +180,9 @@ export async function generate<T extends LlmTaskName>(
 
   const started = performance.now();
   const result = await callWithTimeout(
-    () => createProvider(apiKey),
+    () => (createProvider ?? PROVIDERS[provider])(apiKey),
     config,
+    model,
     buildUserMessage(data.data),
   );
   const latencyMs = Math.round(performance.now() - started);
@@ -190,5 +204,5 @@ export async function generate<T extends LlmTaskName>(
     return { ok: false, reason: "invalid_output" };
   }
   await finish("ok", result.usage, latencyMs);
-  return { ok: true, output, usage: result.usage, model: config.model };
+  return { ok: true, output, usage: result.usage, model };
 }

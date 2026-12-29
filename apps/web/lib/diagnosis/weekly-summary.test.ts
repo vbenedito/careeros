@@ -63,11 +63,34 @@ const claimCalls = () => db.names().filter((n) => n.endsWith("_weekly_summary"))
 describe("weekly summary: when it is written (DGN-30)", () => {
   it("DGN-31 AC9 without the notice no provider call is made; accepted, one call", async () => {
     db.notice = false;
-    expect(await view()).toEqual({ status: "notice" });
+    expect(await view()).toEqual({ status: "notice", provider: "anthropic" });
     expect(calls).toHaveLength(0);
     db.notice = true;
     expect(await view()).toEqual(ready);
     expect(calls).toHaveLength(1);
+  });
+
+  it("DGN-57 a notice accepted for another provider: nothing is sent until it is accepted again", async () => {
+    vi.stubEnv("AI_MODEL", "gpt-6-luna");
+    vi.stubEnv("OPENAI_API_KEY", "test-key-2");
+    expect(await view()).toEqual({ status: "notice", provider: "openai" });
+    expect(calls).toHaveLength(0);
+    db.noticeProvider = "openai";
+    expect(await view()).toEqual(ready);
+    expect(calls.map((c) => c.model)).toEqual(["gpt-6-luna"]);
+  });
+
+  it("DGN-57 DGN-29 a stored paragraph is still shown after a change of provider", async () => {
+    db.store("Old.");
+    vi.stubEnv("AI_MODEL", "gpt-6-luna");
+    expect(await view()).toMatchObject({ status: "ready", paragraph: "Old." });
+    expect(claimCalls()).toEqual([]);
+  });
+
+  it("DGN-57 DGN-40 a model that is not in the list: unavailable, with no claim", async () => {
+    vi.stubEnv("AI_MODEL", "some-model");
+    expect(await view()).toEqual(unavailable);
+    expect(claimCalls()).toEqual([]);
   });
 
   it("DGN-29 AC9 a second view within 7 days returns the stored paragraph with no call", async () => {
@@ -95,7 +118,7 @@ describe("weekly summary: when it is written (DGN-30)", () => {
   it("DGN-36 a stored paragraph is not shown when the notice is not accepted", async () => {
     db.store("Old.");
     db.notice = false;
-    expect(await view()).toEqual({ status: "notice" });
+    expect(await view()).toEqual({ status: "notice", provider: "anthropic" });
   });
 
   it("DGN-30 AC16 with the paragraph deleted inside the 7 days, the reply gives the next date", async () => {

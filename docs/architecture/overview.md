@@ -14,7 +14,7 @@ flowchart TB
   oauth["Google / GitHub<br/>OAuth providers"]
   store["Chrome Web Store<br/>distributes the extension"]
   leetcode["leetcode.com<br/>public profiles"]
-  ai["Anthropic<br/>AI provider"]
+  ai["Anthropic or OpenAI<br/>AI provider"]
 
   user -- "browses" --> sites
   user -- "installs, signs in, views totals" --> careeros
@@ -45,7 +45,7 @@ flowchart LR
     PG[("Postgres<br/>RLS forced")]
   end
   LC["leetcode.com"]
-  AI["Anthropic API"]
+  AI["Anthropic or OpenAI API"]
 
   POP -- "chrome.runtime messages" --> SW
   PAGE -- "HTTPS + cookies" --> NEXT
@@ -91,7 +91,7 @@ flowchart LR
     LAND["GET / route handler<br/>static landing, own CSP (LAND)<br/>+ robots.txt · sitemap.xml · /opengraph-image · /icon.svg"]
     RSC["Server Components<br/>/dashboard · /diagnosis · /settings<br/>/connect · /sign-in · /privacy"]
     RH["Route handlers<br/>POSTs/PUTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>/api/settings/* · /api/diagnosis/summary · /api/ai/notice<br/>GET /auth/callback (OAuth return)"]
-    SEC["SUPABASE_SECRET_KEY 🔒<br/>ANTHROPIC_API_KEY 🔒<br/>server-only env"]
+    SEC["SUPABASE_SECRET_KEY 🔒<br/>AI provider keys 🔒<br/>server-only env"]
   end
 
   subgraph SUPA["Supabase — final authority"]
@@ -104,7 +104,7 @@ flowchart LR
 
   GP["Google / GitHub<br/>(OAuth providers)"]
   LC["leetcode.com<br/>public profile"]
-  AI["Anthropic API<br/>weekly paragraph"]
+  AI["Anthropic or OpenAI API<br/>weekly paragraph"]
 
   DUI -- "① form POST" --> RH
   RH -- "① PKCE: /authorize redirect,<br/>exchangeCodeForSession · signOut" --> GA
@@ -129,7 +129,7 @@ flowchart LR
 |---|---|
 | Boxes `CHROME` / `VERCEL` / `SUPA` | Trust boundaries. Nothing inside Chrome is trusted by the server: every request carries a user JWT and RLS decides. |
 | 🔑 | A user's own session (refresh token). Dashboard: HttpOnly, SameSite=Lax cookies. Extension: its **own** session in `chrome.storage.local`; the two never share refresh tokens (ADR-0003). |
-| 🔒 | The Supabase **secret key**: Vercel server env only, never `NEXT_PUBLIC_`, never in the extension (SEC-07). Used for `generateLink` (connect), `deleteUser` (account deletion), the AI call records (`ai_calls`), the LeetCode import functions and the weekly summary functions. The Anthropic API key is stored the same way and goes only into the `Authorization` header of the call to Anthropic (DGN-37). |
+| 🔒 | The Supabase **secret key**: Vercel server env only, never `NEXT_PUBLIC_`, never in the extension (SEC-07). Used for `generateLink` (connect), `deleteUser` (account deletion), the AI call records (`ai_calls`), the LeetCode import functions and the weekly summary functions. The AI provider keys (Anthropic, OpenAI) are stored the same way; only the one of the model in use is read, and it goes only into the `Authorization` header of the call to its provider (DGN-37, DGN-57). |
 | Publishable key | Public by design (`sb_publishable_…`): in the extension bundle and the dashboard server; RLS protects the data. |
 
 **Flows**
@@ -141,7 +141,7 @@ flowchart LR
 | ③ | Tracking → sync | Chrome events → pure engine → closed intervals into the outbox (one storage write with the state) → every 5 min, on worker start and after (re)connecting: `ingest_study_sessions_v2` with the extension's JWT → confirmed ids leave the outbox, rejected ones are handled by reason (future deferred, overlap dropped and counted, invalid quarantined) | TRK-*, SYNC-01..08, ADR-0004 |
 | ④ | Dashboard totals | `tz` cookie (viewer's IANA zone) → Server Components call `get_daily_totals` / `get_domain_totals` with the user's JWT → Today strip, bar chart, site list, calendar | DASH-04..10, DATA-10/11 |
 | ⑤ | LeetCode import | Settings: save a username or **Import again** → the route takes the one import slot → at most two anonymous calls to `leetcode.com` → counts and one date per topic are stored, not the list of problems. Off unless `LEETCODE_IMPORT_ENABLED` | DGN-01..14, DATA-20, DATA-21; [web.md](web.md#leetcode-import) |
-| ⑥ | Weekly summary | `/diagnosis` shows the numbers, then asks `POST /api/diagnosis/summary` → after the notice, at most once in 7 days → the numbers go to Anthropic → the paragraph is checked and stored. Off unless `AI_ENABLED` and a spend cap are set | DGN-28..44, DATA-22..24; [web.md](web.md#diagnosis), [ADR-0016](../adr/0016-llm-stack.md) |
+| ⑥ | Weekly summary | `/diagnosis` shows the numbers, then asks `POST /api/diagnosis/summary` → after the notice, at most once in 7 days → the numbers go to the AI provider of `AI_MODEL` → the paragraph is checked and stored. Off unless `AI_ENABLED` and a spend cap are set | DGN-28..44, DATA-22..24; [web.md](web.md#diagnosis), [ADR-0016](../adr/0016-llm-stack.md) |
 
 The screens and the routes that start ⑤ and ⑥ answer 404 unless `DIAGNOSIS_ENABLED` is `true` (DGN-56).
 
@@ -254,7 +254,7 @@ flowchart LR
 | Concern | How | Where it is specified |
 |---|---|---|
 | Security | Deny-by-default grants and forced RLS; writes to intervals, slugs and the account settings only through definer RPCs; nonce CSP for the app and a script-free CSP for the landing page; same-origin checks on mutating routes; secret key only in Vercel server env | SEC-03..12, DATA-04..09, LAND-06; [web.md](web.md#security-policies), [database.md](database.md#grants-and-rls) |
-| Privacy | From browsing, only tracked hostnames, start/end times, a random device id and, with **Track coding problems** on, the problem name or id leave the browser; the extension has no analytics; the website has cookieless Vercel Web Analytics only ([ADR-0010](../adr/0010-web-analytics.md)). The server sends a saved username to LeetCode and the diagnosis numbers to Anthropic, each only after the user asks (⑤, ⑥) | SEC-01, SEC-02, SEC-13..15, DGN-32, DGN-44; [`/privacy`](../../apps/web/app/privacy/page.tsx) |
+| Privacy | From browsing, only tracked hostnames, start/end times, a random device id and, with **Track coding problems** on, the problem name or id leave the browser; the extension has no analytics; the website has cookieless Vercel Web Analytics only ([ADR-0010](../adr/0010-web-analytics.md)). The server sends a saved username to LeetCode and the diagnosis numbers to the AI provider in use (Anthropic or OpenAI), each only after the user asks (⑤, ⑥) | SEC-01, SEC-02, SEC-13..15, DGN-32, DGN-44; [`/privacy`](../../apps/web/app/privacy/page.tsx) |
 | Observability | Extension: structured logger, debug only in dev builds, last sync outcome shown in the popup. Dashboard: one JSON line per server error in Vercel runtime logs, no personal data | ENV-10, ENV-11, SEC-06 |
 | Backups | Weekly data-only dump, encrypted with age inside the job, kept 90 days; restore tested in every CI run | [operations §4](../operations.md#4-backups) |
 | Capacity and cost | Free tiers; limits and upgrade triggers | [operations §1–3](../operations.md) |

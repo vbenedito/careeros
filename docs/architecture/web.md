@@ -32,7 +32,7 @@ The browser never calls Supabase. Every Supabase call runs on the server with th
 | `PUT /api/settings/diagnosis-goal` | Route handler | Session, same origin | Body `{ goal }`, 10–100: `set_diagnosis_goal` → `200 { goal }`; `400 INVALID_REQUEST` otherwise. No extension gate | DGN-49, DATA-13 |
 | `POST /api/settings/leetcode/import` | Route handler | Session, same origin | **Import again**, no body → `200 { import }`. Refusals are `200` too: the browser needs the typed outcome and its time | DGN-04..06 |
 | `POST /api/diagnosis/summary` | Route handler, `maxDuration` 60 s | Session, same origin | No body. Returns the week's AI paragraph or writes it: `200 WeeklySummaryReply` for every outcome, see [Diagnosis](#diagnosis). Time zone from the `tz` cookie | DGN-28..35, DATA-22 |
-| `POST /api/ai/notice` | Route handler | Session, same origin | Body `{ feature: "weekly_summary" }`: `accept_ai_notice` → `200 { accepted: true }`; `400 INVALID_REQUEST`; `404` while `DIAGNOSIS_ENABLED` is off (DGN-56). Sends nothing to the AI provider | DGN-31, DATA-23 |
+| `POST /api/ai/notice` | Route handler | Session, same origin | Body `{ feature: "weekly_summary", provider }`, the provider the notice named (DGN-57): `accept_ai_notice` → `200 { accepted: true }`; `400 INVALID_REQUEST`; `404` while `DIAGNOSIS_ENABLED` is off (DGN-56). Sends nothing to the AI provider | DGN-31, DATA-23 |
 | `DELETE /api/ai/notice` | Route handler | Session, same origin | Body `{ feature: "weekly_summary" }`: `turn_off_weekly_summary` → `200 { accepted: false }`; `400 INVALID_REQUEST` | DGN-36, DATA-23 |
 | `POST /admin/posts/<stem>/save`, `POST /admin/posts/<stem>/hold` | Route handlers `app/admin/posts/[stem]/*/route.ts`, sent with `fetch` by the post editor (the only admin client component) | Admin (404 otherwise), same origin and `Sec-Fetch-Site: same-origin`, JSON ≤ 64 KB | Save: one commit of the record file to the open record PR's branch; Stop: the label `hold` on the record PR. `OPS_POSTS_WRITE_TOKEN`, uncached re-read first (409 when stale), 422 when the record fails `validateRecord`; one log line each | RDS-50..56, [ADR-0013](../adr/0013-admin-access.md) |
 | `POST /api/account/delete` | Route handler (form, sent with `fetch` by Settings) | Session, same origin, sign-in < 10 min | `admin.deleteUser`, clears cookies; Settings follows its redirect, or goes to sign-in on the proxy's 401 (#78) | DASH-14, AUTH-13, 14 |
@@ -124,10 +124,11 @@ Browser-side code talks to the extension through `lib/extension/messenger.ts` (2
 
 | File | Role |
 |---|---|
-| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, `ANTHROPIC_API_KEY`), input check, the caller's optional `beforeCall`, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage and the model, or a reason; never throws |
-| `tasks.ts`, `prompts/` | Per task: model id, fixed system prompt, input and output schemas (`packages/shared`), max output tokens, timeout; and the price of each model |
+| `generate.ts` | `generate(task, input, deps)`: the gates in order (`AI_ENABLED`, a known `AI_MODEL`, a valid `AI_MONTHLY_SPEND_CAP_USD`, month cost below the cap, the key of the model's provider), input check, the caller's optional `beforeCall`, one call with a timeout and no retry, output check, one metadata record. Returns the output with its token usage and the model, or a reason; never throws |
+| `tasks.ts`, `prompts/` | Per task: fixed system prompt, input and output schemas (`packages/shared`), max output tokens, timeout |
+| [`lib/ai-models.ts`](../../apps/web/lib/ai-models.ts) (outside the folder, pure) | The list that `AI_MODEL` picks from: model id, provider, price (DGN-57). The privacy page and the build check read it too |
 | `spend.ts` | Cost of the current month (UTC) from the recorded tokens; unknown cost = no call |
-| `anthropic.ts` | The provider adapter: plain `fetch` to the Messages API, no tools, redirects refused, error bodies dropped |
+| `anthropic.ts`, `openai.ts` | One adapter per provider: plain `fetch` to the Messages API or the Responses API, no tools, redirects refused, error bodies dropped |
 | `store.ts` | `databaseLlmCallStore()`: the store on `ai_calls` (DATA-24), with the secret key. A failed read or write rejects with a fixed text |
 | `types.ts` | The provider and store interfaces. The store is injected |
 

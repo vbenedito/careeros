@@ -26,10 +26,12 @@ export OPS_LEDGER_TOKEN
 # RDS-51: a second canary for the posts write token; the stub accepts it for writes (and reads).
 OPS_POSTS_WRITE_TOKEN=canary_w_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 export OPS_POSTS_WRITE_TOKEN
-# DGN-37: a third canary for the AI provider key. AI_ENABLED stays unset, so nothing is ever called.
+# DGN-37: a canary for the key of each AI provider. AI_ENABLED stays unset, so nothing is ever called.
 ANTHROPIC_API_KEY=canary_ai_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 export ANTHROPIC_API_KEY
-unset AI_ENABLED
+OPENAI_API_KEY=canary_ao_$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+export OPENAI_API_KEY
+unset AI_ENABLED AI_MODEL
 export CI=true # githubApiBase and leetcodeGraphqlUrl also require it
 # DGN-07: the LeetCode import is on, and its calls go to the fake server that the integration test
 # itself runs on this port (apps/web/tests/integration/leetcode.int.test.ts). Never leetcode.com.
@@ -75,7 +77,7 @@ check_canary() {
     return 1
   }
   local rc name
-  for name in OPS_LEDGER_TOKEN OPS_POSTS_WRITE_TOKEN ANTHROPIC_API_KEY; do
+  for name in OPS_LEDGER_TOKEN OPS_POSTS_WRITE_TOKEN ANTHROPIC_API_KEY OPENAI_API_KEY; do
     rc=0
     grep -rqF -- "${!name}" apps/web/.next web-integration-server.log web-import-off-server.log \
       web-diagnosis-off-server.log github-stub.log || rc=$?
@@ -105,11 +107,11 @@ check_canary() {
     echo "A LeetCode username is in a server log, or the check failed (exit $rc)" >&2
     return 1
   fi
-  # DGN-37: the browser bundles do not even name the AI key.
+  # DGN-37: the browser bundles do not even name the AI keys.
   rc=0
-  grep -rqF -- ANTHROPIC_API_KEY apps/web/.next/static || rc=$?
+  grep -rqE -- '(ANTHROPIC|OPENAI)_API_KEY' apps/web/.next/static || rc=$?
   if [ "$rc" -ne 1 ]; then
-    echo "ANTHROPIC_API_KEY is named in the client bundle, or the check failed (exit $rc)" >&2
+    echo "An AI key is named in the client bundle, or the check failed (exit $rc)" >&2
     return 1
   fi
 }

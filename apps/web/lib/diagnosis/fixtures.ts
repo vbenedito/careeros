@@ -35,6 +35,8 @@ export class FakeDatabase {
   before: (request: DbRequest) => void | Promise<void> = () => {};
 
   notice = true;
+  /** DGN-57: the provider the notice was accepted for. */
+  noticeProvider = "anthropic";
   summary: { paragraph: string | null; model: string | null; created_at: string | null } | null =
     null;
   claim: "none" | "live" | "failed" | "finished" = "none";
@@ -100,6 +102,7 @@ export class FakeDatabase {
   #currentBasis = () =>
     JSON.stringify([
       this.notice,
+      this.noticeProvider,
       this.tables.leetcode_profiles?.map((p) => [p.created_at, p.imported_at]),
     ]);
   #holds = () => this.notice && this.#basis === this.#currentBasis();
@@ -107,8 +110,9 @@ export class FakeDatabase {
   names = () => this.requests.map((r) => r.name);
   count = (name: string) => this.names().filter((n) => n === name).length;
 
-  #begin(): Row {
-    if (!this.notice) return { outcome: "notice", claim_id: null, next_at: null };
+  #begin(provider: unknown): Row {
+    if (!this.notice || this.noticeProvider !== provider)
+      return { outcome: "notice", claim_id: null, next_at: null };
     if (this.claim === "live") return { outcome: "busy", claim_id: null, next_at: ago(-60_000) };
     if (this.claim === "failed") {
       return { outcome: "retry_wait", claim_id: null, next_at: ago(-HOUR) };
@@ -137,7 +141,7 @@ export class FakeDatabase {
   }
 
   #answer(name: string, body: Row): unknown {
-    if (name === "begin_weekly_summary") return [this.#begin()];
+    if (name === "begin_weekly_summary") return [this.#begin(body.p_provider)];
     if (name === "check_weekly_summary" && this.nullCheck) return null;
     if (name === "check_weekly_summary") return this.claim === "live" && this.#holds();
     if (name === "finish_weekly_summary") return this.#finish(body);

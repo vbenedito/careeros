@@ -173,7 +173,7 @@ erDiagram
 | `public.leetcode_profiles` | Public LeetCode username (not verified) and the counts of the last import | Username pattern and length (`LEETCODE`); counts ≥ 0, set together with `imported_at` or all null | DATA-20, DGN-01..03, DGN-10 |
 | `public.leetcode_topic_counts` | Solved count and latest known accepted date per topic; no problem slug or title | Topic slug pattern; `solved` ≥ 0; replaced as a whole by each import | DATA-21, DGN-10 |
 | `public.diagnosis_summaries` | Latest weekly AI paragraph and the last failed try | Paragraph 1–600 characters; `paragraph`, `model` and `created_at` together or all null; all null only with `last_failed_at`. Written only by `finish_` and `fail_weekly_summary` | DATA-22, DGN-29, DGN-30 |
-| `public.ai_notices` | AI notices the user accepted; a row = the switch is on | `feature` is `weekly_summary` | DATA-23, DGN-31, DGN-36 |
+| `public.ai_notices` | AI notices the user accepted; a row = the switch is on | `feature` is `weekly_summary`; `provider` is an identifier | DATA-23, DGN-31, DGN-36, DGN-57 |
 | `public.ai_calls` | Metadata of each AI call, never text | Status list; `task` and `model` must look like identifiers; tokens and latency ≥ 0 | DATA-24, DGN-41, DGN-42 |
 | `private.leetcode_import_attempts` | One row per import attempt | Rows of 24 hours or older pruned by the user's next `begin_leetcode_import` | DATA-20, DGN-05 |
 | `private.leetcode_import_cooldowns` | Time of the account's last successful import | Not deleted by a username change or Remove | DATA-20, DGN-05 |
@@ -227,12 +227,12 @@ There is no `UPDATE` grant anywhere. The two ingest RPCs (one shared implementat
 | `get_problem_last_days(p_tz)` | `invoker`, `stable`, `search_path = ''` | `authenticated` | Last local day per site and slug, all time, newest first; same time-zone checks as DATA-10. No limit in SQL: PostgREST returns at most 1,000 rows per request | DATA-25, DGN-23 |
 | `get_catalog_topics(p_slugs text[])` | `invoker`, `stable`, `search_path = ''` | `authenticated` | Topic slugs of at most 20 catalog problems (`LEETCODE_RECENT_AC_LIMIT`); an unknown slug returns no row. Refuses a null list, a null slug or a longer list (`INVALID_SLUGS`, `22023`, never with a value) and an anonymous JWT (`PT401`). An RPC, because the `POST` body keeps a user's solved slugs out of the URL, which gateway logs can keep | DATA-19, DGN-10 |
 | `save_leetcode_username(p_username)`, `remove_leetcode_username()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Another username, or Remove, deletes the profile, the topics and the paragraph and voids an import in flight; attempts and cooldown stay. The same username again changes nothing. `INVALID_USERNAME` (`22023`) | DATA-20, DGN-01, DGN-03 |
-| `accept_ai_notice(p_feature)`, `turn_off_weekly_summary()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Adds the `weekly_summary` row (`INVALID_FEATURE` for another one); off deletes it and the paragraph | DATA-23, DGN-31, DGN-36 |
+| `accept_ai_notice(p_feature, p_provider)`, `turn_off_weekly_summary()` | `definer`, `search_path = ''` | `authenticated` | Under the per-user ingest lock. Adds the `weekly_summary` row (`INVALID_FEATURE` for another one, `INVALID_PROVIDER` for a provider that is not an identifier); accepting for another provider replaces the provider and the time; off deletes it and the paragraph | DATA-23, DGN-31, DGN-36 |
 | `get_leetcode_next_import() → timestamptz` | `definer`, `stable`, `search_path = ''` | `authenticated` | When the caller may import again (cooldown, else 5 attempts in 24 hours), or null; no lock, no write; not the service-wide pause or slot | DATA-20, DGN-05 |
 | `begin_leetcode_import(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the import slot: see [LeetCode import](#leetcode-import-data-20) | DATA-20, DGN-05, DGN-06, DGN-08 |
 | `finish_leetcode_import(p_user_id, p_claim_id, p_solved_easy, p_solved_medium, p_solved_hard, p_solved_all, p_topics) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the input strictly (`INVALID_ARGUMENT`, `INVALID_TOPICS`, `22023`: exact keys, slug pattern, whole counts, ISO UTC times, no duplicate, at most 200 topics), then stores everything or nothing | DATA-20, DATA-21, DGN-09, DGN-10 |
 | `fail_leetcode_import(p_user_id, p_claim_id, p_blocked) → boolean` | `definer`, `search_path = ''` | `service_role` | Frees the slot; with `p_blocked` pauses every import for 24 hours | DATA-20, DGN-08, DGN-11 |
-| `begin_weekly_summary(p_user_id)` | `definer`, `search_path = ''` | `service_role` | Takes the user's claim: see [Weekly summary](#weekly-summary-data-22) | DATA-22, DGN-30 |
+| `begin_weekly_summary(p_user_id, p_provider)` | `definer`, `search_path = ''` | `service_role` | Takes the user's claim: see [Weekly summary](#weekly-summary-data-22) | DATA-22, DGN-30 |
 | `check_weekly_summary(p_user_id, p_claim_id) → boolean` | `definer`, `search_path = ''` | `service_role` | The last step before the provider call: whether the claim still runs and its data is unchanged. Writes nothing | DATA-22, DGN-31, DGN-36 |
 | `finish_weekly_summary(p_user_id, p_claim_id, p_paragraph, p_model) → boolean` | `definer`, `search_path = ''` | `service_role` | Checks the paragraph and the model id (`INVALID_PARAGRAPH`, `INVALID_MODEL`, `22023`, never with the value), then stores the paragraph or nothing | DATA-22, DGN-29, DGN-30, DGN-33 |
 | `fail_weekly_summary(p_user_id, p_claim_id)`, `release_weekly_summary(p_user_id, p_claim_id)` → boolean | `definer`, `search_path = ''` | `service_role` | End a try: failed (the next one waits 60 minutes), or no call was made because there was nothing to summarize or the check said no (no wait) | DATA-22, DGN-30, DGN-35 |
@@ -267,7 +267,7 @@ One import is three steps of the server route: `begin_leetcode_import`, at most 
 
 One paragraph is four steps of the server route: `begin_weekly_summary`, `check_weekly_summary` right before the provider call, one call to the AI provider, then `finish_weekly_summary` or `fail_weekly_summary` (`release_weekly_summary` when there is nothing to summarize or the check says no). Each function takes locks 1 and 2 of the import (`private.lock_account`), and no lock is held during the provider call.
 
-- **`begin`** returns `outcome`: `no_account`, `notice`, `busy`, `not_due` or `retry_wait` (checked in this order) with `next_at` for the last three, or `ok` with `claim_id`. Only `ok` writes.
+- **`begin`** returns `outcome`: `no_account`, `notice`, `busy`, `not_due` or `retry_wait` (checked in this order) with `next_at` for the last three, or `ok` with `claim_id`. Only `ok` writes. `notice` also means that the notice was accepted for another provider than `p_provider` (DGN-57).
 - **7 days** run from the latest of: the stored paragraph, the user's last `ok` call in `ai_calls`, and the last `finished_at` of the claim. The last two survive the switch, Remove and a username change.
 - **60 minutes** run from the latest of: `last_failed_at`, the last call that is not `ok`, and `failed_at` of the claim.
 - **Lease.** A claim that never ended is `busy` for 120 seconds (the route stops after 60) and then counts as failed at `started_at`, because its call may have cost money.
@@ -358,6 +358,7 @@ Append-only; never edit an applied migration (AGENTS.md).
 | `20261227200000_diagnosis_goal.sql` | Marks the NeetCode columns of `problem_catalog` as unused (table comment); adds `account_settings.diagnosis_goal` and `set_diagnosis_goal` (#391, DATA-13, DATA-19) |
 | `20261227210000_drop_neetcode_columns.sql` | Contract step: drops the three NeetCode columns of `problem_catalog` and their constraint (#391, DATA-19) |
 | `20261228100000_leetcode_next_import.sql` | `get_leetcode_next_import` (#325, DATA-20) |
+| `20261229110000_ai_notice_provider.sql` | `ai_notices.provider`; `accept_ai_notice` and `begin_weekly_summary` again, with the provider (#399, DATA-22, DATA-23) |
 
 How they reach production: [release process](../process/release.md#database-migrations).
 

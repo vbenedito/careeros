@@ -82,7 +82,7 @@ describe("POST /api/diagnosis/summary", () => {
       ],
     ]);
     const begin = db.requests.find((r) => r.name === "begin_weekly_summary");
-    expect(begin?.body).toEqual({ p_user_id: USER });
+    expect(begin?.body).toEqual({ p_user_id: USER, p_provider: "anthropic" });
   });
 
   it("DASH-07 the time zone comes from the tz cookie, and an invalid one is UTC", async () => {

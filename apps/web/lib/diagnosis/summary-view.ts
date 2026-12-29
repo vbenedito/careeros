@@ -1,13 +1,13 @@
 /** View-model of "This week's summary" (DGN-28..35): what each reply shows. Pure. */
-import type { WeeklySummaryReply } from "@careeros/shared";
+import { AI_PROVIDER_NAMES, type AiProvider, type WeeklySummaryReply } from "@careeros/shared";
 import { z } from "zod";
 import { formatDate } from "./time";
 
 export const SUMMARY_TITLE = "This week's summary";
 export const AI_LABEL = "Written by AI. It can be wrong.";
-/** DGN-31, word for word. */
-export const NOTICE_TEXT =
-  "This summary is written by AI. To write it, CareerOS sends your numbers (solved counts per topic and per difficulty, each topic's status and days since practice) to Anthropic, our AI provider. It sends no email, name or LeetCode username.";
+/** DGN-31, word for word, with the provider in use (DGN-57). */
+export const noticeText = (provider: AiProvider) =>
+  `This summary is written by AI. To write it, CareerOS sends your numbers (solved counts per topic and per difficulty, each topic's status and days since practice) to ${AI_PROVIDER_NAMES[provider]}, our AI provider. It sends no email, name or LeetCode username.`;
 export const LOADING_TEXT = "Loading this week's summary…";
 export const WRITING_TEXT = "Writing this week's summary…";
 export const DISMISSED_TEXT = "No summary for now. You'll be asked again on your next visit.";
@@ -22,7 +22,7 @@ export const NoticeAcceptedSchema = z.object({ accepted: z.literal(true) });
 export type SummaryState =
   | { kind: "loading" }
   | { kind: "writing" }
-  | { kind: "notice"; error: string | null }
+  | { kind: "notice"; provider: AiProvider; error: string | null }
   | { kind: "ready"; paragraph: string }
   | { kind: "message"; text: string };
 
@@ -31,7 +31,7 @@ export function summaryState(reply: WeeklySummaryReply, timeZone: string): Summa
     case "ready":
       return { kind: "ready", paragraph: reply.paragraph };
     case "notice":
-      return { kind: "notice", error: null };
+      return { kind: "notice", provider: reply.provider, error: null };
     case "not_due":
       return {
         kind: "message",

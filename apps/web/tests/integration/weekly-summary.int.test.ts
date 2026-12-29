@@ -147,13 +147,14 @@ describe("weekly summary routes (integration)", () => {
   const SUMMARY = "/api/diagnosis/summary";
   const NOTICE = "/api/ai/notice";
   const feature = { feature: "weekly_summary" };
+  const accept = { ...feature, provider: "anthropic" };
 
   it("SEC-08 AUTH-03 no session is 401 and another origin is 403", async () => {
     const { id, email } = newUser(false);
     const { header } = await dashboardSession(email);
     for (const [path, body] of [
       [SUMMARY, undefined],
-      [NOTICE, feature],
+      [NOTICE, accept],
     ] as const) {
       expect((await post(path, "", DASHBOARD_URL, body)).status, path).toBe(401);
       expect((await post(path, header, "https://evil.example", body)).status, path).toBe(403);
@@ -165,13 +166,36 @@ describe("weekly summary routes (integration)", () => {
     const { id, email } = newUser(false);
     const { header } = await dashboardSession(email);
     for (let i = 0; i < 2; i++) {
-      expect(await post(NOTICE, header, DASHBOARD_URL, feature)).toEqual({
+      expect(await post(NOTICE, header, DASHBOARD_URL, accept)).toEqual({
         status: 200,
         body: { accepted: true },
       });
     }
     expect(count("public.ai_notices", id)).toBe(1);
-    expect((await post(NOTICE, header, DASHBOARD_URL, { feature: "other" })).status).toBe(400);
+    for (const body of [
+      feature,
+      { ...accept, feature: "other" },
+      { ...accept, provider: "other" },
+    ]) {
+      expect((await post(NOTICE, header, DASHBOARD_URL, body)).status).toBe(400);
+    }
+  });
+
+  it("DGN-57 DGN-31 a notice accepted for one provider does not count for another", async () => {
+    const { id, email } = newUser(false);
+    const { header } = await dashboardSession(email);
+    await post(NOTICE, header, DASHBOARD_URL, accept);
+    const beginFor = async (provider: string) => {
+      const args = { p_user_id: id, p_provider: provider };
+      const { data, error } = await admin.rpc("begin_weekly_summary", args);
+      if (error) throw error;
+      return data[0].outcome as string;
+    };
+    expect(await beginFor("openai")).toBe("notice");
+    await post(NOTICE, header, DASHBOARD_URL, { ...accept, provider: "openai" });
+    expect(count("public.ai_notices", id)).toBe(1);
+    expect(await beginFor("anthropic")).toBe("notice");
+    expect(await beginFor("openai")).toBe("ok");
   });
 
   it("DGN-29 DGN-40 AC12 with AI off nothing is written, and a stored paragraph still shows", async () => {
