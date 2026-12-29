@@ -39,3 +39,37 @@ export function parseStatuses(body: unknown): CommitStatus[] | null {
   }
   return out;
 }
+
+/** What one read of GitHub gave. `denied` (401, 403, 404) does not get better by waiting. */
+export type ReadResult = DeployState | "denied";
+
+export type WaitResult = "deployed" | "superseded" | "failed" | "timeout" | "denied";
+
+export interface WaitDeps {
+  read: () => Promise<ReadResult>;
+  /** True when `main` already has a newer commit: Vercel may drop the older build. */
+  superseded: () => Promise<boolean>;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+}
+
+export const DEPLOY_WAIT_MS = 600_000;
+export const DEPLOY_POLL_MS = 15_000;
+
+/**
+ * Reads until Vercel has a result or the time is up. A missing or failed deployment is only a
+ * problem while the commit is the newest one of `main`; the newer commit has its own run.
+ */
+export async function waitForDeploy(deps: WaitDeps): Promise<WaitResult> {
+  const deadline = deps.now() + DEPLOY_WAIT_MS;
+  for (;;) {
+    const state = await deps.read();
+    if (state === "success") return "deployed";
+    if (state === "denied") return "denied";
+    if (state === "failed") return (await deps.superseded()) ? "superseded" : "failed";
+    if (deps.now() + DEPLOY_POLL_MS > deadline) {
+      return (await deps.superseded()) ? "superseded" : "timeout";
+    }
+    await deps.sleep(DEPLOY_POLL_MS);
+  }
+}

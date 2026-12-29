@@ -30,6 +30,8 @@ describe("repository policy checks", () => {
     expect(smoke).not.toMatch(/^ {2}deployment_status:/m);
     expect(smoke).toContain("schedule:");
     expect(smoke).toContain("workflow_dispatch:");
+    // ADM-18: a cancelled run would show in the admin as a check that needs attention.
+    expect(smoke).not.toMatch(/^concurrency:/m);
     // The new version is live before it is checked.
     const wait = smoke.indexOf("node scripts/ci/wait-for-vercel.ts");
     expect(wait).toBeGreaterThan(0);

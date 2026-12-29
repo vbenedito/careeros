@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { deployState, parseStatuses } from "./vercel-status-lib.ts";
+import {
+  DEPLOY_POLL_MS,
+  DEPLOY_WAIT_MS,
+  deployState,
+  parseStatuses,
+  type ReadResult,
+  waitForDeploy,
+} from "./vercel-status-lib.ts";
 
 const ours = (state: string) => ({ context: "Vercel – careeros", state });
 const other = (state: string) => ({ context: "Vercel – careeros-vvwz", state });
@@ -37,5 +44,49 @@ describe("ENV-12 smoke: wait for the production deployment", () => {
     expect(parseStatuses({ message: "Not Found" })).toBeNull();
     expect(parseStatuses([{ context: "Vercel" }])).toBeNull();
     expect(parseStatuses([null])).toBeNull();
+  });
+});
+
+describe("ENV-12 smoke: the wait loop", () => {
+  /** A fake clock: `sleep` moves it, and the last read repeats for ever. */
+  function deps(reads: ReadResult[], newer = false) {
+    let time = 0;
+    let calls = 0;
+    return {
+      calls: () => calls,
+      time: () => time,
+      read: async () => reads[Math.min(calls++, reads.length - 1)] as ReadResult,
+      superseded: async () => newer,
+      sleep: async (ms: number) => {
+        time += ms;
+      },
+      now: () => time,
+    };
+  }
+
+  it("ENV-12 polls until the deployment is ready", async () => {
+    const d = deps(["waiting", "waiting", "success"]);
+    expect(await waitForDeploy(d)).toBe("deployed");
+    expect(d.time()).toBe(2 * DEPLOY_POLL_MS);
+  });
+
+  it("ENV-12 a failed deployment and a refused read stop at once", async () => {
+    const failed = deps(["failed"]);
+    expect(await waitForDeploy(failed)).toBe("failed");
+    expect(failed.calls()).toBe(1);
+    const denied = deps(["denied"], true);
+    expect(await waitForDeploy(denied)).toBe("denied");
+    expect(denied.calls()).toBe(1);
+  });
+
+  it("ENV-12 gives up when the time is up, never later", async () => {
+    const d = deps(["waiting"]);
+    expect(await waitForDeploy(d)).toBe("timeout");
+    expect(d.time()).toBe(DEPLOY_WAIT_MS);
+  });
+
+  it("ENV-12 a commit that a newer one replaced on main is not a failure", async () => {
+    expect(await waitForDeploy(deps(["failed"], true))).toBe("superseded");
+    expect(await waitForDeploy(deps(["waiting"], true))).toBe("superseded");
   });
 });

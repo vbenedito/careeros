@@ -25,18 +25,15 @@ permissions:
   contents: read
   statuses: read # Vercel's result for the pushed commit
 
-# One group per event kind. A newer push replaces the check of the older one, because production
-# then serves the newer commit; a push never cancels the daily or a manual run.
-concurrency:
-  group: smoke-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+# No `concurrency` group: a replaced run ends as "cancelled", and the admin's Site check row reads the
+# newest completed run on `main` (ADM-18). The checks are read-only, so two may run together.
 
 jobs:
   smoke:
     name: Smoke check (production)
     if: github.repository == 'vbenedito/careeros'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       SMOKE_SITE_URL: ${{ vars.SMOKE_SITE_URL }}
       SMOKE_STORE_URL: ${{ vars.SMOKE_STORE_URL }}
