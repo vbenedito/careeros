@@ -2,6 +2,8 @@
 
 Status: **Approved (2026-11-04)** · Related ADRs: 0001 (monorepo), 0008 (Docker-based local backend)
 
+Amended 2026-12-29 (#326): ENV-05b, the product owner test exception of `LEETCODE_IMPORT_ENABLED` and `DIAGNOSIS_ENABLED` (DGN-12, DGN-56).
+
 Amended 2026-12-28 (#325): ENV-05b `DIAGNOSIS_ENABLED` (optional, server-only; DGN-56).
 
 Amended 2026-12-27 (#324): `SUPABASE_SECRET_KEY` is also used by the weekly summary.
@@ -88,8 +90,8 @@ careeros/
 | `AI_ENABLED` | web (server only) | Optional. Kill switch for every AI call (DGN-40): only the exact value `true` turns them on. Not `true` in production before DGN-44 is met |
 | `AI_MONTHLY_SPEND_CAP_USD` | web (server only) | Optional. Monthly spend cap in USD, calendar month in UTC (DGN-41), a plain non-negative number (value: DGN section 3). Missing or not a number = AI off |
 | `ANTHROPIC_API_KEY` | web (server only) | Optional. Anthropic API key, scoped to one workspace (DGN-37). Production scope only. Missing = AI off. Never `NEXT_PUBLIC_` (SEC-07): a production build fails when `NEXT_PUBLIC_ANTHROPIC_API_KEY` exists. Never logged |
-| `LEETCODE_IMPORT_ENABLED` | web (server only) | Optional. Kill switch for the LeetCode import (DGN-12): only the exact value `true` lets the server call `leetcode.com`. Not `true` in production before the SEC-13 text for the import is live and DGN-14 has a result (one exception: the minutes of the DGN-14 test) |
-| `DIAGNOSIS_ENABLED` | web (server only) | Optional. Release switch of the Diagnosis screens and routes (DGN-56): only the exact value `true` turns them on. Not `true` in production before the SEC-13 text of #326 is live. `scripts/ci/integration.sh` sets it for the build and two servers, and runs a third one on port 3002 with it empty |
+| `LEETCODE_IMPORT_ENABLED` | web (server only) | Optional. Kill switch for the LeetCode import (DGN-12): only the exact value `true` lets the server call `leetcode.com`. Not `true` in production before the SEC-13 text for the import is live and DGN-14 has a result (two exceptions: the minutes of the DGN-14 test and the short product owner test of #325) |
+| `DIAGNOSIS_ENABLED` | web (server only) | Optional. Release switch of the Diagnosis screens and routes (DGN-56): only the exact value `true` turns them on. Not `true` in production before the SEC-13 text of #326 is live (one exception: the short product owner test of #325). `scripts/ci/integration.sh` sets it for the build and two servers, and runs a third one on port 3002 with it empty |
 | `LEETCODE_GRAPHQL_STUB` | web (server only), CI | Test-only (DGN-07). `scripts/ci/integration.sh` sets it to a fake LeetCode on `http://127.0.0.1:4011`. Honoured only for `http://127.0.0.1:<port>`, with `CI` set and `VERCEL_ENV` unset; a production build fails if it exists. Never set it in Vercel |
 | `OPS_GITHUB_API_STUB` | web (server only), CI | Test-only (TEST-01, #232). `scripts/ci/integration.sh` sets it to `http://127.0.0.1:4010`, a local stub of the GitHub API with invented data, so `/admin` renders in the E2E run. Honoured only for `http://127.0.0.1:<port>` and never when `VERCEL_ENV` is set; a production build fails if it exists. Never set it in Vercel |
 | `EXTENSION_STORE_VERSION` | web (server only) | Optional. The extension version live in the Chrome Web Store, `major.minor.patch` (ENV-05c, #242). Missing or empty = every gated dashboard feature hidden (safe default). A malformed value fails the production build check; at request time it counts as missing (never echoed or logged). Read on every request by the server-rendered pages and the gated routes, so no page depends on it at build time; Vercel applies a changed variable only to new deployments: after changing it, **redeploy**. The product owner sets it after each store approval ([release](../../docs/process/release.md)) |

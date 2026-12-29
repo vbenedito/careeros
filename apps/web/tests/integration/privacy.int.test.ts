@@ -20,6 +20,8 @@ describe("privacy (integration)", () => {
     for (const heading of [
       "Who is responsible",
       "What we collect and why",
+      "Diagnosis and your LeetCode profile",
+      "Weekly summary written by AI",
       "Legal basis",
       "Who processes it and where",
       "How long we keep it",
@@ -32,6 +34,8 @@ describe("privacy (integration)", () => {
       "Supabase",
       "Vercel",
       "GitHub",
+      "Anthropic",
+      "leetcode.com",
       "outside Brazil",
       "never sold",
     ]) {

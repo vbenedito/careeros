@@ -1,6 +1,6 @@
 # Architecture overview
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-27
+Type: living · Owner: tech lead · Last reviewed: 2026-12-29
 
 The high-level design of CareerOS: what the parts are, how they talk and where they run. Requirements live in [`specs/`](../../specs/) (WHAT), decisions in [ADRs](../adr/) (WHY). The detailed designs are [extension](extension.md), [web](web.md) and [database](database.md).
 
@@ -13,15 +13,19 @@ flowchart TB
   sites["Study sites<br/>(LeetCode, NeetCode, …)"]
   oauth["Google / GitHub<br/>OAuth providers"]
   store["Chrome Web Store<br/>distributes the extension"]
+  leetcode["leetcode.com<br/>public profiles"]
+  ai["Anthropic<br/>AI provider"]
 
   user -- "browses" --> sites
   user -- "installs, signs in, views totals" --> careeros
   careeros -. "reads the active tab's hostname only (SEC-01)" .-> sites
   careeros -- "sign-in (AUTH-01)" --> oauth
   store -- "installs and updates" --> careeros
+  careeros -- "server: a username the user saved,<br/>only on a user action (DGN-04, DGN-07)" --> leetcode
+  careeros -- "server: numbers per topic, no identity,<br/>only after the notice (DGN-31, DGN-32)" --> ai
 ```
 
-CareerOS never reads page content from study sites. It sees only the hostname of the active tab and keeps it only when it is a tracked domain (SEC-01, SEC-02).
+The extension never reads page content from study sites. It sees only the hostname of the active tab and keeps it only when it is a tracked domain (SEC-01, SEC-02); with **Track coding problems** on, it also keeps the problem name or id from the address (PRB, PSR). The last two arrows are the diagnosis (v2.0): they start from the dashboard's server, never from the extension.
 
 ## Containers (C4 level 2)
 
@@ -40,6 +44,8 @@ flowchart LR
     REST["PostgREST"]
     PG[("Postgres<br/>RLS forced")]
   end
+  LC["leetcode.com"]
+  AI["Anthropic API"]
 
   POP -- "chrome.runtime messages" --> SW
   PAGE -- "HTTPS + cookies" --> NEXT
@@ -47,6 +53,8 @@ flowchart LR
   NEXT -- "user JWT" --> REST
   NEXT -- "secret key: generateLink, deleteUser" --> AUTH
   NEXT -- "secret key: AI records, LeetCode import, weekly summary" --> REST
+  NEXT -- "public username, no cookies" --> LC
+  NEXT -- "diagnosis numbers, API key" --> AI
   SW -- "own JWT: ingest RPC, tracked_domains" --> REST
   SW -- "verifyOtp, refresh" --> AUTH
   REST --> PG
@@ -61,7 +69,7 @@ flowchart LR
 
 ## System design (as implemented)
 
-One picture of v0 as merged: components, trust boundaries, where each credential lives, and the four main flows (numbers match the table below). Checked against the code, specs and migrations on 2026-11-11.
+One picture of the system as merged: components, trust boundaries, where each credential lives, and the main flows (numbers match the table below). Checked against the code, specs and migrations on 2026-11-11; the diagnosis (⑤, ⑥) added on 2026-12-29.
 
 ```mermaid
 flowchart LR
@@ -81,9 +89,9 @@ flowchart LR
     direction TB
     PX["proxy.ts<br/>nonce CSP · refreshes session · AUTH-03 guard<br/>signed in at / or /sign-in → /dashboard"]
     LAND["GET / route handler<br/>static landing, own CSP (LAND)<br/>+ robots.txt · sitemap.xml · /opengraph-image · /icon.svg"]
-    RSC["Server Components<br/>/dashboard · /settings · /connect · /sign-in · /privacy"]
-    RH["Route handlers<br/>POSTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>GET /auth/callback (OAuth return)"]
-    SEC["SUPABASE_SECRET_KEY 🔒<br/>server-only env"]
+    RSC["Server Components<br/>/dashboard · /diagnosis · /settings<br/>/connect · /sign-in · /privacy"]
+    RH["Route handlers<br/>POSTs/PUTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>/api/settings/* · /api/diagnosis/summary · /api/ai/notice<br/>GET /auth/callback (OAuth return)"]
+    SEC["SUPABASE_SECRET_KEY 🔒<br/>ANTHROPIC_API_KEY 🔒<br/>server-only env"]
   end
 
   subgraph SUPA["Supabase — final authority"]
@@ -108,8 +116,8 @@ flowchart LR
   RH -- "② generateLink · deleteUser" --> GA
   SEC -. "used only here" .- RH
   RH -- "secret key: import and<br/>weekly summary lifecycle" --> API
-  RH -- "public username, anonymous<br/>only on a user action (DGN-07)" --> LC
-  RH -- "numbers per topic, no identity<br/>only after the notice (DGN-31)" --> AI
+  RH -- "⑤ public username, anonymous<br/>only on a user action (DGN-07)" --> LC
+  RH -- "⑥ numbers per topic, no identity<br/>only after the notice (DGN-31)" --> AI
   DUI <-- "② externally_connectable<br/>PING · STATUS · CONNECT · DISCONNECT" --> SW
   SW -- "② verifyOtp(token hash) · refresh<br/>signOut (on disconnect)" --> GA
   SW -- "③ own JWT · publishable key<br/>ingest_study_sessions_v2 · tracked_domains" --> API
@@ -121,7 +129,7 @@ flowchart LR
 |---|---|
 | Boxes `CHROME` / `VERCEL` / `SUPA` | Trust boundaries. Nothing inside Chrome is trusted by the server: every request carries a user JWT and RLS decides. |
 | 🔑 | A user's own session (refresh token). Dashboard: HttpOnly, SameSite=Lax cookies. Extension: its **own** session in `chrome.storage.local`; the two never share refresh tokens (ADR-0003). |
-| 🔒 | The Supabase **secret key**: Vercel server env only, never `NEXT_PUBLIC_`, never in the extension (SEC-07). Used for `generateLink` (connect), `deleteUser` (account deletion), the AI call records (`ai_calls`), the LeetCode import functions and the weekly summary functions. |
+| 🔒 | The Supabase **secret key**: Vercel server env only, never `NEXT_PUBLIC_`, never in the extension (SEC-07). Used for `generateLink` (connect), `deleteUser` (account deletion), the AI call records (`ai_calls`), the LeetCode import functions and the weekly summary functions. The Anthropic API key is stored the same way and goes only into the `Authorization` header of the call to Anthropic (DGN-37). |
 | Publishable key | Public by design (`sb_publishable_…`): in the extension bundle and the dashboard server; RLS protects the data. |
 
 **Flows**
@@ -132,6 +140,10 @@ flowchart LR
 | ② | Extension connection | `/connect` sends `PING` → `POST /api/extension/link` (same origin, `getUser()`, 5/min quota) mints a single-use token hash with the secret key → page sends `CONNECT` to the extension → extension `verifyOtp` → its own session. `DISCONNECT` signs it out | AUTH-06..12 |
 | ③ | Tracking → sync | Chrome events → pure engine → closed intervals into the outbox (one storage write with the state) → every 5 min, on worker start and after (re)connecting: `ingest_study_sessions_v2` with the extension's JWT → confirmed ids leave the outbox, rejected ones are handled by reason (future deferred, overlap dropped and counted, invalid quarantined) | TRK-*, SYNC-01..08, ADR-0004 |
 | ④ | Dashboard totals | `tz` cookie (viewer's IANA zone) → Server Components call `get_daily_totals` / `get_domain_totals` with the user's JWT → Today strip, bar chart, site list, calendar | DASH-04..10, DATA-10/11 |
+| ⑤ | LeetCode import | Settings: save a username or **Import again** → the route takes the one import slot → at most two anonymous calls to `leetcode.com` → counts and one date per topic are stored, not the list of problems. Off unless `LEETCODE_IMPORT_ENABLED` | DGN-01..14, DATA-20, DATA-21; [web.md](web.md#leetcode-import) |
+| ⑥ | Weekly summary | `/diagnosis` shows the numbers, then asks `POST /api/diagnosis/summary` → after the notice, at most once in 7 days → the numbers go to Anthropic → the paragraph is checked and stored. Off unless `AI_ENABLED` and a spend cap are set | DGN-28..44, DATA-22..24; [web.md](web.md#diagnosis), [ADR-0016](../adr/0016-llm-stack.md) |
+
+The screens and the routes that start ⑤ and ⑥ answer 404 unless `DIAGNOSIS_ENABLED` is `true` (DGN-56).
 
 **Public routes** (AUTH-03): `/` (landing, served by `app/route.ts` to signed-out visitors), `/robots.txt`, `/sitemap.xml`, `/opengraph-image`, `/icon.svg`, `/apple-icon.png`, `/fonts/*`, `/sign-in`, `/auth/sign-in`, `/auth/callback`, `/privacy`. Everything else needs a session; a signed-in visitor at `/` or `/sign-in` is redirected to `/dashboard`.
 
@@ -242,7 +254,7 @@ flowchart LR
 | Concern | How | Where it is specified |
 |---|---|---|
 | Security | Deny-by-default grants and forced RLS; writes to intervals, slugs and the account settings only through definer RPCs; nonce CSP for the app and a script-free CSP for the landing page; same-origin checks on mutating routes; secret key only in Vercel server env | SEC-03..12, DATA-04..09, LAND-06; [web.md](web.md#security-policies), [database.md](database.md#grants-and-rls) |
-| Privacy | Only tracked hostnames, start/end times and a random device id leave the browser; the extension has no analytics; the website has cookieless Vercel Web Analytics only ([ADR-0010](../adr/0010-web-analytics.md)) | SEC-01, SEC-02, SEC-13..15; [`/privacy`](../../apps/web/app/privacy/page.tsx) |
+| Privacy | From browsing, only tracked hostnames, start/end times, a random device id and, with **Track coding problems** on, the problem name or id leave the browser; the extension has no analytics; the website has cookieless Vercel Web Analytics only ([ADR-0010](../adr/0010-web-analytics.md)). The server sends a saved username to LeetCode and the diagnosis numbers to Anthropic, each only after the user asks (⑤, ⑥) | SEC-01, SEC-02, SEC-13..15, DGN-32, DGN-44; [`/privacy`](../../apps/web/app/privacy/page.tsx) |
 | Observability | Extension: structured logger, debug only in dev builds, last sync outcome shown in the popup. Dashboard: one JSON line per server error in Vercel runtime logs, no personal data | ENV-10, ENV-11, SEC-06 |
 | Backups | Weekly data-only dump, encrypted with age inside the job, kept 90 days; restore tested in every CI run | [operations §4](../operations.md#4-backups) |
 | Capacity and cost | Free tiers; limits and upgrade triggers | [operations §1–3](../operations.md) |

@@ -1,6 +1,6 @@
 # Sessions: how a Claude session runs
 
-Type: living · Owner: tech lead · Last reviewed: 2026-12-09 (#363)
+Type: living · Owner: tech lead · Last reviewed: 2026-12-29 (#326)
 
 How one working session (one Claude window) starts, splits work between agents, reports to the product owner and hands over to the next session. Model routing and review depth are in [agents.md](agents.md); the workflow per issue and the definition of done are in [contributing.md](contributing.md); the hard rules are in [AGENTS.md](../../AGENTS.md). This page does not repeat them.
 
@@ -66,6 +66,8 @@ Building and checking
 - Agent fixes can drop code silently: after any agent commit, stash or merge, compare `git diff main...branch` and the Biome counts with `main`.
 - Check which secrets each ops job has before relying on them.
 - pgTAP connects to the database directly, so rules that Supabase applies only to API connections do not show there. Example: `safeupdate` refuses an `UPDATE` or `DELETE` without `WHERE`, inside functions too (#387). They show only in the integration tests or in the static check of `db-parity.test.ts`.
+- A page under a `loading.tsx` starts a 200 stream before its own `notFound()` runs, so a hidden page needs its 404 in `proxy.ts`. Test the HTTP status, not a mocked `notFound` (#325).
+- A Vitest `include` list of folders can leave test files out: `apps/web/proxy.test.ts` never ran until #395. After adding a test file, check that its name is in the output.
 - A Supabase CLI bump also changes the pin in `.github/workflows/migrate.yml` (ENV-08).
 
 Tools and sandbox

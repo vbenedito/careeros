@@ -1,7 +1,8 @@
 # Security policy
 
-CareerOS takes the privacy of its users seriously: it stores only the domains of the sites you
-choose and the start and end of each study period ([privacy](https://careeros-taupe.vercel.app/privacy)).
+CareerOS takes the privacy of its users seriously. From your browsing it stores only the domains of
+the sites you choose, the start and end of each study period with a random device id and, if you
+turn it on, the problem name or id. The [privacy page](https://careeros-taupe.vercel.app/privacy) lists everything it stores.
 
 ## Reporting a vulnerability
 
