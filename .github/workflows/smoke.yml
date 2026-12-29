@@ -3,53 +3,47 @@
 # pages (canonical, store link), the CSP header, robots/sitemap, the sign-in redirect, and the
 # hosted CORS configuration the extension depends on (`Date` exposed to the extension's origin,
 # SYNC-05a).
-# Runs after every successful Production deployment (Vercel's GitHub integration reports it as a
-# `deployment_status` event), daily, and on demand. NO secrets: the values below are public
-# repository variables (the Supabase publishable key is public by design). A red run emails
-# whoever last changed the schedule (docs/operations.md §7).
+# Runs after every push to `main` (it first waits for Vercel's production deployment of that
+# commit), daily, and on demand. It does not use the `deployment_status` event: Vercel sends it
+# only while a project setting is on, and without it the check stopped running after deployments
+# and nothing said so. NO secrets: the values below are public repository variables (the Supabase
+# publishable key is public by design). A red run emails whoever last changed the schedule
+# (docs/operations.md §7).
 # Needs the repository variables SMOKE_SITE_URL, SMOKE_STORE_URL, SMOKE_SUPABASE_URL and
 # SMOKE_SUPABASE_PUBLISHABLE_KEY; a missing one FAILS the run (a skipped check is silent).
 
 name: Production smoke
 
 on:
-  deployment_status:
+  push:
+    branches: [main]
   schedule:
     - cron: "43 9 * * *" # daily 09:43 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
+  statuses: read # Vercel's result for the pushed commit
 
-# One group per deployment (or per event kind for schedule/manual runs), never cancelled: a
-# skipped preview-deployment event must not cancel or replace a Production smoke run.
+# One group per event kind. A newer push replaces the check of the older one, because production
+# then serves the newer commit; a push never cancels the daily or a manual run.
 concurrency:
-  group: smoke-${{ github.event.deployment.id || github.event_name }}
-  cancel-in-progress: false
+  group: smoke-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   smoke:
     name: Smoke check (production)
-    # A deployment_status event fires for every deployment and state: only a successful
-    # Production one runs (previews and failures do not). Vercel names the environment
-    # "Production" or, in a monorepo with several projects, "Production – <project>", so the
-    # match is a case-insensitive prefix.
-    if: >-
-      github.repository == 'vbenedito/careeros' && (
-        github.event_name != 'deployment_status' || (
-          github.event.deployment_status.state == 'success' &&
-          startsWith(github.event.deployment.environment, 'Production')
-        )
-      )
+    if: github.repository == 'vbenedito/careeros'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       SMOKE_SITE_URL: ${{ vars.SMOKE_SITE_URL }}
       SMOKE_STORE_URL: ${{ vars.SMOKE_STORE_URL }}
       SMOKE_SUPABASE_URL: ${{ vars.SMOKE_SUPABASE_URL }}
       SMOKE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SMOKE_SUPABASE_PUBLISHABLE_KEY }}
       # After a deployment the production alias may need a moment: retry a few times.
-      SMOKE_ATTEMPTS: ${{ github.event_name == 'deployment_status' && '4' || '1' }}
+      SMOKE_ATTEMPTS: ${{ github.event_name == 'push' && '4' || '1' }}
       SMOKE_RETRY_DELAY_S: "30"
     steps:
       - name: Checkout
@@ -62,6 +56,13 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # No `pnpm install`: the script uses only Node's built-ins.
+      # No `pnpm install`: both scripts use only Node's built-ins.
+      - name: Wait for Vercel's production deployment
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_PROJECT: careeros
+        run: node scripts/ci/wait-for-vercel.ts
+
       - name: Smoke check
         run: node scripts/ci/smoke.ts

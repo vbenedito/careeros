@@ -10,8 +10,8 @@ How each part of CareerOS reaches users. Steps marked **Proposed** have not been
 |---|---|
 | Build and deploy | Vercel's GitHub integration builds `apps/web` for every pull request (preview, protected) and deploys production when a PR is merged to `main` |
 | Environment | Set in Vercel per environment; the list and rules are ENV-05b in [specs/v0/09-environments.md](../../specs/v0/09-environments.md). `SUPABASE_SECRET_KEY` is scoped to Production only |
-| Build-time values | `EXTENSION_INSTALL_URL`, `GOOGLE_SITE_VERIFICATION`, `SITE_URL` and the `PRIVACY_*` values are read at build time (static landing page, robots, sitemap, the production build check). After changing them, **redeploy** |
-| Check | CI green before merge. After a Production deployment the [smoke workflow](../../.github/workflows/smoke.yml) runs by itself (canonical, store link, CSP, robots, sitemap, privacy, sign-in redirect, Supabase CORS and `Date`; [operations §7](../operations.md#7-scheduled-checks-and-what-an-email-means)): wait for it to be green, then sign in, open `/dashboard` and `/connect`. A red smoke run is emailed |
+| Build-time values | `EXTENSION_INSTALL_URL`, `GOOGLE_SITE_VERIFICATION`, `SITE_URL` and the `PRIVACY_*` values are read at build time (static landing page, robots, sitemap, the production build check). After changing them, **redeploy** and start the smoke workflow by hand (a redeploy has no push) |
+| Check | CI green before merge. After a merge to `main` the [smoke workflow](../../.github/workflows/smoke.yml) waits for the production deployment and runs by itself (canonical, store link, CSP, robots, sitemap, privacy, sign-in redirect, Supabase CORS and `Date`; [operations §7](../operations.md#7-scheduled-checks-and-what-an-email-means)): wait for it to be green, then sign in, open `/dashboard` and `/connect`. A red smoke run is emailed |
 | Rollback | Promote the previous production deployment in Vercel, or revert the commit on `main` |
 
 ## Extension

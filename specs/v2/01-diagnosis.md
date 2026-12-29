@@ -14,6 +14,8 @@ Amended 2026-12-28 (#325): the screens. Final places and texts of DGN-11, 25, 27
 
 Amended 2026-12-29 (#326): the privacy page text of SEC-13 is written; V3 and V4 closed; DGN-12 and DGN-56 record one exception for a short product owner test before that text was live.
 
+Amended 2026-12-29 (#327): V7 closed (LeetCode `robots.txt`); the import and the catalog build are unchanged.
+
 Amended specs (each carries an `Amended 2026-12-07 (#318)` line): [PRB-19 note in 05-problem-sites](../v1/05-problem-sites.md), [SEC-13 and the data inventory](../v0/07-security-privacy.md), [DATA](../v0/04-data-model.md) (DATA-12, DATA-19..25), [DASH](../v0/06-dashboard.md) (DASH-01, routes, DASH-19, DASH-20). ENT is **not** changed: v2.0 adds no plan limit (diagnosis is free, D18; the import cooldown and the weekly cadence are product constants, not plan limits).
 
 ## 1. Objective
@@ -244,7 +246,7 @@ The repository does not hold these facts. They must be checked from the source a
 | V4 | Anthropic: list of sub-processors and where it is published. Closed 2026-12-29: answered in ADR-0016; the privacy page links to the list. | #326 |
 | V5 | LeetCode username rules (characters, max length) to confirm `LEETCODE_USERNAME_PATTERN` and `LEETCODE_USERNAME_MAX`. Closed 2026-12-27: no official source found, so both values stay; a valid name they refuse is a reason to widen them. | #322 |
 | V6 | NeetCode terms for the 150/250 list (spike f.3); ask NeetCode if unclear. Product owner reads. Closed 2026-12-27 (#391, product owner): the terms forbid derivative works and distribution and do not mention the lists, so the lists are not used. | #319 data load |
-| V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). | #327 |
+| V7 | LeetCode `robots.txt` and whether an official data path exists (spike f.7). Closed 2026-12-29: [`robots.txt`](https://leetcode.com/robots.txt), read that day through a page-reading tool, has one group (`User-agent: *`). It disallows `/api/` and `/*/api` among other paths and does not name `/graphql`, the only LeetCode address the import (DGN-05) and the catalog build (DGN-17) call. A web search found no official public API or data program, only third-party projects. So nothing changes: `robots.txt` does not lift the scraping ban in LeetCode's terms, and the risk stays the one accepted in section 2, with its limits. | #327 |
 | V8 | The Vercel IP test (DGN-14, section 9). Closed 2026-12-27: works. | the import is released |
 
 ## 9. Vercel IP test — early result: works (2026-12-07)
