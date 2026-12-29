@@ -52,7 +52,7 @@ export const DIAGNOSIS_PRIVACY = {
   notVerified:
     "CareerOS does not check that a username is yours, so anyone can save any public username. If you think someone saved yours, write to",
   removal:
-    "Remove username in Settings deletes the username, the imported numbers and the weekly summary. Saving another username deletes the old numbers and summary too. The times of your last import and of recent import tries stay, so the limits on imports keep working. They are deleted with your account at the latest.",
+    "Remove username in Settings deletes the username, the imported numbers and the weekly summary. Saving another username deletes the old numbers and summary too. The times of your last import, of recent import tries and of the last summary try stay, so the limits keep working. They are deleted with your account at the latest.",
 
   summaryTitle: "Weekly summary written by AI",
   /** "What is sent" lists the fields of `weeklySummaryInput`; its test (DGN-31, DGN-32) pins them. */

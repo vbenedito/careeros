@@ -166,7 +166,7 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
       "Remove username in Settings deletes the username, the imported numbers and the weekly summary",
     );
     expect(withRules).toContain(
-      "The times of your last import and of recent import tries stay, so the limits on imports keep working",
+      "The times of your last import, of recent import tries and of the last summary try stay, so the limits keep working",
     );
   });
 
