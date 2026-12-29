@@ -329,7 +329,7 @@ Account deletion has no RPC: the dashboard calls `auth.admin.deleteUser` with th
 | `private.link_requests` | Rows older than 1 hour are deleted by the next request of the same user |
 | Backups | 90 days as encrypted workflow artifacts ([operations §4](../operations.md#4-backups)) |
 
-There is no scheduled job (`pg_cron`) in the database. The privacy page tells users these periods (SEC-13): a change here changes that text too.
+There is no scheduled job (`pg_cron`) in the database. The privacy page describes retention for users (SEC-13): check its text when a period here changes.
 
 ## Migrations
 

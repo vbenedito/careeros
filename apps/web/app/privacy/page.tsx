@@ -98,6 +98,9 @@ export default function PrivacyPage() {
               </Row>
               {problems ? (
                 <>
+                  <Row data={`Your ${setting} setting: on or off, and when it changed`}>
+                    Saving problem names only when you want it
+                  </Row>
                   <Row
                     data={
                       neetCode
@@ -200,8 +203,8 @@ export default function PrivacyPage() {
         <Section title="Who processes it and where">
           <ul className="flex list-disc flex-col gap-1 pl-5">
             <li>
-              <strong className="font-medium">Supabase</strong> stores your account and study data,
-              in the {dataRegion ?? <NotConfigured what="data region" />} region.
+              <strong className="font-medium">Supabase</strong> stores your account, study and
+              diagnosis data, in the {dataRegion ?? <NotConfigured what="data region" />} region.
             </li>
             <li>
               <strong className="font-medium">Vercel</strong> hosts the website and dashboard and

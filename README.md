@@ -35,7 +35,7 @@ flowchart LR
     PX["proxy.ts<br/>nonce CSP · refreshes session · AUTH-03 guard<br/>signed in at / or /sign-in → /dashboard"]
     LAND["GET / route handler<br/>static landing, own CSP (LAND)<br/>+ robots.txt · sitemap.xml · /opengraph-image · /icon.svg"]
     RSC["Server Components<br/>/dashboard · /diagnosis · /settings<br/>/connect · /sign-in · /privacy"]
-    RH["Route handlers<br/>POSTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>/api/settings/* · /api/diagnosis/summary · /api/ai/notice<br/>GET /auth/callback (OAuth return)"]
+    RH["Route handlers<br/>POSTs/PUTs/DELETEs same-origin only:<br/>/auth/sign-in · /auth/sign-out · /api/extension/link<br/>/api/sites · /api/sites/[id] · /api/account/delete<br/>/api/settings/* · /api/diagnosis/summary · /api/ai/notice<br/>GET /auth/callback (OAuth return)"]
     SEC["SUPABASE_SECRET_KEY 🔒<br/>ANTHROPIC_API_KEY 🔒<br/>server-only env"]
   end
 

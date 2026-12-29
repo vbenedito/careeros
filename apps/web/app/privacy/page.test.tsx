@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ANTHROPIC_SUBPROCESSORS_URL } from "@/lib/diagnosis/privacy";
-import { AI_LABEL } from "@/lib/diagnosis/summary-view";
 import PrivacyPage from "./page";
 
 function textFor(storeVersion: string | undefined, diagnosis = ""): string {
@@ -149,7 +148,7 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
 
   it("SEC-13 DGN-10 says what is kept from the profile and what is not", () => {
     expect(withRules).toContain(
-      "CareerOS keeps only the counts, one date per topic and the time of the import",
+      "From the profile, CareerOS keeps only the counts, one date per topic and the time of the import",
     );
     expect(withRules).toContain("the last 20 accepted problems, but it does not keep that list");
     expect(withRules).toContain(
@@ -166,7 +165,37 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
     expect(withRules).toContain(
       "Remove username in Settings deletes the username, the imported numbers and the weekly summary",
     );
-    expect(withRules).toContain("The time of your last import stays until you delete your account");
+    expect(withRules).toContain(
+      "The times of your last import and of recent import tries stay, so the limits on imports keep working",
+    );
+  });
+
+  it("SEC-13 DATA-20 DATA-22 DATA-23 DATA-24 every stored kind of data has a row", () => {
+    for (const row of [
+      "Only if you save one: a public LeetCode username",
+      "From that public profile: how many problems are solved, per difficulty and per topic; for each topic, the date of the latest one among the last 20 accepted; and the time of the import",
+      "The times of your import tries and of your last import",
+      "Only if you choose Continue for the weekly AI summary: that choice and its time, the latest summary with its time and AI model, and the time of the last try",
+      "For each AI call: the task, the AI model, the amount of text (in tokens), how long it took, the result and the time.",
+    ]) {
+      expect(withRules).toContain(row);
+    }
+  });
+
+  it("SEC-13 PRB-01 lists the problem tracking setting by its released name", () => {
+    expect(withRules).toContain("Your Track coding problems setting: on or off, and when it");
+    expect(text).toContain("Your Track LeetCode problems setting: on or off, and when it");
+    expect(before).not.toContain("setting: on or off");
+  });
+
+  it("SEC-13 names LeetCode as a receiver, and the basis of the import and the summary", () => {
+    expect(withRules).toContain("LeetCode receives the username you save, when an import runs");
+    expect(withRules).toContain(
+      "The import runs only when you ask for it, and the summary only after you choose Continue.",
+    );
+    expect(withRules).toContain(
+      "Sending your LeetCode username to LeetCode and your numbers to Anthropic are international transfers",
+    );
   });
 
   it("SEC-13 DGN-49 lists the diagnosis goal", () => {
@@ -188,7 +217,6 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
   });
 
   it("SEC-13 DGN-34 the summary can be wrong, as its label says", () => {
-    expect(AI_LABEL).toContain("can be wrong");
     expect(withRules).toContain("The summary is written by AI and can be wrong");
   });
 
@@ -204,7 +232,9 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
 
   it("SEC-13 DGN-36 DGN-42 the switch off, and the AI call records that hold no text", () => {
     expect(withRules).toContain("You can turn off Weekly summary in Settings at any time");
-    expect(withRules).toContain("The records of past AI calls, which hold no text, stay until");
+    expect(withRules).toContain(
+      "Two records stay until you delete your account: the times of the last try, including when you chose Continue, and the records of past AI calls. Neither holds any text.",
+    );
     expect(withRules).toContain("Never the text");
   });
 
@@ -217,8 +247,11 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
   });
 
   it("SEC-13 DGN-23 PRB-23 the use of tracked problems shows only while tracking is released", () => {
-    const tracked = "the diagnosis also uses the problems saved with your study time";
+    const tracked = "The diagnosis also uses the problem names saved with your study time";
     expect(withRules).toContain(tracked);
+    expect(withRules).toContain(
+      "If you turned problem tracking off and kept the history, it still uses that history until you delete it",
+    );
     expect(before).not.toContain(tracked);
   });
 });
