@@ -52,7 +52,7 @@ export function diagnosisPrivacy(provider: AiProvider) {
       "The summary is written by AI and can be wrong. Check it against the numbers on the page.",
       facts.terms,
       `You can turn off Weekly summary in Settings at any time. That deletes the current summary, and CareerOS sends nothing more. ${name} deletes what it already received as described above. Two records stay until you delete your account: the times of the last try, including when you chose Continue, and the records of past AI calls. Neither holds any text.`,
-      `CareerOS can use ${ALL_PROVIDERS} as its AI provider, and now uses ${name}. After a change, the Diagnosis page asks you again before it sends anything to the new one. The earlier one keeps what it already received until it deletes it under its own terms.`,
+      `CareerOS can use ${ALL_PROVIDERS} as its AI provider, and now uses ${name}. It sends nothing to a provider until you choose Continue for that provider. After a change, the earlier one keeps what it already received until it deletes it under its own terms.`,
     ],
 
     provider: { name, text: facts.processor, subprocessorsUrl: facts.subprocessorsUrl },

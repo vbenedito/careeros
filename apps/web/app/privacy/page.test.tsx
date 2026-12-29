@@ -251,7 +251,7 @@ describe("privacy page and the diagnosis (SEC-13 amended #318, #326)", () => {
 
   it("SEC-13 DGN-57 names every provider CareerOS can use, the one in use, and what a change means", () => {
     expect(withRules).toContain(
-      "CareerOS can use Anthropic or OpenAI as its AI provider, and now uses Anthropic. After a change, the Diagnosis page asks you again before it sends anything to the new one. The earlier one keeps what it already received until it deletes it under its own terms.",
+      "CareerOS can use Anthropic or OpenAI as its AI provider, and now uses Anthropic. It sends nothing to a provider until you choose Continue for that provider. After a change, the earlier one keeps what it already received until it deletes it under its own terms.",
     );
   });
 
